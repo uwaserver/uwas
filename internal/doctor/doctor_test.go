@@ -1032,13 +1032,18 @@ func TestCheckDomainsDir_DefaultPath(t *testing.T) {
 
 func TestCheckSSLCerts_WithCerts(t *testing.T) {
 	saveAndRestoreHooks(t)
-	osStatFn = fakeStat(map[string]bool{"/etc/uwas/certs": true})
+	// internal/tls layout: one <domain>/ directory with cert.pem + key.pem,
+	// next to account.key.
+	osStatFn = fakeStat(map[string]bool{
+		"/etc/uwas/certs":                      true,
+		"/etc/uwas/certs/example.com/cert.pem": true,
+		"/etc/uwas/certs/test.org/cert.pem":    true,
+	})
 	osReadDirFn = func(name string) ([]fs.DirEntry, error) {
 		return []fs.DirEntry{
-			fakeDirEntry{name: "example.com.crt"},
-			fakeDirEntry{name: "example.com.key"},
-			fakeDirEntry{name: "test.org.crt"},
-			fakeDirEntry{name: "test.org.key"},
+			fakeDirEntry{name: "account.key"},
+			fakeDirEntry{name: "example.com", isDir: true},
+			fakeDirEntry{name: "test.org", isDir: true},
 		}, nil
 	}
 

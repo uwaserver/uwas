@@ -33,6 +33,8 @@ type Task struct {
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	EndedAt   *time.Time `json:"ended_at,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
+
+	seq int // submission order, the order the worker runs queued tasks in
 }
 
 // cloneTask detaches timestamp pointers as well as the task's scalar fields.
@@ -131,6 +133,7 @@ func (q *Queue) Submit(taskType, name, action string, fn TaskFunc) *Task {
 		Action:    action,
 		Status:    StatusQueued,
 		CreatedAt: time.Now(),
+		seq:       q.taskSeq,
 	}
 	q.tasks[id] = task
 	if q.stopped {
@@ -170,30 +173,47 @@ func (q *Queue) Get(id string) *Task {
 	return &cp
 }
 
-// Active returns the currently running task, if any.
+// Active returns the currently running task, if any, else the queued task
+// that runs next.
 func (q *Queue) Active() *Task {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for _, t := range q.tasks {
-		if t.Status == StatusRunning || t.Status == StatusQueued {
-			cp := cloneTask(t)
-			return &cp
-		}
-	}
-	return nil
+	return q.activeLocked(func(*Task) bool { return true })
 }
 
-// ActiveByType returns the running/queued task of the given type.
+// ActiveByType returns the running task of the given type, else the queued
+// task of that type that runs next.
 func (q *Queue) ActiveByType(taskType string) *Task {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.activeLocked(func(t *Task) bool { return t.Type == taskType })
+}
+
+// activeLocked picks the running matching task, else the earliest queued one.
+// A map-order pick reported a queued task while another ran, so the PHP
+// install panel alternated between the running install's output and a
+// waiting task's empty one (F69400). Caller holds q.mu.
+func (q *Queue) activeLocked(match func(*Task) bool) *Task {
+	var next *Task
 	for _, t := range q.tasks {
-		if t.Type == taskType && (t.Status == StatusRunning || t.Status == StatusQueued) {
+		if !match(t) {
+			continue
+		}
+		switch t.Status {
+		case StatusRunning:
 			cp := cloneTask(t)
 			return &cp
+		case StatusQueued:
+			if next == nil || t.seq < next.seq {
+				next = t
+			}
 		}
 	}
-	return nil
+	if next == nil {
+		return nil
+	}
+	cp := cloneTask(next)
+	return &cp
 }
 
 // LatestByType returns the most recently created task of the given type

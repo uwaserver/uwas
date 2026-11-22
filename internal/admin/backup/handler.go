@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/backup"
@@ -34,6 +35,13 @@ type Deps interface {
 // Handler holds backup admin API handlers.
 type Handler struct {
 	deps Deps
+
+	// scheduleMu serializes SchedulePut: each request applies the schedule
+	// in memory and then persists it, and two overlapping requests could
+	// otherwise persist in the opposite order they applied, leaving the
+	// config (used at the next start) different from the live schedule
+	// (F69500).
+	scheduleMu sync.Mutex
 }
 
 // New creates a backup Handler.
@@ -377,6 +385,9 @@ func (h *Handler) SchedulePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	h.scheduleMu.Lock()
+	defer h.scheduleMu.Unlock()
 
 	var req struct {
 		Interval string `json:"interval"`

@@ -416,9 +416,15 @@ func checkDomainsDir(configPath string) Check {
 	if err != nil {
 		return Check{Name: "Domains Directory", Status: StatusWarn, Message: fmt.Sprintf("%s not found or empty", dir)}
 	}
+	// Count what the loader reads: *.yaml and *.yml files, not directories or
+	// dot-files such as editor locks (F69302).
 	count := 0
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".yaml") {
+		name := e.Name()
+		if e.IsDir() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		if strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") {
 			count++
 		}
 	}
@@ -438,8 +444,17 @@ func checkSSLCerts(configPath string) Check {
 	if _, err := osStatFn(dir); os.IsNotExist(err) {
 		return Check{Name: "SSL Certificates", Status: StatusWarn, Message: "No certs directory — SSL will be requested on first domain add"}
 	}
+	// The store keeps one <domain>/ directory holding cert.pem and key.pem per
+	// certificate, next to account.key; halving the entry count reported half
+	// the certificates (F69301).
 	entries, _ := osReadDirFn(dir)
-	return Check{Name: "SSL Certificates", Status: StatusOK, Message: fmt.Sprintf("%d certificate(s)", len(entries)/2)}
+	count := 0
+	for _, e := range entries {
+		if fi, err := osStatFn(filepath.Join(dir, e.Name(), "cert.pem")); err == nil && !fi.IsDir() {
+			count++
+		}
+	}
+	return Check{Name: "SSL Certificates", Status: StatusOK, Message: fmt.Sprintf("%d certificate(s)", count)}
 }
 
 func checkFirewall() Check {
@@ -603,19 +618,34 @@ func checkConflictingServices(autoFix bool) Check {
 		service string
 		display string
 		pkg     string
+		proc    string // process name as ss reports it
 	}{
-		{"apache2", "Apache", "apache2"},
-		{"httpd", "Apache (httpd)", "httpd"},
-		{"nginx", "Nginx", "nginx"},
+		{"apache2", "Apache", "apache2", "apache2"},
+		{"httpd", "Apache (httpd)", "httpd", "httpd"},
+		{"nginx", "Nginx", "nginx", "nginx"},
 	}
 
 	// Handle every active conflict: returning after the first one reported
 	// "fixed" while e.g. nginx kept holding 80/443 next to a stopped apache2.
-	var running, remaining, stopped []string
+	var running, remaining, stopped, elsewhere []string
+	var holders map[string]bool
+	holdersKnown, probed := false, false
 	for _, c := range conflicts {
 		// Check if running
 		out, err := execCommandFn("systemctl", "is-active", c.service).Output()
 		if err != nil || strings.TrimSpace(string(out)) != "active" {
+			continue
+		}
+		// A running server that is not on 80/443 (e.g. nginx fronting another
+		// app on 8080 while UWAS serves 80/443) is no conflict: auto-fix
+		// stopped and disabled it anyway (F69300). Without a positive listing
+		// the service is still treated as a conflict.
+		if !probed {
+			holders, holdersKnown = webPortHolders()
+			probed = true
+		}
+		if holdersKnown && !holders[c.proc] {
+			elsewhere = append(elsewhere, c.display)
 			continue
 		}
 		running = append(running, c.display+" is running")
@@ -634,6 +664,9 @@ func checkConflictingServices(autoFix bool) Check {
 	}
 
 	if len(running) == 0 {
+		if len(elsewhere) > 0 {
+			return Check{Name: "Conflicting services", Status: StatusOK, Message: strings.Join(elsewhere, ", ") + " running, not on ports 80/443"}
+		}
 		return Check{Name: "Conflicting services", Status: StatusOK, Message: "No Apache/Nginx detected"}
 	}
 
@@ -652,5 +685,66 @@ func checkConflictingServices(autoFix bool) Check {
 		Message: msg,
 		Fix:     fix,
 		HowTo:   fmt.Sprintf("sudo systemctl stop %s && sudo systemctl disable %s", svcs, svcs),
+	}
+}
+
+// webPortHolders lists the processes listening on TCP 80 or 443, from
+// `ss -Hltnp`. known is false unless that is established: ss failing, a listing
+// with no listener rows at all, or a listener on 80/443 shown without its
+// process (ss run without the privilege to see it).
+func webPortHolders() (holders map[string]bool, known bool) {
+	out, err := execCommandFn("ss", "-Hltnp").Output()
+	if err != nil {
+		return nil, false
+	}
+	holders = map[string]bool{}
+	rows := 0
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 || f[0] != "LISTEN" {
+			continue
+		}
+		rows++
+		local := f[3]
+		i := strings.LastIndexByte(local, ':')
+		if i < 0 {
+			continue
+		}
+		if port := local[i+1:]; port != "80" && port != "443" {
+			continue
+		}
+		names := ssProcessNames(line)
+		if len(names) == 0 {
+			return nil, false
+		}
+		for _, n := range names {
+			holders[n] = true
+		}
+	}
+	if rows == 0 {
+		return nil, false
+	}
+	return holders, true
+}
+
+// ssProcessNames extracts the names from an ss `users:(("nginx",pid=1,fd=6),...)` column.
+func ssProcessNames(line string) []string {
+	_, users, ok := strings.Cut(line, "users:(")
+	if !ok {
+		return nil
+	}
+	var names []string
+	for {
+		i := strings.Index(users, "(\"")
+		if i < 0 {
+			return names
+		}
+		rest := users[i+2:]
+		j := strings.IndexByte(rest, '"')
+		if j < 0 {
+			return names
+		}
+		names = append(names, rest[:j])
+		users = rest[j+1:]
 	}
 }
