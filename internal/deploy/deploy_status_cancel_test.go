@@ -139,24 +139,32 @@ func TestCancelDeployStopsDockerDeploy(t *testing.T) {
 			t.Fatal("running container was stopped for a cancelled deploy")
 		}
 	})
-	t.Run("during container swap", func(t *testing.T) {
-		defer saveAndRestoreHooks()()
-		m, reached, release, done, ran := dockerCancelHarness(t, "docker stop")
-		<-reached
-		if !m.CancelDeploy("d.com") {
-			t.Fatal("CancelDeploy rejected an in-progress deploy")
-		}
-		close(release)
-		if err := <-done; err == nil || !strings.Contains(err.Error(), "cancelled") {
-			t.Fatalf("err = %v, want deployment cancelled", err)
-		}
-		if !ran("docker build") {
-			t.Fatal("the build must precede the container swap (F23602)")
-		}
-		if ran("docker run") {
-			t.Fatal("docker run executed after cancel")
-		}
-	})
+	// F69100: once the old container is being stopped and removed the swap
+	// must finish — a cancel there left the domain with no container. The
+	// cancel is refused (false) instead of accepted and half-applied.
+	for _, step := range []string{"docker stop", "docker rm"} {
+		t.Run("during container swap at "+step, func(t *testing.T) {
+			defer saveAndRestoreHooks()()
+			m, reached, release, done, ran := dockerCancelHarness(t, step)
+			<-reached
+			if m.CancelDeploy("d.com") {
+				t.Fatal("CancelDeploy accepted a cancel after the old container was being replaced")
+			}
+			close(release)
+			if err := <-done; err != nil {
+				t.Fatalf("err = %v, want the swap to complete", err)
+			}
+			if !ran("docker build") {
+				t.Fatal("the build must precede the container swap (F23602)")
+			}
+			if !ran("docker run") {
+				t.Fatal("old container removed but no new one started: the domain has no container")
+			}
+			if st := m.Status("d.com"); st.Status != "running" {
+				t.Fatalf("status = %q, want running", st.Status)
+			}
+		})
+	}
 	t.Run("no cancel", func(t *testing.T) {
 		defer saveAndRestoreHooks()()
 		m, _, _, done, ran := dockerCancelHarness(t, "")

@@ -525,6 +525,12 @@ func (h *Handler) TunnelStart(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "tunnel id required", http.StatusBadRequest)
 		return
 	}
+	// Held until the connector is spawned: a TunnelDelete, Disconnect or Connect
+	// landing between the lookup and the spawn dropped the tunnel and stopped
+	// nothing, and the connector started afterwards kept running with no record
+	// left to stop it by (TunnelStop answered 404) (F69000).
+	h.stateMu.Lock()
+	defer h.stateMu.Unlock()
 	st := h.deps.LoadCloudflareState()
 	// Check tunnel existence first (404) before connected state.
 	var found bool
@@ -901,11 +907,14 @@ func FetchZonesWithClient(client *http.Client, token string) ([]Zone, error) {
 				Message string `json:"message"`
 			} `json:"errors"`
 		}
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result); err != nil {
-			return nil, fmt.Errorf("zones page %d: malformed response: %w", page, err)
-		}
+		err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result)
 		io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
+		if err != nil {
+			// Closed above first: returning before the close leaked the
+			// connection on every malformed page, e.g. an edge HTML 502 (F69001).
+			return nil, fmt.Errorf("zones page %d: malformed response: %w", page, err)
+		}
 		if !result.Success {
 			if len(result.Errors) > 0 {
 				return nil, fmt.Errorf("[%d] %s", result.Errors[0].Code, result.Errors[0].Message)

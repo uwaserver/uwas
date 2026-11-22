@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Starting a Cloudflare tunnel while it is being deleted, or while the account is disconnected or reconnected, no longer leaves a cloudflared connector running with no record to stop it by (it kept serving the old tunnel's public hostnames until restart) (F69000). A malformed zones page from the Cloudflare API no longer leaks the connection (F69001).
+- Cancelling a Docker deploy while its container is being replaced is refused instead of being accepted halfway, which left the domain with the old container removed and no new one started (F69100).
+
 ## [0.11.43] - 2026-11-22
 
 ### Security

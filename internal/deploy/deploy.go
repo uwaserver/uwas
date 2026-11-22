@@ -456,11 +456,22 @@ func (m *Manager) deployDockerCancellable(req DeployRequest, appRoot string, can
 	}
 
 	// Cancelled after the build but before the swap: keep the old container.
+	// Past this point the swap must finish: once the old container is stopped
+	// and removed (its image tag already points at the new build), a cancel
+	// would leave the domain with no container at all (F69100). Withdraw the
+	// cancel channel under the lock so a later CancelDeploy reports false
+	// instead of being accepted.
+	m.mu.Lock()
 	select {
 	case <-cancelCh:
+		m.mu.Unlock()
 		return fmt.Errorf("deployment cancelled")
 	default:
 	}
+	if cancelCh != nil && m.cancelCh[req.Domain] == cancelCh {
+		delete(m.cancelCh, req.Domain)
+	}
+	m.mu.Unlock()
 
 	// Stop existing container
 	log.WriteString("$ docker stop " + containerName + "\n")
@@ -468,11 +479,6 @@ func (m *Manager) deployDockerCancellable(req DeployRequest, appRoot string, can
 	runCmd(appRoot, nil, "docker", "rm", containerName)
 
 	// Run container
-	select {
-	case <-cancelCh:
-		return fmt.Errorf("deployment cancelled")
-	default:
-	}
 	args := []string{"run", "-d", "--name", containerName, "--restart=unless-stopped",
 		"--label", containerOwnerLabel + "=" + req.Domain,
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port)} // host port → container port
