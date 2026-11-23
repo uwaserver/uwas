@@ -792,7 +792,7 @@ func TestRunner_MonitorNilCmd(t *testing.T) {
 	// Directly exercise the cmd==nil early-return guard in monitor.
 	r := NewRunner(quietLogger())
 	p := &runningProc{tunnelID: "x", stopCh: make(chan struct{}), logTail: newRingBuffer(8)}
-	r.monitor(p, "tok", nil, p.stopCh) // returns immediately, no goroutine spawned
+	r.monitor(p, "tok", nil, p.stopCh, nil) // returns immediately, no goroutine spawned
 }
 
 func TestRunner_LoggerBranchesOnStartAndStop(t *testing.T) {

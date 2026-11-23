@@ -197,15 +197,19 @@ func (r *Runner) spawn(p *runningProc, token string) error {
 	}
 
 	// Drain output into ring buffer (and to logger as Debug).
-	go drainOutput(stdout, p.logTail)
-	go drainOutput(stderr, p.logTail)
+	var drained sync.WaitGroup
+	drained.Add(2)
+	go func() { defer drained.Done(); drainOutput(stdout, p.logTail) }()
+	go func() { defer drained.Done(); drainOutput(stderr, p.logTail) }()
 
 	// Monitor process — auto-restart on unclean exit unless Stop() was called.
-	go r.monitor(p, token, cmd, stopCh)
+	go r.monitor(p, token, cmd, stopCh, &drained)
 	return nil
 }
 
-func (r *Runner) monitor(p *runningProc, token string, cmd *exec.Cmd, stopCh chan struct{}) {
+// monitor waits for the run to end. drained, when set, completes once both
+// output drains have read to EOF.
+func (r *Runner) monitor(p *runningProc, token string, cmd *exec.Cmd, stopCh chan struct{}, drained *sync.WaitGroup) {
 	defer func() {
 		if rec := recover(); rec != nil && r.logger != nil {
 			r.logger.Error("cloudflared monitor panic", "tunnel_id", p.tunnelID, "panic", rec)
@@ -213,6 +217,12 @@ func (r *Runner) monitor(p *runningProc, token string, cmd *exec.Cmd, stopCh cha
 	}()
 	if cmd == nil {
 		return
+	}
+	// Wait closes the stdout/stderr pipes, dropping whatever cloudflared wrote
+	// that was not read yet — typically its final error line, the reason it
+	// exited, which is what the dashboard's log tail is for (F69700).
+	if drained != nil {
+		drained.Wait()
 	}
 	waitErr := cmd.Wait()
 

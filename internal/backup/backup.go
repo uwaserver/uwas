@@ -1694,9 +1694,10 @@ func (m *BackupManager) ScheduleDetail() ScheduleDetail {
 	}
 
 	simplifyInterval := func(d time.Duration) string {
-		days := int(d.Hours() / 24)
-		if days > 0 && d%time.Hour == 0 {
-			return fmt.Sprintf("%dd", days)
+		// Days only for whole days: the dashboard re-submits this value, and
+		// "1d" for 36h turned the schedule into 24h on the next save (F69600).
+		if d > 0 && d%(24*time.Hour) == 0 {
+			return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 		}
 		if d%time.Hour == 0 {
 			return fmt.Sprintf("%dh", int(d/time.Hour))
