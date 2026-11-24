@@ -60,8 +60,11 @@ const CUSTOM_INTERVAL_PLACEHOLDER = 'e.g. 3h, 90m, 2d, 240h';
 
 function isValidCustomInterval(val: string): boolean {
   if (!val) return false;
-  // Go time.Duration: \d+[smh] — plus our "Xd" shorthand
-  return /^\d+[smh]$/.test(val) || /^\d+d$/.test(val);
+  // Go time.Duration, including the multi-unit form the server reports for a
+  // stored schedule (90m comes back as "1h30m0s"); rejecting it made the
+  // prefilled form unsavable, even to change only "keep" (F70000). Plus our
+  // "Xd" shorthand.
+  return /^(?:\d+(?:\.\d+)?(?:h|m|s|ms|us|µs|ns))+$/.test(val) || /^\d+d$/.test(val);
 }
 
 function providerBadge(provider: string) {

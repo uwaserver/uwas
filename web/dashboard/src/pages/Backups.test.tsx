@@ -102,6 +102,29 @@ describe('Backups schedule form', () => {
       expect.objectContaining({ enabled: true, interval: '48h' }),
     );
   });
+
+  // F70000: the server reports a 90m schedule as "1h30m0s" (Go's Duration
+  // string). The form rejected that prefilled value as "Invalid format", so
+  // the schedule could not be saved at all, not even to change only "keep".
+  it('saves a keep-only change with the multi-unit interval the server reports', async () => {
+    for (const reported of ['1h30m0s', '36h30m0s']) {
+      mockUpdateBackupSchedule.mockClear();
+      mockFetchBackupSchedule.mockResolvedValue({
+        enabled: true, interval: reported, keep: 7, last_backup: '', next_backup: '',
+      });
+      const view = render(<Backups />);
+      await settle();
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '9' } });
+      fireEvent.click(screen.getByRole('button', { name: /save schedule/i }));
+      await settle();
+
+      expect(screen.queryByText(/invalid format/i)).toBeNull();
+      expect(mockUpdateBackupSchedule).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: true, interval: reported, keep: 9 }),
+      );
+      view.unmount();
+    }
+  });
 });
 
 // F29402: every refresh (after a backup is created, restored or deleted) reset

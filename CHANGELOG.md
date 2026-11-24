@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two overlapping backup-schedule saves can no longer leave the saved config different from the running schedule (F69500).
 - A backup schedule that is not a whole number of days (e.g. 36h) is reported as such instead of rounded down to days, so saving the schedule form (even only to change "keep") no longer silently turns it into 24h/48h/168h (F69600).
 - The Cloudflare tunnel log tail keeps cloudflared's final output (usually the reason it exited) instead of losing what had not been read when the process ended (F69700).
+- Files served from a docroot (static files, X-Sendfile, location roots, directory listings, CLI backups) are checked against the file actually opened rather than its name, so swapping a symlink for an in-root file between the open and the check can no longer get a file outside the docroot served (F70100).
+- Resource limits on a domain served by the shared system php-fpm pool, which cannot be enforced there, are now logged as an error at start and on update (instead of being recorded and silently ignored, with a restart that changed nothing) (F69900).
+- The Backups page accepts the multi-unit interval the server reports (e.g. `1h30m0s` for 90m), so a schedule with such an interval can be saved again (F70000).
 
 ## [0.11.43] - 2026-11-22
 

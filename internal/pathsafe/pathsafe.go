@@ -63,6 +63,17 @@ func OpenedWithin(base, path string, f *os.File) bool {
 	if err != nil || !os.SameFile(opened, current) {
 		return false
 	}
+	// Judge the handle, not the name: resolving path again let a swap after
+	// the SameFile check (the link replaced by an in-root file) vouch for a
+	// handle on a file outside base (F70100). The kernel's path for the open
+	// descriptor cannot be changed by renaming entries under base.
+	if real, ok := openedRealPath(f); ok {
+		resolvedBase, err := resolvePath(base)
+		if err != nil {
+			return false
+		}
+		return isWithin(resolvedBase, real)
+	}
 	return IsWithinBaseResolved(base, path)
 }
 

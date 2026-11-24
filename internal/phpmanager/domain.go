@@ -241,8 +241,10 @@ func (m *Manager) StartDomain(domain string) error {
 	// If using system php-fpm socket, no process to start — mark as running
 	if strings.HasPrefix(inst.listenAddr, "unix:") || strings.HasPrefix(inst.listenAddr, "/") {
 		inst.proc = &processInfo{listenAddr: inst.listenAddr} // no cmd — system managed
+		limits := inst.limits
 		m.domainMu.Unlock()
 		m.logger.Info("using system php-fpm", "domain", domain, "socket", inst.listenAddr)
+		logSharedPoolLimits(m, domain, limits)
 		return nil
 	}
 
@@ -699,7 +701,9 @@ func (m *Manager) SetDomainLimits(domain string, limits rlimit.Limits) bool {
 // restartNeeded is true when they cannot reach the running worker: it runs
 // outside any cgroup (none existed, so a process cannot be moved in after the
 // workers it already forked), or the cgroup could not be rewritten. The caller
-// decides whether to restart the domain.
+// decides whether to restart the domain. A domain on the shared system php-fpm
+// pool never needs one: no restart puts that pool in a per-domain cgroup, so
+// the limits are reported as not enforced instead (F69900).
 func (m *Manager) UpdateDomainLimits(domain string, limits rlimit.Limits) (changed, restartNeeded bool) {
 	m.domainMu.Lock()
 	defer m.domainMu.Unlock()
@@ -712,6 +716,12 @@ func (m *Manager) UpdateDomainLimits(domain string, limits rlimit.Limits) (chang
 
 	if inst.proc == nil {
 		return true, false // takes effect when the worker starts
+	}
+	if inst.proc.cmd == nil {
+		// The shared system php-fpm pool serves this domain; a restart
+		// cannot put it in a per-domain cgroup (F69900).
+		logSharedPoolLimits(m, domain, limits)
+		return true, false
 	}
 	if inst.cgroupPath == "" {
 		return true, limits.CPUPercent > 0 || limits.MemoryMB > 0 || limits.PIDMax > 0
@@ -726,6 +736,19 @@ func (m *Manager) UpdateDomainLimits(domain string, limits rlimit.Limits) (chang
 	m.logger.Info("resource limits updated on the running worker", "domain", domain,
 		"cpu_percent", limits.CPUPercent, "memory_mb", limits.MemoryMB, "pid_max", limits.PIDMax)
 	return true, false
+}
+
+// logSharedPoolLimits reports limits that cannot be enforced because the
+// domain is served by the shared system php-fpm pool, which UWAS does not
+// start and which serves other domains too. Like a cgroup failure it is an
+// error: the operator asked for a limit and is not getting it — these were
+// recorded, echoed back and silently never applied (F69900).
+func logSharedPoolLimits(m *Manager, domain string, limits rlimit.Limits) {
+	if limits.CPUPercent <= 0 && limits.MemoryMB <= 0 && limits.PIDMax <= 0 {
+		return
+	}
+	m.logger.Error("resource limits cannot be applied to the shared system php-fpm pool; PHP runs unlimited",
+		"domain", domain, "cpu_percent", limits.CPUPercent, "memory_mb", limits.MemoryMB, "pid_max", limits.PIDMax)
 }
 
 // DomainLimits reports the limits recorded for a domain.
