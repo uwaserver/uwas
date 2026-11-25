@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files served from a docroot (static files, X-Sendfile, location roots, directory listings, CLI backups) are checked against the file actually opened rather than its name, so swapping a symlink for an in-root file between the open and the check can no longer get a file outside the docroot served (F70100).
 - Resource limits on a domain served by the shared system php-fpm pool, which cannot be enforced there, are now logged as an error at start and on update (instead of being recorded and silently ignored, with a restart that changed nothing) (F69900).
 - The Backups page accepts the multi-unit interval the server reports (e.g. `1h30m0s` for 90m), so a schedule with such an interval can be saved again (F70000).
+- A per-domain PHP restart that moved the pool to another port could have its new address overwritten in the running config by an earlier, delayed start notification, routing the domain to a port its worker had left; StartDomain now re-publishes until the config holds the worker's current address (F70200).
+- Admin app deploys no longer re-create an app deleted while its deploy was building, or revert app edits saved during the build: the post-build restart registers the app as currently stored (F70300).
+- Concurrent block/unblock/dismiss actions on unknown hosts could save an older blocked-host list over a newer one, silently unblocking a host after restart; saves are now serialized from snapshot to rename (F70400).
+- A wildcard host with a port (`*.example.com:8443`) never matched any request and fell through to the default domain as unconfigured; it now matches on its own port and acts as a fallback match on other ports and for SNI, like a port-qualified exact host (F70401).
 
 ## [0.11.43] - 2026-11-22
 

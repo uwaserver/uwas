@@ -44,6 +44,9 @@ type UnknownHostTracker struct {
 	hosts    map[string]*UnknownHostEntry
 	blocked  map[string]bool // quick lookup for blocked hosts
 	filePath string          // path to persist blocked hosts (empty = no persistence)
+	// saveMu serializes saveBlocked from snapshot to rename, so a save that
+	// snapshotted earlier can never rename over a newer one (F70400).
+	saveMu sync.Mutex
 }
 
 // NewUnknownHostTracker creates a new tracker.
@@ -226,6 +229,8 @@ func (t *UnknownHostTracker) saveBlocked() {
 	if t.filePath == "" {
 		return
 	}
+	t.saveMu.Lock()
+	defer t.saveMu.Unlock()
 	t.mu.RLock()
 	hosts := make([]string, 0, len(t.blocked))
 	for h := range t.blocked {

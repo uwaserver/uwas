@@ -23,7 +23,20 @@ type VHostRouter struct {
 
 type wildcardEntry struct {
 	suffix string // e.g. ".example.com" for "*.example.com"
+	port   string // e.g. ":8443" for "*.example.com:8443"; "" when unported
 	domain *config.Domain
+}
+
+// newWildcardEntry splits a port-qualified wildcard ("*.example.com:8443")
+// into suffix and port: LookupWithStatus matches the suffix against the host
+// with its port already stripped, so a suffix carrying the port never matched
+// (F70401).
+func newWildcardEntry(host string, d *config.Domain) wildcardEntry {
+	suffix, port := host[1:], "" // "*.example.com" → ".example.com"
+	if idx := strings.LastIndex(suffix, ":"); idx != -1 {
+		suffix, port = suffix[:idx], suffix[idx:]
+	}
+	return wildcardEntry{suffix: suffix, port: port, domain: d}
 }
 
 func NewVHostRouter(domains []config.Domain) *VHostRouter {
@@ -44,8 +57,7 @@ func (r *VHostRouter) store(domains []config.Domain) {
 		host := normalizeConfiguredHost(d.Host)
 
 		if strings.HasPrefix(host, "*.") {
-			suffix := host[1:] // "*.example.com" → ".example.com"
-			wildcards = append(wildcards, wildcardEntry{suffix: suffix, domain: d})
+			wildcards = append(wildcards, newWildcardEntry(host, d))
 		} else {
 			registerExactHost(exact, &derived, host, d)
 		}
@@ -54,8 +66,7 @@ func (r *VHostRouter) store(domains []config.Domain) {
 		for _, alias := range d.Aliases {
 			alias = normalizeConfiguredHost(alias)
 			if strings.HasPrefix(alias, "*.") {
-				suffix := alias[1:]
-				wildcards = append(wildcards, wildcardEntry{suffix: suffix, domain: d})
+				wildcards = append(wildcards, newWildcardEntry(alias, d))
 			} else {
 				registerExactHost(exact, &derived, alias, d)
 			}
@@ -73,9 +84,16 @@ func (r *VHostRouter) store(domains []config.Domain) {
 	// a domain whose www/apex variant it is (order-dependent otherwise).
 	derived.fill(exact)
 
-	// Sort wildcards by suffix length descending (longest match first)
-	sort.Slice(wildcards, func(i, j int) bool {
-		return len(wildcards[i].suffix) > len(wildcards[j].suffix)
+	// Sort wildcards by suffix length descending (longest match first); for
+	// equal lengths a port-qualified entry goes first, so it wins on its own
+	// port over an unported wildcard for the same suffix. Stable, so among
+	// port-qualified wildcards for one suffix the first configured supplies
+	// the derived match, as derivedHosts.fill does for exact hosts.
+	sort.SliceStable(wildcards, func(i, j int) bool {
+		if len(wildcards[i].suffix) != len(wildcards[j].suffix) {
+			return len(wildcards[i].suffix) > len(wildcards[j].suffix)
+		}
+		return wildcards[i].port != "" && wildcards[j].port == ""
 	})
 
 	m := &vhostMap{
@@ -183,10 +201,24 @@ func (r *VHostRouter) LookupWithStatus(host string) (*config.Domain, bool) {
 	if d, ok := m.exact[host]; ok {
 		return d, true
 	}
+	// A port-qualified wildcard owns its port; on any other port (or a
+	// portless SNI lookup) it is only a derived match, the way an exact
+	// "example.com:8080" also fills the bare "example.com" key: it yields to
+	// an unported wildcard that matches.
+	var derived *config.Domain
 	for _, wc := range m.wildcards {
-		if strings.HasSuffix(host, wc.suffix) {
+		if !strings.HasSuffix(host, wc.suffix) {
+			continue
+		}
+		if wc.port == "" || wc.port == port {
 			return wc.domain, true
 		}
+		if derived == nil {
+			derived = wc.domain
+		}
+	}
+	if derived != nil {
+		return derived, true
 	}
 	return m.fallback, false
 }

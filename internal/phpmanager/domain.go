@@ -355,9 +355,26 @@ func (m *Manager) StartDomain(domain string) error {
 	m.logger.Info("started PHP-CGI for domain", "domain", domain, "version", inst.version,
 		"listen", listenAddr, "pid", cmd.Process.Pid)
 
-	// Notify domain change so the running config is updated.
-	if changeFn != nil {
+	// Notify domain change so the running config is updated. The callback runs
+	// without domainMu and may wait (the server's takes configMu), so a later
+	// restart that moved the domain to another port can publish first; this
+	// stale address then landed last and the config routed the domain to a
+	// port its worker had left. Republish until the published address is the
+	// current one (F70200). No lock is held across the callback: it can
+	// re-enter StartDomain through the server's domain-change hook.
+	for changeFn != nil {
 		changeFn(domain, listenAddr)
+		m.domainMu.RLock()
+		cur, ok := m.domainMap[domain]
+		curAddr := ""
+		if ok {
+			curAddr = cur.listenAddr
+		}
+		m.domainMu.RUnlock()
+		if !ok || curAddr == listenAddr {
+			break
+		}
+		listenAddr = curAddr
 	}
 
 	// Reap the process in the background and auto-restart on crash.

@@ -363,9 +363,23 @@ func (s *Server) completeDeployedApp(name string, def *apps.App, skipStart bool,
 	if s.appsMgr == nil {
 		return nil
 	}
-	if def != nil {
-		def.Disabled = skipStart
+	// Register the app as stored now, not the snapshot read before the fetch
+	// and build: app Delete/Update don't take the deploy lock, so registering
+	// the snapshot re-created an app deleted during the build and reverted
+	// edits saved meanwhile (F70300).
+	cur, err := s.appsMgr.Store().Get(name)
+	if err != nil {
+		return fmt.Errorf("deploy succeeded but app reload failed: %w", err)
 	}
+	if cur == nil {
+		return fmt.Errorf("deploy succeeded but app %q was deleted during the deploy", name)
+	}
+	if def == nil {
+		def = cur
+	} else {
+		*def = *cur
+	}
+	def.Disabled = skipStart
 	_ = s.appsMgr.Stop(name)
 	if err := s.appsMgr.Register(def); err != nil {
 		return fmt.Errorf("deploy succeeded but app refresh failed: %w", err)
