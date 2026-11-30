@@ -1964,6 +1964,9 @@ func TestMigrateDBRealDumpSuccessWithMySQLClient(t *testing.T) {
 
 	callCount := 0
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
+		if isMigrateCountProbe(args) {
+			return exec.Command("sh", "-c", "echo 0")
+		}
 		callCount++
 		// All commands succeed with "go version" output (the dump command's
 		// stdout is redirected to the dump file, so non-empty output matters —
@@ -2008,6 +2011,9 @@ func TestMigrateDBRealCreateUserNotOnArgv(t *testing.T) {
 
 	var gotArgs []string
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
+		if isMigrateCountProbe(args) {
+			return exec.Command("sh", "-c", "echo 0")
+		}
 		gotArgs = append(gotArgs, args...)
 		return exec.Command("go", "version")
 	}
@@ -2052,6 +2058,9 @@ func TestMigrateDBRealDumpSuccessImportFail(t *testing.T) {
 	// 5: Import command (bin, "-u", "root", dbName) -- this should fail
 	callIdx := 0
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
+		if isMigrateCountProbe(args) {
+			return exec.Command("sh", "-c", "echo 0")
+		}
 		callIdx++
 		if callIdx >= 5 {
 			return exec.Command("__nonexistent_binary__")

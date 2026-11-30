@@ -327,6 +327,28 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 		if err != nil {
 			continue
 		}
+		// The local schema and account take the REMOTE names, often stock ones
+		// ("wordpress", "wpuser") that another local site already uses. The
+		// dump's DROP TABLE IF EXISTS would replace that site's tables (F70500),
+		// and CREATE USER IF NOT EXISTS would leave its account and password in
+		// place while GRANTing it this schema (F70501). Refuse both, as the
+		// cPanel import and database.CreateDatabase do.
+		if n, err := migrateRootCount(bin, fmt.Sprintf(
+			"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='%s'", sqlString(req.DBName))); err != nil {
+			log.WriteString(fmt.Sprintf("database lookup error: %s\n", err))
+			return "error: database lookup failed"
+		} else if n != "0" {
+			log.WriteString(fmt.Sprintf("local database %s already has tables; it is not overwritten\n", req.DBName))
+			return fmt.Sprintf("error: local database %q already has tables and is not overwritten", req.DBName)
+		}
+		if n, err := migrateRootCount(bin, fmt.Sprintf(
+			"SELECT COUNT(*) FROM mysql.user WHERE User='%s' AND Host='localhost'", sqlString(req.DBUser))); err != nil {
+			log.WriteString(fmt.Sprintf("database user lookup error: %s\n", err))
+			return "error: database user lookup failed"
+		} else if n != "0" {
+			log.WriteString(fmt.Sprintf("local database user %s already exists; it is not reused\n", req.DBUser))
+			return fmt.Sprintf("error: local database user %q already exists", req.DBUser)
+		}
 		// Create DB
 		execCommandFn(bin, "-u", "root", "-e",
 			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(req.DBName))).Run()
@@ -371,6 +393,15 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 
 	log.WriteString("Neither mariadb nor mysql client found\n")
 	return "error: no mysql client"
+}
+
+// migrateRootCount runs a COUNT(*) query as root and returns its trimmed value.
+func migrateRootCount(bin, query string) (string, error) {
+	out, err := execCommandFn(bin, "-u", "root", "-N", "-B", "-e", query).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // updateWPConfigDB updates database credentials in wp-config.php.

@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Admin app deploys no longer re-create an app deleted while its deploy was building, or revert app edits saved during the build: the post-build restart registers the app as currently stored (F70300).
 - Concurrent block/unblock/dismiss actions on unknown hosts could save an older blocked-host list over a newer one, silently unblocking a host after restart; saves are now serialized from snapshot to rename (F70400).
 - A wildcard host with a port (`*.example.com:8443`) never matched any request and fell through to the default domain as unconfigured; it now matches on its own port and acts as a fallback match on other ports and for SNI, like a port-qualified exact host (F70401).
+- Site migration no longer imports the remote dump into an existing local database of the same name (e.g. another site's `wordpress`), which replaced that site's tables; a database that already has tables is refused with an error (F70500).
+- Site migration no longer reuses an existing local database account: `CREATE USER IF NOT EXISTS` left the account and its password unchanged, then granted it the migrated database while wp-config got a password that was never set (F70501).
+- Webhook create rejects custom header names that are not HTTP tokens and header values with control characters; net/http refused to send them, so every delivery of such a webhook failed (F70600).
+- Webhook create rejects header names that differ only in case; they collapsed into one header and one configured value was never sent (F70601).
+- Self-update: after an update on Linux without systemd, the automatic re-exec ran an empty path and failed, so the old version kept running; a second update in the same process failed too. Both now use the binary installed at the original path (F70700).
+- Self-update: when installing the new binary and restoring the old one both fail, the error now says the binary is missing and names the `.bak` file holding the old one (F70701).
 
 ## [0.11.43] - 2026-11-22
 

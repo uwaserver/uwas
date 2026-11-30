@@ -16,6 +16,9 @@ func TestMigrateDBGrantEscapesWildcards(t *testing.T) {
 	execLookPathFn = func(n string) (string, error) { return "/fake/" + n, nil }
 	var grant, create string
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
+		if isMigrateCountProbe(args) {
+			return exec.Command("sh", "-c", "echo 0")
+		}
 		if len(args) == 4 && args[2] == "-e" {
 			switch {
 			case strings.HasPrefix(args[3], "GRANT"):

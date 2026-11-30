@@ -2,11 +2,14 @@ package admin
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/http/httpguts"
 
 	"github.com/uwaserver/uwas/internal/admin/settings"
 	"github.com/uwaserver/uwas/internal/config"
@@ -106,11 +109,26 @@ func (s *Server) handleWebhookCreate(w http.ResponseWriter, r *http.Request) {
 
 	// Reject custom headers containing CRLF to prevent HTTP header injection.
 	// Go's net/http sanitizes header keys automatically but NOT values.
+	seenHeaders := make(map[string]bool, len(req.Headers))
 	for k, v := range req.Headers {
 		if strings.ContainsAny(k, "\r\n") || strings.ContainsAny(v, "\r\n") {
 			jsonError(w, "header keys and values must not contain CR or LF", http.StatusBadRequest)
 			return
 		}
+		// net/http refuses to send a name that is not an HTTP token or a
+		// value with any other control character, so every delivery would
+		// fail (F70600). Names equal but for case collapse into one header,
+		// so one value would never be sent (F70601).
+		if !httpguts.ValidHeaderFieldName(k) || !httpguts.ValidHeaderFieldValue(v) {
+			jsonError(w, fmt.Sprintf("header %q is not a valid HTTP header name/value", k), http.StatusBadRequest)
+			return
+		}
+		ck := http.CanonicalHeaderKey(k)
+		if seenHeaders[ck] {
+			jsonError(w, fmt.Sprintf("header %q is given more than once (names are case-insensitive)", ck), http.StatusBadRequest)
+			return
+		}
+		seenHeaders[ck] = true
 	}
 
 	// Negative limits are never meaningful: a negative timeout puts the

@@ -41,6 +41,8 @@ func fakeSiteMigrateExec(failCreateUser, failGrant bool, seen *siteMigrateCalls)
 	return func(_ string, args ...string) *exec.Cmd {
 		joined := strings.Join(args, " ")
 		switch {
+		case isMigrateCountProbe(args):
+			return ok("echo 0")
 		case siteMigrateIsCreateUser(args):
 			seen.createUser++
 			if failCreateUser {

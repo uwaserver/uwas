@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -258,7 +259,7 @@ func Update(downloadURL string) error {
 	// Resolve the target binary up front so the temp file can live in the SAME
 	// directory — otherwise the final rename crosses filesystems (e.g. /tmp →
 	// /usr/local/bin) and fails with EXDEV, breaking every update.
-	exe, err := osExecutableFn()
+	exe, err := runningExecutable()
 	if err != nil {
 		return fmt.Errorf("find executable: %w", err)
 	}
@@ -355,8 +356,11 @@ func Update(downloadURL string) error {
 	}
 
 	if err := osRenameFn(tmp.Name(), exe); err != nil {
-		// Restore backup
-		osRenameFn(backup, exe)
+		// Restore backup. If that fails too, <exe> is gone: say so and where
+		// the old binary is, not just the install error (F70701).
+		if rerr := osRenameFn(backup, exe); rerr != nil {
+			return fmt.Errorf("replace binary: %w; restoring %s from %s also failed: %v", err, exe, backup, rerr)
+		}
 		return fmt.Errorf("replace binary: %w", err)
 	}
 
@@ -384,10 +388,28 @@ func checksumForAsset(sums, asset string) string {
 	return ""
 }
 
+// runningExecutable returns the path of the running binary. Update moves it
+// to <exe>.bak and removes that, so on Linux /proc/self/exe (and so
+// os.Executable) then names the deleted backup: the restart re-exec got ""
+// and a second Update failed to resolve it. Map it back to <exe>, where the
+// new binary is installed (F70700).
+func runningExecutable() (string, error) {
+	exe, err := osExecutableFn()
+	if err != nil {
+		return "", err
+	}
+	if orig, ok := strings.CutSuffix(exe, ".bak"); ok {
+		if _, err := os.Lstat(exe); errors.Is(err, os.ErrNotExist) {
+			return orig, nil
+		}
+	}
+	return exe, nil
+}
+
 // RestartSelf replaces the current process with a fresh exec of the same binary.
 // On systemd it asks the manager to restart asynchronously. On bare metal it re-execs.
 func RestartSelf() error {
-	exe, err := osExecutableFn()
+	exe, err := runningExecutable()
 	if err != nil {
 		return fmt.Errorf("find executable: %w", err)
 	}
