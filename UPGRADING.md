@@ -5,6 +5,19 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.44
+
+Security release; drop-in binary, no config or data migration. Behavior changes worth knowing:
+
+- **Site migration (SSH):** importing into a local database that already has tables, or with a database user that already exists, is now refused with an error instead of overwriting/reusing it. Pick a new database name/user, or drop the old one first.
+- **Webhooks and notification settings:** saving a custom header whose name is not a valid HTTP token, whose value contains control characters, or that repeats another header name in a different case now returns 400. Existing configs are not changed; such headers could never be sent anyway.
+- **Wildcard hosts with a port** (`*.example.com:8443`) now match requests (previously they never did and traffic went to the default domain).
+- **SFTP:** files behind a symlink with an absolute target inside the user's root can now be opened and chmodded; links leaving the root are still refused.
+- **Web terminal:** when the shell exits, the session may stay open up to 2s longer to deliver the last output.
+- **`uwas doctor --fix`** only stops Apache/Nginx when it actually holds port 80 or 443.
+
+---
+
 ## Upgrading to v0.11.43
 
 Security release (dependency and container-image updates only); drop-in binary, no config or data migration, no behavior changes. Docker users should rebuild or pull fresh images.

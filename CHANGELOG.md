@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.44] - 2026-12-01
+
+### Security
+
+- Files served from a docroot (static files, X-Sendfile, location roots, directory listings, CLI backups) are checked against the file actually opened rather than its name, so swapping a symlink for an in-root file between the open and the check can no longer get a file outside the docroot served (F70100).
+- `github.com/andybalholm/brotli` v1.2.7 (GO-2026-6888, excessive memory allocation when decompressing crafted streams; UWAS only compresses, so it was not reachable).
+- Dashboard dependencies: `react-router` 8.5.3 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, GHSA-mjj8-rxh9-q8f5) and the build-only `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m).
+
 ### Fixed
 
 - Starting a Cloudflare tunnel while it is being deleted, or while the account is disconnected or reconnected, no longer leaves a cloudflared connector running with no record to stop it by (it kept serving the old tunnel's public hostnames until restart) (F69000). A malformed zones page from the Cloudflare API no longer leaks the connection (F69001).
@@ -16,7 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two overlapping backup-schedule saves can no longer leave the saved config different from the running schedule (F69500).
 - A backup schedule that is not a whole number of days (e.g. 36h) is reported as such instead of rounded down to days, so saving the schedule form (even only to change "keep") no longer silently turns it into 24h/48h/168h (F69600).
 - The Cloudflare tunnel log tail keeps cloudflared's final output (usually the reason it exited) instead of losing what had not been read when the process ended (F69700).
-- Files served from a docroot (static files, X-Sendfile, location roots, directory listings, CLI backups) are checked against the file actually opened rather than its name, so swapping a symlink for an in-root file between the open and the check can no longer get a file outside the docroot served (F70100).
 - Resource limits on a domain served by the shared system php-fpm pool, which cannot be enforced there, are now logged as an error at start and on update (instead of being recorded and silently ignored, with a restart that changed nothing) (F69900).
 - The Backups page accepts the multi-unit interval the server reports (e.g. `1h30m0s` for 90m), so a schedule with such an interval can be saved again (F70000).
 - A per-domain PHP restart that moved the pool to another port could have its new address overwritten in the running config by an earlier, delayed start notification, routing the domain to a port its worker had left; StartDomain now re-publishes until the config holds the worker's current address (F70200).

@@ -3,7 +3,7 @@ module github.com/uwaserver/uwas
 go 1.26.11
 
 require (
-	github.com/andybalholm/brotli v1.2.2
+	github.com/andybalholm/brotli v1.2.7
 	github.com/quic-go/quic-go v0.61.0
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/crypto v0.58.0
