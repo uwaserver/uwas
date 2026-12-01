@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhook create rejects header names that differ only in case; they collapsed into one header and one configured value was never sent (F70601).
 - Self-update: after an update on Linux without systemd, the automatic re-exec ran an empty path and failed, so the old version kept running; a second update in the same process failed too. Both now use the binary installed at the original path (F70700).
 - Self-update: when installing the new binary and restoring the old one both fail, the error now says the binary is missing and names the `.bak` file holding the old one (F70701).
+- Notification settings (PUT /api/v1/settings/notifications) reject webhook header names that are not HTTP tokens and header values with control characters, as webhook create does; net/http refused to send them, so every delivery of such a webhook failed (F70800).
+- Notification settings reject webhook header names that differ only in case; they collapsed into one header and one configured value was never sent (F70801).
+- SFTP: `cd ..` and `cd ../x` in OpenSSH sftp and PuTTY psftp (sent as REALPATH with a `..` component) now go to the parent directory instead of jumping to the chroot root (F70900).
+- SFTP: files reached through a symlink with an absolute target inside the chroot (e.g. a deploy's `.env -> /home/u/shared/.env`) can now be opened and chmodded, not just listed; links leaving the chroot stay refused (F70901).
+- Web terminal: output the shell printed just before exiting no longer goes missing when the client is behind (slow link); the session lets the PTY drain, bounded by 2s, before closing (F71000).
 
 ## [0.11.43] - 2026-11-22
 

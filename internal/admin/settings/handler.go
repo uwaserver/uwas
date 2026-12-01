@@ -25,6 +25,7 @@ import (
 	"github.com/uwaserver/uwas/internal/backup"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/notify"
+	"golang.org/x/net/http/httpguts"
 	"gopkg.in/yaml.v3"
 )
 
@@ -294,11 +295,27 @@ func (h *Handler) NotifyPrefsPut(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "webhook URL must start with http:// or https://", http.StatusBadRequest)
 			return
 		}
+		seenHeaders := make(map[string]bool, len(wh.Headers))
 		for k, v := range wh.Headers {
 			if strings.ContainsAny(k, "\r\n") || strings.ContainsAny(v, "\r\n") {
 				jsonError(w, "header keys and values must not contain CR or LF", http.StatusBadRequest)
 				return
 			}
+			// As the create endpoint (F70600/F70601): net/http refuses to send
+			// a name that is not an HTTP token or a value with any other
+			// control character, so every delivery would fail (F70800); names
+			// equal but for case collapse into one header, so one value would
+			// never be sent (F70801).
+			if !httpguts.ValidHeaderFieldName(k) || !httpguts.ValidHeaderFieldValue(v) {
+				jsonError(w, fmt.Sprintf("header %q is not a valid HTTP header name/value", k), http.StatusBadRequest)
+				return
+			}
+			ck := http.CanonicalHeaderKey(k)
+			if seenHeaders[ck] {
+				jsonError(w, fmt.Sprintf("header %q is given more than once (names are case-insensitive)", ck), http.StatusBadRequest)
+				return
+			}
+			seenHeaders[ck] = true
 		}
 	}
 	// An omitted (or null) field leaves that part of the config unchanged;

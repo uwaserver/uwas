@@ -797,6 +797,12 @@ func encodeName(name string, info os.FileInfo) []byte {
 
 func (sess *sftpSession) handleRealPath(id uint32, payload []byte) {
 	path, _ := readString(payload)
+	// Clients implement "cd .." as REALPATH(pwd + "/.."); safePath rejects any
+	// ".." component, which sent every such cd to "/" (F70900). Canonicalize
+	// it here; a path climbing above the chroot still falls back to "/".
+	if p, ok := resolveDotDot(path); ok {
+		path = p
+	}
 	safe := sess.safePath(path)
 	if safe == "" {
 		safe = sess.root
@@ -827,6 +833,25 @@ func (sess *sftpSession) handleRealPath(id uint32, payload []byte) {
 	binary.BigEndian.PutUint32(buf[0:4], 1) // count
 	copy(buf[4:], nameData)
 	sess.writePacket(sshFXPName, id, buf)
+}
+
+// resolveDotDot removes "." and ".." components of a slash-separated SFTP path
+// lexically. ok is false when a ".." would climb above "/".
+func resolveDotDot(p string) (string, bool) {
+	var parts []string
+	for _, part := range strings.Split(p, "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			if len(parts) == 0 {
+				return "", false
+			}
+			parts = parts[:len(parts)-1]
+		default:
+			parts = append(parts, part)
+		}
+	}
+	return "/" + strings.Join(parts, "/"), true
 }
 
 func (sess *sftpSession) handleStat(id uint32, payload []byte) {
@@ -1008,7 +1033,10 @@ func (sess *sftpSession) handleOpen(id uint32, payload []byte) {
 	// cannot win a TOCTOU race by swapping the final path component for a
 	// symlink after safePath() validated containment. Without this, the
 	// kernel happily follows a freshly-planted symlink to /etc/shadow.
-	rh, rel, err := sess.contained(safe)
+	// The leaf is resolved first (containedFollow): os.Root refuses a symlink
+	// with an absolute target even inside the chroot, so a deploy's
+	// ".env -> /home/u/shared/.env" could be STATed but not opened (F70901).
+	rh, rel, err := sess.containedFollow(safe)
 	if err != nil {
 		sess.sendStatus(id, sshFXNoSuchFile, err.Error())
 		return
@@ -1202,7 +1230,8 @@ func (sess *sftpSession) handleSetStat(id uint32, payload []byte) {
 	if a.flags&sshFileXferAttrSize != 0 {
 		flags = os.O_WRONLY
 	}
-	rh, rel, err := sess.contained(safe)
+	// SETSTAT acts on what the path points to, like OPEN (F70901).
+	rh, rel, err := sess.containedFollow(safe)
 	if err != nil {
 		sess.sendStatus(id, sshFXNoSuchFile, err.Error())
 		return

@@ -37,6 +37,12 @@ var bashPath = "/bin/bash"
 // disconnected before it is killed. A var so tests can shorten it.
 var hangupGrace = 5 * time.Second
 
+// exitDrainGrace bounds how long a session waits, after the shell exits, for
+// the PTY->WS pump to forward the output still buffered in the PTY. It only
+// runs out when the client is not keeping up or a background child holds the
+// PTY open. A var so tests can shorten it.
+var exitDrainGrace = 2 * time.Second
+
 // ptyInputQueue bounds the client input waiting for a PTY whose foreground
 // program is not reading (at most this many frames of maxWSPayload each).
 const ptyInputQueue = 64
@@ -51,7 +57,7 @@ type resizeMsg struct {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Read once, on the handler goroutine: the hangup goroutine below can still
 	// be running when a test restores the variable.
-	grace := hangupGrace
+	grace, drainGrace := hangupGrace, exitDrainGrace
 	// Refuse before upgrading: a session costs a shell process, a PTY and
 	// goroutines, and nothing else bounds how many a client can start (F15202).
 	if !h.acquireSession() {
@@ -138,9 +144,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// PTY → WebSocket
+	pumpDone := make(chan struct{})
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer close(pumpDone)
 		buf := make([]byte, 4096)
 		// pending carries a multi-byte rune that straddled a read boundary. A
 		// PTY is a byte stream with no character boundaries, so the tail of a
@@ -227,6 +235,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	_ = cmd.Wait()
 	close(exited)
+	// What the shell printed just before exiting may still sit in the PTY,
+	// unread by a pump that is busy writing to a client that is behind.
+	// Closing master at once discarded it, so the client lost the tail of the
+	// session's output (F71000). Let the pump drain it: master.Read returns
+	// the buffered output, then EIO once no slave fd is left open. Bounded,
+	// as a background child can hold the slave open and a stalled client can
+	// park the pump in a write (F67501).
+	drain := time.NewTimer(drainGrace)
+	select {
+	case <-pumpDone:
+	case <-drain.C:
+	}
+	drain.Stop()
 	// Unblock both pumps before waiting: closing master makes the PTY→WS
 	// reader's Read return, and closing conn makes the WS→PTY reader's
 	// ReadMessage return. Without this, a shell that exits on its own (the user
