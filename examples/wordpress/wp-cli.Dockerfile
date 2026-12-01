@@ -17,7 +17,10 @@ RUN apk add --no-cache --upgrade \
     "libcurl>=8.23.0-r0" \
     "imagemagick-libs>=7.1.2.27-r0" \
     "libexpat>=2.10.0-r0" \
-    "libxml2>=2.13.9-r3" \
+    "libcrypto3>=3.5.9-r2" \
+    "libssl3>=3.5.9-r2" \
+    "libxml2>=2.13.9-r5" \
+    "openssl>=3.5.9-r2" \
     "mariadb-client>=11.8.10-r0" \
     "mariadb-common>=11.8.10-r0" \
     "mysql-client>=11.8.10-r0" \

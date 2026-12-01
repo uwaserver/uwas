@@ -29,7 +29,10 @@ RUN apk add --no-cache --upgrade \
     "imagemagick-tiff>=7.1.2.27-r0" \
     "imagemagick-webp>=7.1.2.27-r0" \
     "libexpat>=2.10.0-r0" \
-    "libxml2>=2.13.9-r3" \
+    "libcrypto3>=3.5.9-r2" \
+    "libssl3>=3.5.9-r2" \
+    "libxml2>=2.13.9-r5" \
+    "openssl>=3.5.9-r2" \
     "musl>=1.2.6-r3" \
     "musl-utils>=1.2.6-r3" \
     "zlib>=1.3.2-r1" \

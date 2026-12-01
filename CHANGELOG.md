@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Docker images: OpenSSL 3.5.9-r2 (CVE-2026-124709) and libxml2 2.13.9-r5 (CVE-2026-11979, CVE-2026-86138..86143) floors in the UWAS, PHP and WordPress example images. The docs site's build-only `cross-spawn` is now 7.1.2 (GHSA-ghv9-86vm-4v8m).
+
 ## [0.11.44] - 2026-12-01
 
 ### Security
