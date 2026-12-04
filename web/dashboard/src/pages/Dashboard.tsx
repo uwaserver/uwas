@@ -182,7 +182,7 @@ export default function Dashboard() {
               <span className="text-blue-400 font-medium">{pendingCerts}</span>
             </div>
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Total domains</span>
+              <span className="text-muted-foreground">Total hostnames</span>
               <span className="text-card-foreground font-medium">{certs.length}</span>
             </div>
           </div>
