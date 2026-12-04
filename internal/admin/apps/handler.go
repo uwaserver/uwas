@@ -135,10 +135,30 @@ func appDefinitionForResponse(a *apps.App) *apps.App {
 	// does NOT mutate the original in the store (a shallow "out := *a" would
 	// share the embedded Deploy struct — zeroing GitToken/WebhookSecret/SSHKeyPath
 	// would destroy the stored credentials on every GET).
+	// Build args and extra docker args can carry secrets (tokens, -e KEY=...),
+	// so they are left out like the deploy credentials below.
 	return &apps.App{
 		Name:        a.Name,
+		Description: a.Description,
+		Runtime:     a.Runtime,
+		Command:     a.Command,
 		WorkDir:     a.WorkDir,
+		Port:        a.Port,
+		Ports:       append([]int(nil), a.Ports...),
 		AutoRestart: a.AutoRestart,
+		Disabled:    a.Disabled,
+		Docker: apps.DockerSpec{
+			Image: a.Docker.Image,
+			Build: apps.DockerBuild{
+				Context:    a.Docker.Build.Context,
+				Dockerfile: a.Docker.Build.Dockerfile,
+				Target:     a.Docker.Build.Target,
+			},
+			ContainerPort: a.Docker.ContainerPort,
+			Volumes:       append([]string(nil), a.Docker.Volumes...),
+		},
+		CreatedAt: a.CreatedAt,
+		UpdatedAt: a.UpdatedAt,
 		Deploy: apps.DeployConfig{
 			GitURL:        a.Deploy.GitURL,
 			GitBranch:     a.Deploy.GitBranch,
@@ -149,7 +169,7 @@ func appDefinitionForResponse(a *apps.App) *apps.App {
 			SSHKeyPath:    "",
 			BranchFilter:  a.Deploy.BranchFilter,
 		},
-		Env: a.Env,
+		Env: a.Env.Clone(),
 	}
 }
 
@@ -430,8 +450,19 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			}
 			existing.Docker.ExtraArgs = patch.Docker.ExtraArgs
 		}
+		// Merge field by field: the edit form only sends context/dockerfile,
+		// and replacing the struct would drop stored args and target.
 		if patch.Docker.Build.Context != "" {
-			existing.Docker.Build = patch.Docker.Build
+			existing.Docker.Build.Context = patch.Docker.Build.Context
+			if patch.Docker.Build.Dockerfile != "" {
+				existing.Docker.Build.Dockerfile = patch.Docker.Build.Dockerfile
+			}
+			if patch.Docker.Build.Target != "" {
+				existing.Docker.Build.Target = patch.Docker.Build.Target
+			}
+			if patch.Docker.Build.Args != nil {
+				existing.Docker.Build.Args = patch.Docker.Build.Args
+			}
 		}
 	}
 	if hasDeployPatch && !hasOperationalPatch {
