@@ -162,6 +162,12 @@ func TestCheckLookupHostError(t *testing.T) {
 	lookupHost = func(host string) ([]string, error) {
 		return nil, fmt.Errorf("no such host")
 	}
+	// The check continues past the address failure (F71300); keep the other
+	// lookups offline.
+	lookupCNAME = func(h string) (string, error) { return h + ".", nil }
+	lookupMX = func(string) ([]*net.MX, error) { return nil, nil }
+	lookupNS = func(string) ([]*net.NS, error) { return nil, nil }
+	lookupTXT = func(string) ([]string, error) { return nil, nil }
 
 	r := Check("bad.example.com")
 	if r.Error == "" {

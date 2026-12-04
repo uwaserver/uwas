@@ -126,11 +126,14 @@ func Check(domain string) Result {
 		}
 	}
 
-	// Use mockable lookup (net.LookupHost respects context internally)
+	// Use mockable lookup (net.LookupHost respects context internally). A
+	// failure here (no A/AAAA yet, or a CNAME to a name that does not
+	// resolve) is reported but does not end the check: the CNAME/MX/NS/TXT
+	// records are what explain it, and the dashboard said "No DNS records
+	// found" for a domain that had them (F71300).
 	ips, err := lookupHost(domain)
 	if err != nil {
 		r.Error = fmt.Sprintf("DNS lookup failed: %s", err)
-		return r
 	}
 
 	for _, ip := range ips {

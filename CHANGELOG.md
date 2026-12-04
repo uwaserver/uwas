@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- SFTP accounts: sites whose roots sit directly in the same directory (e.g. `/var/www/a.com` and `/var/www/b.com`, or apps under `/var/lib/uwas/apps`) no longer share one home and `authorized_keys`, where a key one tenant added could log in as the other site's account. Creating an account or adding a key for a directory that is already another account's home is now refused with 400; the default `<web_root>/<host>/public_html` layout is unaffected (F71200).
+- SFTP accounts: re-creating a site's account after its root moved now moves the account's home too, so SSH keys revoked or added through the dashboard take effect (sshd kept reading the old home's keys) (F71201).
+
+### Fixed
+
+- File manager: symlinks to directories inside the site root (e.g. a deploy's `current -> releases/5`) are listed as directories and can be browsed, instead of opening in the editor with "cannot read directory" (F71100).
+- File manager: saving a file from the editor no longer destroys it when the write fails partway (e.g. disk full); the content is written to a staged file that keeps the old owner and mode and replaces the original only once complete (F71101).
+- DNS check: when a domain has no A/AAAA record yet (or its CNAME points to a name that does not resolve), the check still reports its CNAME, MX, NS and TXT records, so the DNS page no longer says "No DNS records found" for a domain that has them (F71300).
+
 ## [0.11.45] - 2026-12-07
 
 ### Security

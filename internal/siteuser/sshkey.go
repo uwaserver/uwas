@@ -107,6 +107,11 @@ func AddSSHKeyForWebDir(webDir, hostname, pubKey string) error {
 
 	domainDir := filepath.Dir(webDir)
 	username := accountName(hostname, domainDir)
+	// A directory that is another account's home holds that account's keys
+	// too; a key added here would log in as it (F71200).
+	if err := checkOwnHome(domainDir, username); err != nil {
+		return err
+	}
 	sshDir := filepath.Join(domainDir, ".ssh")
 	authKeys := filepath.Join(sshDir, "authorized_keys")
 

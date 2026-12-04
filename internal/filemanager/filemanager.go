@@ -82,6 +82,7 @@ func List(baseDir, relPath string) ([]Entry, error) {
 	}
 
 	result := make([]Entry, 0, len(entries))
+	realBase := ""
 	for _, e := range entries {
 		info, err := entryInfo(e)
 		if err != nil {
@@ -90,16 +91,45 @@ func List(baseDir, relPath string) ([]Entry, error) {
 			continue
 		}
 		rel, _ := filepath.Rel(baseDir, filepath.Join(fullPath, e.Name()))
+		// A symlink to a directory inside the web root (a deploy's
+		// "current -> releases/5") is browsable, but was reported as a file,
+		// so the dashboard opened it in the editor instead (F71100).
+		isDir := e.IsDir()
+		if !isDir && e.Type()&os.ModeSymlink != 0 {
+			if realBase == "" {
+				realBase, _ = resolvePath(baseDir)
+			}
+			isDir = symlinkToDirWithin(root, baseDir, realBase, rel)
+		}
 		result = append(result, Entry{
 			Name:    e.Name(),
 			Path:    filepath.ToSlash(rel),
-			IsDir:   e.IsDir(),
+			IsDir:   isDir,
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
 			Mode:    info.Mode().String(),
 		})
 	}
 	return result, nil
+}
+
+// symlinkToDirWithin reports whether the symlink relPath (relative to baseDir)
+// resolves to a directory inside the web root. A link leaving it is not a
+// directory of this tree and stays a plain entry.
+func symlinkToDirWithin(root *os.Root, baseDir, realBase, relPath string) bool {
+	if realBase == "" {
+		return false
+	}
+	_, real := safePathResolved(baseDir, relPath)
+	if real == "" {
+		return false
+	}
+	rel, err := filepath.Rel(realBase, real)
+	if err != nil {
+		return false
+	}
+	info, err := root.Stat(rel)
+	return err == nil && info.IsDir()
 }
 
 // ReadFile returns file contents. Max 5MB.
@@ -178,6 +208,9 @@ func WriteFile(baseDir, relPath string, content []byte) error {
 	if dir := filepath.Dir(rel); dir != "." {
 		mkdirAllOwned(root, dir, 0755)
 	}
+	if info, err := root.Lstat(rel); err == nil && info.Mode().IsRegular() && canReplaceKeepingOwner(info) {
+		return replaceRegular(root, rel, info, content)
+	}
 	f, err := openWritable(root, rel)
 	if err != nil {
 		return err
@@ -187,6 +220,57 @@ func WriteFile(baseDir, relPath string, content []byte) error {
 		err = cerr
 	}
 	return err
+}
+
+// canReplaceKeepingOwner reports whether a replacement file can take old's
+// owner: always for root, otherwise only when UWAS already owns old. A
+// non-root UWAS writing someone else's (group-writable) file keeps writing in
+// place, so the file never changes hands.
+func canReplaceKeepingOwner(old os.FileInfo) bool {
+	uid, gid, ok := fileOwner(old)
+	if !ok || os.Geteuid() == 0 {
+		return true
+	}
+	return uid == os.Geteuid() && gid == os.Getegid()
+}
+
+// replaceRegular replaces the existing regular file rel with content. Writing
+// in place truncated the file first, so a write that then failed (disk full)
+// left a prefix of the new content and lost the old one (F71101). The content
+// goes to a staged file next to it, which takes the old file's owner and mode
+// and is renamed over it only once fully written. The rename replaces the
+// directory entry itself, so a symlink swapped in meanwhile is not followed.
+func replaceRegular(root *os.Root, rel string, old os.FileInfo, content []byte) error {
+	staged, stagedRel, err := createStaged(root, filepath.Dir(rel))
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			staged.Close()
+			root.Remove(stagedRel)
+		}
+	}()
+	if _, err := staged.Write(content); err != nil {
+		return err
+	}
+	if uid, gid, ok := fileOwner(old); ok && os.Geteuid() == 0 {
+		if err := staged.Chown(uid, gid); err != nil {
+			return err
+		}
+	}
+	if err := staged.Chmod(old.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)); err != nil {
+		return err
+	}
+	if err := staged.Close(); err != nil {
+		return err
+	}
+	if err := root.Rename(stagedRel, rel); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
 // Delete removes a file or empty directory.

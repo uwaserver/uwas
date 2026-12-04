@@ -89,6 +89,10 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 		return nil, "", fmt.Errorf("create user %s: %w", hostname, err)
 	}
 
+	if err := checkOwnHome(domainDir, username); err != nil {
+		return nil, "", err
+	}
+
 	// Create system user:
 	// - home dir = domain dir (for chroot)
 	// - shell = nologin (SFTP only)
@@ -108,8 +112,18 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 		// An account recorded for another host's directory is not ours to
 		// adopt: resetting its password and re-owning this directory would
 		// hand one tenant another tenant's SFTP account (F11000).
-		if home := userHomeDir(username); home != "" && filepath.Base(home) != filepath.Base(domainDir) {
+		home := userHomeDir(username)
+		if home != "" && filepath.Base(home) != filepath.Base(domainDir) {
 			return nil, "", fmt.Errorf("account %s already exists for a different directory (%s)", username, home)
+		}
+		// The site moved (same host directory, new parent): the chroot below
+		// follows it, and so must the home. sshd reads the account's keys from
+		// %h/.ssh while the key API works in the new directory, so a key
+		// revoked there kept logging in and new keys never did (F71201).
+		if home != "" && filepath.Clean(home) != filepath.Clean(domainDir) {
+			if err := execCommandFn("usermod", "-d", domainDir, username).Run(); err != nil {
+				return nil, "", fmt.Errorf("move home of %s to %s: %w", username, domainDir, err)
+			}
 		}
 	}
 
@@ -243,6 +257,27 @@ func userHomeDir(username string) string {
 		}
 	}
 	return ""
+}
+
+// checkOwnHome refuses dir as the home (chroot and .ssh directory) of username
+// when it is already another account's home. The home is the parent of the web
+// root, so sites whose roots sit directly in one directory ("/var/www/a.com",
+// "/var/www/b.com") shared it: one authorized_keys file, which sshd reads for
+// every account with that home, so a key one tenant added logged in as the
+// other once the other's key change re-owned the file (F71200).
+func checkOwnHome(dir, username string) error {
+	data, err := osReadFileFn(passwdPath)
+	if err != nil {
+		return nil
+	}
+	dir = filepath.Clean(dir)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Split(line, ":")
+		if len(fields) >= 6 && fields[0] != username && fields[5] != "" && filepath.Clean(fields[5]) == dir {
+			return invalidInputf("directory %s is already the home of account %s; give the site its own directory (e.g. %s/<host>/public_html)", dir, fields[0], dir)
+		}
+	}
+	return nil
 }
 
 // sshdPathArg renders path as a single sshd_config argument, quoting it when
