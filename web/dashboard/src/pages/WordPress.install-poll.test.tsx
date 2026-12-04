@@ -157,6 +157,37 @@ describe('WordPress page install polling lifecycle', () => {
     });
     expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBe(before);
   });
+
+  // Regression: after an install the installed host leaves the dropdown, so
+  // the select shows the next host — the next install must post that host,
+  // not the stale previously-installed one.
+  it('installs the host the dropdown shows after a previous install', async () => {
+    vi.useFakeTimers();
+    apiMocks.fetchDomains.mockResolvedValue([
+      { host: 'a.example', type: 'php', aliases: null },
+      { host: 'b.example', type: 'php', aliases: null },
+    ]);
+    apiMocks.installWordPress.mockResolvedValue({ status: 'running' });
+    renderPage();
+    await flush();
+
+    await clickInstall();
+    await flush();
+    expect(apiMocks.installWordPress).toHaveBeenLastCalledWith('a.example', 'localhost');
+
+    apiMocks.fetchWPSites.mockResolvedValue([{ domain: 'a.example' }]);
+    apiMocks.fetchWPInstallStatus.mockResolvedValue({ status: 'done', domain: 'a.example' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_100); // done → loadSites() → Sites tab
+    });
+    await flush();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Install New' }));
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('b.example');
+    fireEvent.click(screen.getAllByRole('button', { name: /install wordpress/i })[0]);
+    await flush();
+    expect(apiMocks.installWordPress).toHaveBeenLastCalledWith('b.example', 'localhost');
+  });
 });
 
 describe('WordPress copy reports clipboard failure instead of false success', () => {

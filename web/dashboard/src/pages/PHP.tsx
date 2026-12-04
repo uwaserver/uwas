@@ -166,7 +166,8 @@ export default function PHP() {
   const getRow = (domain: string): RowState => rowState[domain] ?? { ...defaultRow };
 
   const patchRow = (domain: string, patch: Partial<RowState>) => {
-    setRowState(prev => ({ ...prev, [domain]: { ...getRow(domain), ...patch } }));
+    // Merge from prev, not the render-time rowState: patches after an await must not undo earlier ones.
+    setRowState(prev => ({ ...prev, [domain]: { ...(prev[domain] ?? defaultRow), ...patch } }));
   };
 
   /* -------- data loading -------- */

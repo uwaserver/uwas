@@ -406,13 +406,15 @@ export default function FileManager() {
           <select
             value={selectedWorkspaceID}
             onChange={async e => {
+              // Read before awaiting: React resets the controlled select's DOM value.
+              const nextWorkspaceID = e.target.value;
               if (!await confirmDiscardEdits()) {
                 // Snap the select element back to the previously selected
                 // workspace so the UI matches state after the user cancels.
                 e.target.value = selectedWorkspaceID;
                 return;
               }
-              setSelectedWorkspaceID(e.target.value);
+              setSelectedWorkspaceID(nextWorkspaceID);
               setCurrentPath('.');
               setFileFilter('');
               setPage(0);

@@ -89,14 +89,18 @@ export default function WordPress() {
   const phpDomains = domains.filter(d => d.type === 'php');
   const wpHosts = new Set(sites.map(s => s.domain));
   const installableDomains = phpDomains.filter(d => !wpHosts.has(d.host));
+  // Fall back to the first installable host once the selected one is installed.
+  const installDomain = installableDomains.some(d => d.host === selectedDomain)
+    ? selectedDomain
+    : (installableDomains[0]?.host ?? '');
 
   const handleInstall = async () => {
-    if (!selectedDomain) return;
+    if (!installDomain) return;
     setInstalling(true);
     setError('');
     setStatus(null);
     try {
-      await installWordPress(selectedDomain, dbHost);
+      await installWordPress(installDomain, dbHost);
       if (!aliveRef.current) return; // unmounted mid-install — cleanup already ran
       clearInterval(installPollRef.current);
       // Guard against overlapping fetches when the backend is slow — the
@@ -658,7 +662,7 @@ export default function WordPress() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs text-muted-foreground">Domain</label>
-                  <select value={selectedDomain} onChange={e => setSelectedDomain(e.target.value)}
+                  <select value={installDomain} onChange={e => setSelectedDomain(e.target.value)}
                     className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
                     {installableDomains.map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
                   </select>
@@ -681,7 +685,7 @@ export default function WordPress() {
                   )}
                 </div>
               </div>
-              <button onClick={handleInstall} disabled={installing || !selectedDomain}
+              <button onClick={handleInstall} disabled={installing || !installDomain}
                 className="mt-4 flex items-center gap-2 rounded-md bg-amber-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50">
                 {installing ? <><RefreshCw size={14} className="animate-spin" /> Installing...</> : <><Zap size={14} /> Install WordPress</>}
               </button>
