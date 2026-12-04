@@ -38,6 +38,7 @@ interface DomainFormState {
   phpIndexFiles: string;
   proxyUpstreams: string;
   proxyAlgorithm: string;
+  proxyWebSocket: boolean;
   redirectTarget: string;
   redirectCode: string;
   canonicalHost: 'apex' | 'www';
@@ -87,6 +88,7 @@ const emptyForm: DomainFormState = {
   phpIndexFiles: 'index.php,index.html',
   proxyUpstreams: '',
   proxyAlgorithm: 'round-robin',
+  proxyWebSocket: false,
   redirectTarget: '',
   redirectCode: '301',
   canonicalHost: 'apex',
@@ -201,6 +203,8 @@ const templates: Record<string, TemplateConfig> = {
       ssl: 'auto',
       proxyUpstreams: '',
       proxyAlgorithm: 'round-robin',
+      // Managed apps (Uptime Kuma, n8n, Socket.IO...) usually need upgrades.
+      proxyWebSocket: true,
     },
   },
 };
@@ -651,6 +655,7 @@ export default function Domains() {
         phpIndexFiles: d.php?.index_files?.join(', ') ?? 'index.php,index.html',
         proxyUpstreams: d.proxy?.upstreams?.map(u => typeof u === 'string' ? u : u.address).join(', ') ?? '',
         proxyAlgorithm: d.proxy?.algorithm ?? 'round-robin',
+        proxyWebSocket: d.proxy?.websocket ?? false,
         redirectTarget: d.redirect?.target ?? '',
         redirectCode: String(d.redirect?.status ?? 301),
         canonicalHost: d.canonical_host === 'www' ? 'www' : 'apex',
@@ -726,6 +731,7 @@ export default function Domains() {
         ...savedProxy,
         upstreams: form.proxyUpstreams.split(',').map(s => s.trim()).filter(Boolean).map(addr => ({ address: addr, weight: savedWeights.get(addr) ?? 1 })),
         algorithm: form.proxyAlgorithm || 'round-robin',
+        websocket: form.proxyWebSocket,
       };
     }
 
@@ -1368,6 +1374,12 @@ export default function Domains() {
                         ))}
                       </div>
                     </div>
+
+                    <label className="flex items-center gap-2 text-sm text-card-foreground">
+                      <input type="checkbox" checked={form.proxyWebSocket} onChange={e => patchField('proxyWebSocket', e.target.checked)}
+                        className="rounded border-border bg-card text-blue-600 focus:ring-blue-500" />
+                      Forward WebSocket upgrades
+                    </label>
                   </div>
                 )}
 
