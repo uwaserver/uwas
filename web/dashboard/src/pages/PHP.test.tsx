@@ -313,3 +313,36 @@ describe('PHP task polling survives transient errors', () => {
     expect(screen.getByText(/Update failed/)).toBeTruthy();
   });
 });
+
+// The second patchRow after the config fetch must not overwrite the
+// configExpanded flag set by the first one with a stale render-time row.
+describe('PHP per-domain config editor', () => {
+  const inst = {
+    version: '8.4.27', binary: '/usr/bin/php-fpm8.4', config_file: '', extensions: [],
+    sapi: 'fpm-fcgi', running: false, listen_addr: '', domain_count: 1,
+  };
+
+  beforeEach(() => {
+    Object.values(apiMocks).forEach(fn => {
+      if (vi.isMockFunction(fn)) fn.mockReset();
+    });
+    apiMocks.fetchPHP.mockResolvedValue([inst]);
+    apiMocks.fetchDomains.mockResolvedValue([]);
+    apiMocks.fetchDomainPHPInstances.mockResolvedValue([{
+      domain: 'example.com', version: '8.4.27', listen_addr: '127.0.0.1:9001',
+      running: true, pid: 1, config_overrides: {},
+    }]);
+    apiMocks.fetchPHPInstallInfo.mockResolvedValue({ distro: 'ubuntu', version: '8.4', commands: [], packages: [], notes: '' });
+    apiMocks.fetchPHPInstallStatus.mockResolvedValue({ status: 'idle' });
+    apiMocks.fetchDomainPHPConfig.mockResolvedValue({ memory_limit: '256M' });
+  });
+
+  it('keeps the editor open after the config fetch resolves', async () => {
+    renderPage();
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Config' }));
+    await flush();
+    expect(apiMocks.fetchDomainPHPConfig).toHaveBeenCalledWith('example.com');
+    expect(screen.getByDisplayValue('256M')).toBeTruthy();
+  });
+});
