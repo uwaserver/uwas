@@ -145,3 +145,39 @@ describe('FileManager listing', () => {
     });
   });
 });
+
+// Regression: the workspace select is controlled, so reading e.target.value
+// after the async discard-confirm returned the old value and the dropdown
+// always snapped back to the first workspace.
+describe('FileManager workspace selector', () => {
+  beforeEach(() => {
+    fetchFileWorkspaces.mockReset();
+    fetchFiles.mockReset();
+    fetchDiskUsage.mockReset();
+    fetchFileWorkspaces.mockResolvedValue([
+      { id: 'one.example', label: 'one.example', kind: 'domain', root: '/var/www/one' },
+      { id: 'two.example', label: 'two.example', kind: 'domain', root: '/var/www/two' },
+    ]);
+    fetchDiskUsage.mockResolvedValue({ bytes: 10, human: '10 B', root: '/var/www' });
+    fetchFiles.mockImplementation(async (id: string) => ({
+      items: [entry(`${id}.txt`)], total: 1, limit: 50, offset: 0,
+    }));
+  });
+
+  it('switches to the selected workspace', async () => {
+    const user = userEvent.setup();
+    render(
+      <ConfirmContext.Provider value={confirmValue}>
+        <FileManager />
+      </ConfirmContext.Provider>,
+    );
+    expect(await screen.findByText('one.example.txt')).toBeInTheDocument();
+
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    await user.selectOptions(select, 'two.example');
+
+    expect(await screen.findByText('two.example.txt')).toBeInTheDocument();
+    expect(select.value).toBe('two.example');
+    expect(fetchFiles).toHaveBeenLastCalledWith('two.example', '.', expect.anything());
+  });
+});
