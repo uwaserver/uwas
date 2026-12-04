@@ -582,7 +582,8 @@ func (s *Server) handleBulkDomainImport(w http.ResponseWriter, r *http.Request) 
 		existing[domainutil.CanonicalDomainHostname(d.Host)] = true
 	}
 
-	var added, skipped []string
+	// Non-nil so an empty list encodes as [] — the dashboard reads .length on both.
+	added, skipped := []string{}, []string{}
 	invalid := map[string]string{}
 	webRoot := s.config.Global.WebRoot
 	if webRoot == "" {

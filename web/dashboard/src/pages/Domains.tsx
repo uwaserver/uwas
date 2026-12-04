@@ -864,7 +864,8 @@ export default function Domains() {
             const hosts = input.split('\n').map(h => h.trim()).filter(Boolean);
             if (hosts.length === 0) return;
             bulkImportDomains(hosts.map(h => ({ host: h }))).then(res => {
-              setStatus({ ok: true, message: `Added ${res.added.length}, skipped ${res.skipped.length}` });
+              // An empty list can arrive as null from older servers.
+              setStatus({ ok: true, message: `Added ${(res.added ?? []).length}, skipped ${(res.skipped ?? []).length}` });
               loadDomains();
             }).catch(e => setStatus({ ok: false, message: (e as Error).message }));
           }} className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">

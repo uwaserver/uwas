@@ -1963,7 +1963,7 @@ export const uploadCert = (host: string, cert: string, key: string, chain?: stri
 // ── Bulk Domain Import ──
 
 export const bulkImportDomains = (domains: { host: string; type?: string; root?: string; ssl?: string }[]) =>
-  api<{ added: string[]; skipped: string[] }>('/api/v1/domains/import', { method: 'POST', body: JSON.stringify({ domains }) });
+  api<{ added: string[] | null; skipped: string[] | null }>('/api/v1/domains/import', { method: 'POST', body: JSON.stringify({ domains }) });
 
 // ── 2FA Recovery Codes ──
 
