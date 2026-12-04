@@ -50,7 +50,7 @@ interface DomainFormState {
   htaccessEnabled: boolean;
 }
 
-type TemplateName = 'wordpress' | 'laravel' | 'nodejs' | 'python' | 'static' | 'proxy' | null;
+type TemplateName = 'wordpress' | 'laravel' | 'nodejs' | 'python' | 'static' | 'proxy' | 'custom' | null;
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -681,6 +681,8 @@ export default function Domains() {
   };
 
   const patchDomainType = (value: string) => {
+    // Once the type leaves the chosen template it is no longer that template.
+    setSelectedTemplate(prev => (prev && prev !== 'custom' && templates[prev]?.form.type !== value ? 'custom' : prev));
     setForm(prev => {
       if (value !== 'redirect') return { ...prev, type: value };
       return {
@@ -1040,7 +1042,7 @@ export default function Domains() {
                   })}
                 </div>
                 <button
-                  onClick={() => selectTemplate('static')}
+                  onClick={() => { selectTemplate('static'); setSelectedTemplate('custom'); }}
                   className="text-xs text-muted-foreground underline hover:text-card-foreground"
                 >
                   Skip template, start with blank form
