@@ -250,11 +250,7 @@ func Install(req InstallRequest) InstallResult {
 	}
 	log.WriteString("wp-config.php created\n")
 
-	// Step 4: Set permissions
-	log.WriteString("\n=== Setting permissions ===\n")
-	setWordPressPermissions(req.WebRoot, &log)
-
-	// Step 5: Create .htaccess for WordPress pretty permalinks
+	// Step 4: Create .htaccess for WordPress pretty permalinks
 	log.WriteString("\n=== Creating .htaccess ===\n")
 	htaccess := `# BEGIN WordPress
 <IfModule mod_rewrite.c>
@@ -274,7 +270,7 @@ RewriteRule . /index.php [L]
 		log.WriteString(".htaccess created (pretty permalinks ready)\n")
 	}
 
-	// Step 6: Create mu-plugin to tell WordPress that mod_rewrite is available.
+	// Step 5: Create mu-plugin to tell WordPress that mod_rewrite is available.
 	// WordPress checks apache_get_modules() which only works under Apache SAPI.
 	// Under PHP-CGI/FPM, got_mod_rewrite() returns false → WordPress uses
 	// ugly /index.php/hello-world/ PATHINFO permalinks. This mu-plugin fixes it.
@@ -302,6 +298,12 @@ add_filter('got_rewrite', '__return_true');
 	} else {
 		log.WriteString("mu-plugin created (mod_rewrite compatibility)\n")
 	}
+
+	// Step 6: Set permissions. Last, because the installer runs as root: a file
+	// written after the chown stays root:root, and WordPress could not update
+	// the .htaccess it was given (#144).
+	log.WriteString("\n=== Setting permissions ===\n")
+	setWordPressPermissions(req.WebRoot, &log)
 
 	result.Status = "done"
 	result.AdminURL = fmt.Sprintf("https://%s/wp-admin/install.php", req.Domain)
