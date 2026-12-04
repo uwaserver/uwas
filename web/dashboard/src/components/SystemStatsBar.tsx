@@ -52,7 +52,9 @@ export default function SystemStatsBar() {
         <HardDrive size={12} />
         <span>Disk</span>
         <span className="font-mono text-foreground">
-          {sys.disk_used_human || sys.disk_total_human || '--'}
+          {/* disk_used_human is the web-root size, not the filesystem usage the
+              percentage below is based on, so show the free space instead. */}
+          {sys.disk_free_human ? `${sys.disk_free_human} free` : sys.disk_total_human || '--'}
           {diskPct !== null && (
             <span className={diskPct > 80 ? 'text-red-400' : diskPct > 60 ? 'text-amber-400' : 'text-emerald-400'}>
               {' '}{diskPct}%

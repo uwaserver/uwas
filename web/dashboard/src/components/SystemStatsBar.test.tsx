@@ -219,6 +219,57 @@ describe('SystemStatsBar', () => {
     });
   });
 
+  // The backend fills disk_used_human from a walk of the web root, while the
+  // percentage comes from df on / (total - free). Printing the web-root size
+  // next to the filesystem percentage made the bar contradict the Dashboard.
+  describe('disk text', () => {
+    const diskText = () => screen.getByTitle('Disk usage').textContent ?? '';
+
+    it('shows the free space of the filesystem, not the web-root size', async () => {
+      mockFetchSystem.mockResolvedValue(makeSys({
+        disk_total_bytes: 500_000_000_000,
+        disk_free_bytes: 250_000_000_000,
+        disk_total_human: '500 GB',
+        disk_free_human: '250 GB',
+        disk_used_human: '1.7 GB', // web-root size from the du-style walk
+      }));
+      renderBar();
+
+      await waitFor(() => expect(screen.getByTitle('Disk usage')).toBeInTheDocument());
+      console.log(`EXPECTED: "Disk 250 GB free 50%"\nACTUAL: "${diskText()}"`);
+      expect(diskText()).toBe('Disk250 GB free 50%');
+      expect(diskText()).not.toContain('1.7 GB');
+    });
+
+    it('falls back to the total size when the free figure is missing', async () => {
+      mockFetchSystem.mockResolvedValue(makeSys({
+        disk_total_bytes: undefined,
+        disk_free_bytes: undefined,
+        disk_free_human: undefined,
+        disk_used_human: '1.7 GB',
+      }));
+      renderBar();
+
+      await waitFor(() => expect(screen.getByTitle('Disk usage')).toBeInTheDocument());
+      expect(diskText()).toBe('Disk500 GB');
+    });
+
+    // Control: the percentage is unchanged by the label fix.
+    it('control: the percentage still comes from total minus free', async () => {
+      mockFetchSystem.mockResolvedValue(makeSys({
+        disk_total_bytes: 100_000_000_000,
+        disk_free_bytes: 10_000_000_000,
+        disk_free_human: '10 GB',
+        disk_total_human: '100 GB',
+        disk_used_human: '1.7 GB',
+      }));
+      renderBar();
+
+      await waitFor(() => expect(screen.getByTitle('Disk usage')).toBeInTheDocument());
+      expect(diskText()).toContain('90%');
+    });
+  });
+
   it('refetches system info on interval', async () => {
     vi.useFakeTimers();
     mockFetchSystem.mockResolvedValue(makeSys({ load_1m: '1.0' }));
