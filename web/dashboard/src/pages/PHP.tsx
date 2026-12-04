@@ -631,7 +631,7 @@ export default function PHP() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {/* Group by short version (8.2, 8.3, 8.4, 8.5) */}
+            {/* Group by short version (8.2, 8.3, 8.4, 8.5, 8.6) */}
             {Object.entries(
               installs.filter(i => i.sapi !== 'cli').reduce((acc, inst) => {
                 const short = inst.version.split('.').slice(0, 2).join('.');
@@ -774,7 +774,7 @@ export default function PHP() {
           {/* Version picker + install button */}
           <div className="flex items-center gap-3 mb-4">
             <div className="flex items-center gap-1.5">
-              {['8.2', '8.3', '8.4', '8.5'].map(v => (
+              {['8.2', '8.3', '8.4', '8.5', '8.6'].map(v => (
                 <button
                   key={v}
                   onClick={() => { setInstallVer(v); fetchPHPInstallInfo(v).then(setInstallInfo).catch(() => {}); }}
@@ -785,7 +785,7 @@ export default function PHP() {
                   }`}
                 >
                   {v}
-                  {v === '8.5' && <span className="ml-1 text-[10px] opacity-70">new</span>}
+                  {v === '8.6' && <span className="ml-1 text-[10px] opacity-70">new</span>}
                 </button>
               ))}
             </div>

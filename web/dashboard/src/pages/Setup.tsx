@@ -8,7 +8,7 @@ import {
   type PackageInfo, type PHPInstall, type InstallTask, type SetupInstallResult,
 } from '@/lib/api';
 
-const PHP_VERSIONS = ['8.2', '8.3', '8.4', '8.5'];
+const PHP_VERSIONS = ['8.2', '8.3', '8.4', '8.5', '8.6'];
 const RECOMMENDED_PHP = '8.3';
 // Packages recommended on top of the "required" ones for a typical web host.
 const RECOMMENDED_PKGS = new Set(['mariadb']);
