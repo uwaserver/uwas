@@ -451,7 +451,46 @@ func ListDatabases() ([]DBInfo, error) {
 		}
 		dbs = append(dbs, db)
 	}
+	// The User column was always empty (#162): say which account holds the
+	// grant on each database. Best-effort — the list stands without it.
+	if owners, err := databaseOwners(); err == nil {
+		for i := range dbs {
+			if o := owners[dbs[i].Name]; len(o) > 0 {
+				users := make([]string, 0, len(o))
+				for _, g := range o {
+					users = append(users, g.User)
+				}
+				dbs[i].User = strings.Join(users, ", ")
+				dbs[i].Host = o[0].Host
+			}
+		}
+	}
 	return dbs, nil
+}
+
+var grantPatternReplacer = strings.NewReplacer(`\\_`, "_", `\\%`, "%", `\_`, "_", `\%`, "%")
+
+// databaseOwners maps each database to the accounts holding a database-level
+// grant on it (mysql.db), in user order. The Db column stores a GRANT pattern,
+// so the escaped wildcards "\_" and "\%" are unescaped.
+func databaseOwners() (map[string][]DBUser, error) {
+	out, err := runMySQLFn("SELECT Db, User, Host FROM mysql.db WHERE User <> '' ORDER BY Db, User")
+	if err != nil {
+		return nil, err
+	}
+	owners := map[string][]DBUser{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 3 || f[0] == "Db" {
+			continue
+		}
+		// --batch output escapes the backslash, so the stored "wp\_x" reads
+		// "wp\\_x". An unescaped "_" is a wildcard that also matches itself,
+		// so the pattern is used as the name; a "%" pattern names no database.
+		db := grantPatternReplacer.Replace(f[0])
+		owners[db] = append(owners[db], DBUser{User: f[1], Host: f[2]})
+	}
+	return owners, nil
 }
 
 // CreateResult contains the created database credentials.
