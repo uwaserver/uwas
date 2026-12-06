@@ -239,6 +239,13 @@ export default function Users() {
           <p className="mt-1 text-sm text-muted-foreground">
             Manage chroot-jailed SFTP users and SSH keys for domain and application file uploads.
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Usernames are <span className="font-mono">uwas-</span> + the hostname with each dot written as{' '}
+            <span className="font-mono">--</span> (<span className="font-mono">shop.example.com</span> →{' '}
+            <span className="font-mono">uwas-shop--example--com</span>). A single hyphen would let{' '}
+            <span className="font-mono">a-b.com</span> and <span className="font-mono">a.b-com</span> share one account.
+            Names longer than 32 characters end in a short hash.
+          </p>
         </div>
         <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
           <RefreshCw size={14} /> Refresh
