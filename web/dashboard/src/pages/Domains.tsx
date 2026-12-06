@@ -38,6 +38,9 @@ interface DomainFormState {
   compressionTypes: string;
   phpFpmAddress: string;
   phpIndexFiles: string;
+  // Per-domain upload limit ("64M") and PHP timeout ("5m"); blank = default.
+  phpMaxUpload: string;
+  phpTimeout: string;
   proxyUpstreams: string;
   proxyAlgorithm: string;
   proxyWebSocket: boolean;
@@ -87,6 +90,8 @@ const emptyForm: DomainFormState = {
   compressionAlgorithms: '',
   compressionTypes: '',
   phpFpmAddress: '',
+  phpMaxUpload: '',
+  phpTimeout: '',
   phpIndexFiles: 'index.php,index.html',
   proxyUpstreams: '',
   proxyAlgorithm: 'round-robin',
@@ -185,6 +190,8 @@ const templates: Record<string, TemplateConfig> = {
       cacheTTL: '3600',
       phpFpmAddress: '127.0.0.1:9000',
       phpIndexFiles: 'index.php',
+      phpMaxUpload: '64M',
+      phpTimeout: '5m',
       wafEnabled: true,
       blockedPaths: '.env,.git,composer.json,composer.lock,storage/logs',
     },
@@ -269,6 +276,23 @@ function formatDurationValue(v: string | number | undefined): string {
   if (!v) return '--';
   if (/^\d+(\.\d+)?$/.test(v)) return Number(v) > 0 ? `${v}s` : '--';
   return /^0+(\.0+)?[a-z]*$/i.test(v) ? '--' : v;
+}
+
+/** A stored max_upload (bytes) as an editable value such as "64M". */
+function formatUploadInput(n: number | undefined): string {
+  if (!n || n <= 0) return '';
+  for (const [size, unit] of [[1024 ** 3, 'G'], [1024 ** 2, 'M'], [1024, 'K']] as [number, string][]) {
+    if (n % size === 0) return `${n / size}${unit}`;
+  }
+  return String(n);
+}
+
+/** A stored php.timeout ("5m0s", seconds, or 0) as an editable value such as "5m". */
+function formatTimeoutInput(v: string | number | undefined): string {
+  if (typeof v === 'number') return v > 0 ? `${v}s` : '';
+  if (!v || /^0+(\.0+)?[a-z]*$/i.test(v)) return '';
+  if (/^\d+(\.\d+)?$/.test(v)) return `${v}s`;
+  return v.replace(/(\d)m0s$/, '$1m').replace(/(\d)h0m$/, '$1h');
 }
 
 /** config.ByteSize marshals to JSON as a byte count. */
@@ -654,6 +678,8 @@ export default function Domains() {
         compressionTypes: (d.compression?.types ?? []).join(', '),
         phpFpmAddress: d.php?.fpm_address ?? '',
         phpIndexFiles: d.php?.index_files?.join(', ') ?? 'index.php,index.html',
+        phpMaxUpload: formatUploadInput(d.php?.max_upload),
+        phpTimeout: formatTimeoutInput(d.php?.timeout),
         proxyUpstreams: d.proxy?.upstreams?.map(u => typeof u === 'string' ? u : u.address).join(', ') ?? '',
         proxyAlgorithm: d.proxy?.algorithm ?? 'round-robin',
         proxyWebSocket: d.proxy?.websocket ?? false,
@@ -751,6 +777,14 @@ export default function Domains() {
       if (form.phpFpmAddress.trim()) php.fpm_address = form.phpFpmAddress.trim();
       const idx = form.phpIndexFiles.split(',').map(s => s.trim()).filter(Boolean);
       if (idx.length > 0) php.index_files = idx;
+      // Blank sends 0 on edit, which resets the value to the default; on
+      // create it is simply left out.
+      const maxUpload = form.phpMaxUpload.trim();
+      if (maxUpload) php.max_upload = maxUpload;
+      else if (editingHost) php.max_upload = 0;
+      const timeout = form.phpTimeout.trim();
+      if (timeout) php.timeout = timeout;
+      else if (editingHost) php.timeout = 0;
       if (Object.keys(php).length > 0) payload.php = php;
     }
 
@@ -1264,6 +1298,19 @@ export default function Domains() {
                         <input id="add-php-index" type="text" value={form.phpIndexFiles} onChange={e => patchField('phpIndexFiles', e.target.value)}
                           placeholder="index.php,index.html" className={inputCls} />
                       </FormField>
+                      <div className="grid grid-cols-2 gap-3">
+                        <FormField label="Upload Max" htmlFor="add-php-max-upload">
+                          <input id="add-php-max-upload" type="text" value={form.phpMaxUpload} onChange={e => patchField('phpMaxUpload', e.target.value)}
+                            placeholder="default" className={inputCls} />
+                        </FormField>
+                        <FormField label="PHP Timeout" htmlFor="add-php-timeout">
+                          <input id="add-php-timeout" type="text" value={form.phpTimeout} onChange={e => patchField('phpTimeout', e.target.value)}
+                            placeholder="default" className={inputCls} />
+                        </FormField>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Upload Max sets this site&apos;s upload_max_filesize and post_max_size (e.g. 64M, 1G). PHP Timeout limits one request (e.g. 30s, 5m). Leave blank for the server default.
+                      </p>
                       <label className="flex items-center gap-2 text-sm text-card-foreground">
                         <input type="checkbox" checked={form.htaccessEnabled} onChange={e => patchField('htaccessEnabled', e.target.checked)}
                           className="rounded border-border bg-card text-blue-600 focus:ring-blue-500" />

@@ -44,6 +44,10 @@ type DomainPatchFields struct {
 	HasPHPEnv        bool
 	HasPHPIndexFiles bool
 	HasAppEnv        bool
+	// php.max_upload / php.timeout sent explicitly: 0 resets them to the
+	// default instead of being read as "not provided" (#128).
+	HasPHPMaxUpload bool
+	HasPHPTimeout   bool
 }
 
 // MergeDomain produces a merged domain by overlaying patch fields onto
@@ -141,8 +145,13 @@ func MergeDomain(existing, patch Domain, fields DomainPatchFields, replaceMode b
 	if len(patch.PHP.IndexFiles) > 0 || fields.HasPHPIndexFiles {
 		merged.PHP.IndexFiles = patch.PHP.IndexFiles
 	}
-	if patch.PHP.MaxUpload > 0 {
+	if patch.PHP.MaxUpload > 0 || fields.HasPHPMaxUpload {
 		merged.PHP.MaxUpload = patch.PHP.MaxUpload
+	}
+	// php.timeout was never merged, so every update silently kept the old
+	// value (#128).
+	if patch.PHP.Timeout.Duration > 0 || fields.HasPHPTimeout {
+		merged.PHP.Timeout = patch.PHP.Timeout
 	}
 	if len(patch.PHP.Env) > 0 || fields.HasPHPEnv {
 		merged.PHP.Env = patch.PHP.Env

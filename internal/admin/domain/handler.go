@@ -910,6 +910,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		HasPHPEnv:        rawNestedHas(raw, "php", "env"),
 		HasPHPIndexFiles: rawNestedHas(raw, "php", "index_files"),
 		HasAppEnv:        rawNestedHas(raw, "app", "env"),
+		HasPHPMaxUpload:  rawNestedHas(raw, "php", "max_upload"),
+		HasPHPTimeout:    rawNestedHas(raw, "php", "timeout"),
 	}
 
 	// Capture webRoot before LockConfig to avoid a deadlock: WebRoot() acquires
