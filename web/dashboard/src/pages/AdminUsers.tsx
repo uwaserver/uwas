@@ -275,7 +275,7 @@ export default function AdminUsers() {
                   <td className="px-4 py-3 font-mono text-foreground">{u.username}</td>
                   <td className="px-4 py-3">{roleBadge(u.role)}</td>
                   <td className="px-4 py-3 text-muted-foreground">{u.email || '-'}</td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">{u.domains?.length ? u.domains.join(', ') : 'all'}</td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">{u.domains?.length ? u.domains.join(', ') : u.role === 'admin' ? 'all' : 'none assigned'}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
                       {keyUser === u.username ? (
