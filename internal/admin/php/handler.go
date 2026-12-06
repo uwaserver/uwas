@@ -251,10 +251,7 @@ func (h *Handler) ConfigUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.deps.RecordAudit(r, "php.config_update", fmt.Sprintf("version: %s, key: %s", version, req.Key), true)
-	restarted := false
-	if err := h.deps.PHPManager().RestartFPM(version); err == nil {
-		restarted = true
-	}
+	restarted := h.applyPHPINI(version)
 	jsonResponse(w, map[string]any{"status": "updated", "key": req.Key, "value": req.Value, "restarted": restarted})
 }
 
@@ -339,6 +336,22 @@ func (h *Handler) Restart(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, map[string]string{"status": "restarted", "version": version})
 }
 
+// applyPHPINI makes a saved php.ini take effect: UWAS-managed workers are
+// restarted, and when the file belongs to the system php-fpm (#133) that
+// service is reloaded. It reports whether either happened.
+func (h *Handler) applyPHPINI(version string) bool {
+	mgr := h.deps.PHPManager()
+	restarted := mgr.RestartFPM(version) == nil
+	if _, sapi := mgr.ConfigTarget(version); sapi == "fpm-fcgi" {
+		if err := mgr.ReloadSystemFPM(version); err != nil {
+			h.deps.LogWarn("system php-fpm reload failed", "version", version, "error", err)
+		} else {
+			restarted = true
+		}
+	}
+	return restarted
+}
+
 func (h *Handler) ConfigRawGet(w http.ResponseWriter, r *http.Request) {
 	// The server-wide php.ini is admin-only to edit, so it is admin-only to read (F431).
 	if !h.deps.RequireAdmin(w, r) {
@@ -354,7 +367,8 @@ func (h *Handler) ConfigRawGet(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	jsonResponse(w, map[string]string{"content": content, "version": version})
+	path, sapi := h.deps.PHPManager().ConfigTarget(version)
+	jsonResponse(w, map[string]string{"content": content, "version": version, "path": path, "sapi": sapi})
 }
 
 func (h *Handler) ConfigRawPut(w http.ResponseWriter, r *http.Request) {
@@ -380,10 +394,7 @@ func (h *Handler) ConfigRawPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.deps.LogInfo("PHP config raw updated", "version", version)
-	restarted := false
-	if err := h.deps.PHPManager().RestartFPM(version); err == nil {
-		restarted = true
-	}
+	restarted := h.applyPHPINI(version)
 	h.deps.RecordAudit(r, "php.config_raw_put", fmt.Sprintf("version: %s, bytes: %d, restarted: %t", version, len(req.Content), restarted), true)
 	jsonResponse(w, map[string]any{"status": "saved", "version": version, "restarted": restarted})
 }

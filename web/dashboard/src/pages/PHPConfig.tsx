@@ -50,6 +50,8 @@ export default function PHPConfig() {
   const [versionsError, setVersionsError] = useState('');
   const [cfgError, setCfgError] = useState('');
   const [rawError, setRawError] = useState('');
+  // The php.ini file the raw editor and the settings form change (#133).
+  const [iniTarget, setIniTarget] = useState<{ path: string; sapi: string } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
@@ -93,10 +95,12 @@ export default function PHPConfig() {
     fetchPHPConfigRaw(selectedVer).then(r => {
       if (verLoadSeqRef.current !== seq) return; // superseded — do not commit
       setRawContent(r?.content ?? ''); setRawDirty(false);
+      setIniTarget(r?.path ? { path: r.path, sapi: r.sapi ?? '' } : null);
       setRawError('');
     }).catch(e => {
       if (verLoadSeqRef.current !== seq) return; // superseded — do not blank
       setRawContent('');
+      setIniTarget(null);
       setRawError(`Could not read php.ini for PHP ${selectedVer}: ${(e as Error).message}`);
     });
   }, [selectedVer, reloadTick]);
@@ -291,6 +295,13 @@ export default function PHPConfig() {
             Retry
           </button>
         </div>
+      )}
+
+      {iniTarget && (
+        <p className="text-xs text-muted-foreground" data-testid="php-ini-target">
+          Editing <span className="font-mono text-foreground">{iniTarget.path}</span>
+          {' '}({iniTarget.sapi === 'fpm-fcgi' ? 'PHP-FPM: used by domains on the system php-fpm socket' : iniTarget.sapi === 'cgi-fcgi' ? 'php-cgi: used by UWAS-managed PHP workers' : iniTarget.sapi})
+        </p>
       )}
 
       {/* Settings tab */}

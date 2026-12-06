@@ -62,7 +62,7 @@ func writeINIAtomic(path string, data []byte) error {
 
 // GetConfig reads key php.ini settings for the given PHP version.
 func (m *Manager) GetConfig(version string) (PHPConfig, error) {
-	inst, ok := m.findInstall(version)
+	inst, ok := m.configInstall(version)
 	if !ok {
 		return PHPConfig{}, fmt.Errorf("PHP %s not found", version)
 	}
@@ -136,9 +136,86 @@ func parseINIConfig(path string) (PHPConfig, error) {
 	return cfg, scanner.Err()
 }
 
+// configInstall returns the installation whose php.ini the PHP Config page
+// reads and writes. findInstall prefers the CGI binary, so the page edited
+// cgi/php.ini while every domain ran on the system php-fpm and never saw the
+// change (#133). When a domain of this branch is attached to a system FPM
+// socket, or a system FPM socket for it is live (new domains are assigned
+// there), the FPM installation is used.
+func (m *Manager) configInstall(version string) (PHPInstall, bool) {
+	inst, ok := m.findInstall(version)
+	if !ok || inst.SAPI == "fpm-fcgi" {
+		return inst, ok
+	}
+	m.mu.RLock()
+	var fpm PHPInstall
+	hasFPM := false
+	for _, in := range m.installations {
+		if in.SAPI == "fpm-fcgi" && (in.Version == version || strings.HasPrefix(in.Version, version+".") || shortVersion(in.Version) == shortVersion(inst.Version)) {
+			fpm, hasFPM = in, true
+			break
+		}
+	}
+	m.mu.RUnlock()
+	if !hasFPM {
+		return inst, ok
+	}
+	if m.branchUsesSystemFPM(shortVersion(inst.Version)) {
+		return fpm, true
+	}
+	return inst, ok
+}
+
+// branchUsesSystemFPM reports whether a domain of the branch is attached to a
+// unix socket (a system php-fpm pool), or the branch's own system FPM socket
+// is live.
+func (m *Manager) branchUsesSystemFPM(branch string) bool {
+	m.domainMu.RLock()
+	for _, d := range m.domainMap {
+		if shortVersion(d.version) == branch && (strings.HasPrefix(d.listenAddr, "unix:") || strings.HasPrefix(d.listenAddr, "/")) {
+			m.domainMu.RUnlock()
+			return true
+		}
+	}
+	m.domainMu.RUnlock()
+	sock := m.detectSystemFPMSocket(branch)
+	return strings.Contains(sock, "php"+branch+"-fpm")
+}
+
+// ConfigTarget names the php.ini the PHP Config page edits for version and the
+// SAPI it belongs to, so the page can show which file it is changing.
+func (m *Manager) ConfigTarget(version string) (path, sapi string) {
+	inst, ok := m.configInstall(version)
+	if !ok {
+		return "", ""
+	}
+	return inst.ConfigFile, inst.SAPI
+}
+
+// ReloadSystemFPM reloads the distribution's php-fpm service for version when
+// the PHP Config page edits that service's php.ini; UWAS-managed workers are
+// restarted separately. It is a no-op for a CGI php.ini.
+func (m *Manager) ReloadSystemFPM(version string) error {
+	inst, ok := m.configInstall(version)
+	if !ok || inst.SAPI != "fpm-fcgi" {
+		return fmt.Errorf("PHP %s php.ini is not a system FPM one", version)
+	}
+	branch := shortVersion(inst.Version)
+	var lastErr error
+	for _, unit := range []string{"php" + branch + "-fpm", "php" + strings.ReplaceAll(branch, ".", "") + "-php-fpm", "php-fpm"} {
+		out, err := m.execCommand("systemctl", "reload-or-restart", unit).CombinedOutput()
+		if err == nil {
+			m.logger.Info("reloaded system php-fpm", "unit", unit)
+			return nil
+		}
+		lastErr = fmt.Errorf("%s: %v: %s", unit, err, strings.TrimSpace(string(out)))
+	}
+	return lastErr
+}
+
 // GetConfigRaw returns the raw php.ini file content.
 func (m *Manager) GetConfigRaw(version string) (string, error) {
-	inst, ok := m.findInstall(version)
+	inst, ok := m.configInstall(version)
 	if !ok {
 		return "", fmt.Errorf("%w: PHP %s", ErrVersionNotFound, version)
 	}
@@ -169,7 +246,7 @@ func (m *Manager) SetConfigRaw(version, content string) error {
 // findInstallPtr after the lock was released, racing every reader of the
 // installation list (F29100).
 func (m *Manager) configFileFor(version string) (string, error) {
-	inst, ok := m.findInstall(version)
+	inst, ok := m.configInstall(version)
 	if !ok {
 		return "", fmt.Errorf("%w: PHP %s", ErrVersionNotFound, version)
 	}
