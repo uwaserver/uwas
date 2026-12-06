@@ -1192,9 +1192,22 @@ func detectSiteURL(webRoot string) string {
 }
 
 // extractJSON finds the first JSON array or object in a string that may
-// contain PHP warnings/deprecation notices before the actual JSON.
+// contain PHP warnings/deprecation notices before the actual JSON, and drops
+// anything printed after it: plugins such as Elementor write their own log
+// lines to stdout under WP-CLI once the command's output is done, which made
+// every parse fail with "invalid character after top-level value" (#129).
 func extractJSON(s string) string {
-	// Find first [ or {
+	for i, c := range s {
+		if c != '[' && c != '{' {
+			continue
+		}
+		var v json.RawMessage
+		if err := json.NewDecoder(strings.NewReader(s[i:])).Decode(&v); err == nil {
+			return string(v)
+		}
+	}
+	// No complete JSON value: return from the first bracket, so the caller's
+	// parse error still describes what came back.
 	for i, c := range s {
 		if c == '[' || c == '{' {
 			return s[i:]

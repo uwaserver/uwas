@@ -69,13 +69,10 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 	if phpOut, err := wpCLI(webRoot, "eval", "echo PHP_VERSION;"); err == nil {
 		phpOut = strings.TrimSpace(phpOut)
 		// Output may contain "Deprecated: ..." lines before the version
-		lines := strings.Split(phpOut, "\n")
-		for _, line := range lines {
-			line = strings.TrimSpace(line)
-			if len(line) > 0 && line[0] >= '0' && line[0] <= '9' {
-				st.PHPVersion = line
-				break
-			}
+		// and plugin log lines after it, even on the same line: echo adds no
+		// newline, so "8.4.27PHP: [notice] ..." was shown whole (#129).
+		if v := strings.TrimSpace(phpVersionRE.FindString(phpOut)); v != "" {
+			st.PHPVersion = v
 		}
 	}
 
@@ -281,3 +278,7 @@ func setWPConfigDefine(content, constant string, value bool) (string, bool) {
 	idx := loc[0]
 	return content[:idx] + define + content[idx:], true
 }
+
+// phpVersionRE matches the PHP_VERSION a wp-cli eval echoes, e.g. 8.4.27 or
+// 8.5.0RC1, at the start of a line.
+var phpVersionRE = regexp.MustCompile(`(?m)^\s*\d+\.\d+\.\d+(?:-?(?:alpha|beta|RC|dev)\d*)?`)
