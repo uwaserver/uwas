@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -1775,7 +1776,7 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 		// If domain already has a working FPM address (from config file), register it
 		if d.PHP.FPMAddress != "" && isAddrReachable(d.PHP.FPMAddress) {
 			// Register in phpMgr so it shows in PHP page domain list
-			phpMgr.RegisterExistingDomain(d.Host, defaultVer, d.PHP.FPMAddress, d.Root, d.PHP.ConfigOverrides)
+			phpMgr.RegisterExistingDomain(d.Host, versionForFPMAddress(d.PHP.FPMAddress, status, defaultVer), d.PHP.FPMAddress, d.Root, d.PHP.ConfigOverrides)
 			// The pool belongs to systemd, not to UWAS, so its workers cannot
 			// be moved into a UWAS cgroup. Say so rather than leaving the
 			// operator to believe domain.resources is in force.
@@ -1803,6 +1804,33 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 		}
 		s.logger.Info("PHP assigned to domain", "domain", d.Host, "version", defaultVer, "listen", inst.ListenAddr)
 	}
+}
+
+// fpmSocketVersionRE picks the branch out of a socket file name such as
+// php8.4-fpm.sock or php8.4.sock.
+var fpmSocketVersionRE = regexp.MustCompile(`php(\d+\.\d+)(?:-fpm)?\.sock$`)
+
+// versionForFPMAddress returns the detected PHP version a domain's configured
+// FPM address belongs to. The version is read from the socket file name
+// (php8.4-fpm.sock -> the detected 8.4.x); a TCP address, a name without a
+// version, or a branch that is not installed gets defaultVer. The domain was
+// registered with the first detected version whatever its socket was, so the
+// PHP page showed 8.6.0 next to php8.4-fpm.sock (#161).
+func versionForFPMAddress(addr string, status []phpmanager.PHPStatus, defaultVer string) string {
+	addr = strings.TrimPrefix(addr, "unix:")
+	if !strings.HasPrefix(addr, "/") {
+		return defaultVer
+	}
+	m := fpmSocketVersionRE.FindStringSubmatch(addr)
+	if m == nil {
+		return defaultVer
+	}
+	for _, st := range status {
+		if st.Version == m[1] || strings.HasPrefix(st.Version, m[1]+".") {
+			return st.Version
+		}
+	}
+	return defaultVer
 }
 
 // buildDomainRateLimiters constructs the per-domain limiters.
