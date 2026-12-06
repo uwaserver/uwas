@@ -14,9 +14,12 @@ export function healthWord(h: Pick<DomainHealth, 'status'>): HealthWord {
   return 'Down';
 }
 
-export function healthTitle(h: Pick<DomainHealth, 'status' | 'code' | 'ms' | 'error'>): string {
+export function healthTitle(h: Pick<DomainHealth, 'status' | 'code' | 'ms' | 'error' | 'note'>): string {
   const word = healthWord(h);
-  if (word === 'Up') return `Up: HTTP ${h.code} in ${h.ms}ms`;
-  if (word === 'Error') return `Error: answered HTTP ${h.code}${h.error ? ` (${h.error})` : ''}`;
-  return `Down: ${h.error || 'no answer'}`;
+  // note: how the check ran when not by name (e.g. on the local listener
+  // because the name resolves to this machine).
+  const note = h.note ? ` — ${h.note}` : '';
+  if (word === 'Up') return `Up: HTTP ${h.code} in ${h.ms}ms${note}`;
+  if (word === 'Error') return `Error: answered HTTP ${h.code}${h.error ? ` (${h.error})` : ''}${note}`;
+  return `Down: ${h.error || 'no answer'}${note}`;
 }

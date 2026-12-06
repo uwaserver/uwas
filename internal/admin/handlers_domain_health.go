@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -179,6 +181,7 @@ func (s *Server) handleDomainHealth(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
+	httpListen, httpsListen := s.config.Global.HTTPListen, s.config.Global.HTTPSListen
 	s.configMu.RUnlock()
 
 	type healthResult struct {
@@ -190,9 +193,13 @@ func (s *Server) handleDomainHealth(w http.ResponseWriter, r *http.Request) {
 		Code       int    `json:"code"`
 		Ms         int64  `json:"ms"`
 		Error      string `json:"error,omitempty"`
+		// Note says how the result was obtained when it was not by name,
+		// e.g. on the local listener because the name resolves to loopback.
+		Note string `json:"note,omitempty"`
 	}
 
 	results := make([]healthResult, len(targets))
+	localClient := localListenerClient(httpListen, httpsListen)
 	client := &http.Client{
 		Timeout: 5 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -257,12 +264,21 @@ func (s *Server) handleDomainHealth(w http.ResponseWriter, r *http.Request) {
 				// domain as down.
 				probe = internalClient
 			} else if err := config.IsWebhookURLSafe(url); err != nil {
-				// Reject targets that resolve to internal/metadata addresses
-				// before dialing (defense-in-depth alongside SafeDialControl).
-				hr.Status = "down"
-				hr.Error = "blocked: " + err.Error()
-				results[idx] = hr
-				return
+				// The guard keeps this probe from dialing internal or
+				// metadata addresses by name. A hosted site whose name
+				// resolves to this machine (an /etc/hosts entry for a .local
+				// site) or not at all was then reported down while it
+				// served traffic (#182). It is checked on UWAS's own
+				// listener instead: the dial target is our socket, never an
+				// address the hostname chose.
+				if strings.ContainsAny(dom.Host, "*?") {
+					hr.Status = "down"
+					hr.Error = "blocked: " + err.Error()
+					results[idx] = hr
+					return
+				}
+				probe = localClient
+				hr.Note = "checked on the local listener: " + err.Error()
 			}
 
 			start := time.Now()
@@ -367,4 +383,49 @@ func (s *Server) handleServerIPs(w http.ResponseWriter, r *http.Request) {
 		"ips":       ips,
 		"public_ip": pub,
 	})
+}
+
+// localListenerClient returns a client that sends every request to this
+// server's own HTTP or HTTPS listener on loopback, whatever host the URL
+// names. The URL keeps the domain as Host header and TLS server name, so the
+// request is routed to that site. Certificates are not verified: the peer is
+// this process, and a local site's certificate rarely matches a public CA.
+func localListenerClient(httpListen, httpsListen string) *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	return &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+		Transport: &http.Transport{
+			DisableKeepAlives: true,
+			// #nosec G402 -- the only peer is our own listener on loopback.
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				listen := httpListen
+				if _, port, err := net.SplitHostPort(addr); err == nil && port == "443" {
+					listen = httpsListen
+				}
+				target := loopbackListenAddr(listen)
+				if target == "" {
+					return nil, fmt.Errorf("no local listener address to check %s on", addr)
+				}
+				return dialer.DialContext(ctx, network, target)
+			},
+		},
+	}
+}
+
+// loopbackListenAddr turns a listen address (":80", "0.0.0.0:443",
+// "[::]:8080", "192.0.2.10:80") into an address to dial it on: a wildcard
+// host becomes 127.0.0.1, a specific bind address is kept.
+func loopbackListenAddr(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return ""
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
 }

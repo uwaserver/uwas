@@ -12,7 +12,7 @@ const textClass: Record<HealthWord, string> = {
   Down: 'text-red-400',
 };
 
-export function HealthStatus({ health }: { health: Pick<DomainHealth, 'status' | 'code' | 'ms' | 'error'> }) {
+export function HealthStatus({ health }: { health: Pick<DomainHealth, 'status' | 'code' | 'ms' | 'error' | 'note'> }) {
   const word = healthWord(health);
   return (
     <span className="flex items-center gap-1.5" title={healthTitle(health)}>

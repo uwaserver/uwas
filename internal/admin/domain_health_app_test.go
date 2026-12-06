@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/uwaserver/uwas/internal/apps"
@@ -150,9 +151,12 @@ func TestDomainHealthAppUpstreamReportsErrorOn5xx(t *testing.T) {
 
 // Domains that are not app-backed keep the SSRF guard: a loopback Host
 // must still be refused, so the fix cannot be used to probe internal
-// addresses by pointing a domain at them.
+// addresses by pointing a domain at them. Since #182 such a domain is
+// checked on UWAS's own listener; the address the Host names is never dialed.
 func TestDomainHealthNonAppLoopbackStillBlocked(t *testing.T) {
+	var hits atomic.Int32
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer backend.Close()
@@ -165,8 +169,34 @@ func TestDomainHealthNonAppLoopbackStillBlocked(t *testing.T) {
 	}}
 
 	got := healthItemFor(t, s, strings.TrimPrefix(backend.URL, "http://"))
-	if got.Status != "down" || !strings.Contains(got.Error, "blocked") {
-		t.Fatalf("status = %q error = %q, want down + blocked", got.Status, got.Error)
+	if hits.Load() != 0 {
+		t.Fatalf("the loopback address named by the domain was dialed (%d requests)", hits.Load())
+	}
+	if got.Status != "down" {
+		t.Fatalf("status = %q error = %q, want down (no local listener in this test)", got.Status, got.Error)
+	}
+}
+
+// #182: a hosted site whose name resolves to this machine is checked on the
+// local listener with its Host header, instead of being reported down.
+func TestDomainHealthLoopbackNameCheckedOnLocalListener(t *testing.T) {
+	var gotHost string
+	listener := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost = r.Host
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer listener.Close()
+
+	s := testServer()
+	s.config.Global.HTTPListen = strings.TrimPrefix(listener.URL, "http://")
+	s.config.Domains = []config.Domain{{Host: "localhost", Type: "php", SSL: config.SSLConfig{Mode: "off"}}}
+
+	got := healthItemFor(t, s, "localhost")
+	if got.Status != "up" || got.Code != http.StatusOK {
+		t.Fatalf("status = %q code = %d error = %q, want up/200", got.Status, got.Code, got.Error)
+	}
+	if gotHost != "localhost" {
+		t.Fatalf("local listener saw Host %q, want localhost", gotHost)
 	}
 }
 
@@ -196,5 +226,21 @@ func TestDomainHealthAppUpstreamNotListening(t *testing.T) {
 	got := healthItemFor(t, s, "stopped.example.com")
 	if got.Status != "down" || !strings.Contains(got.Error, "not listening") {
 		t.Fatalf("status = %q error = %q, want down + not listening", got.Status, got.Error)
+	}
+}
+
+func TestLoopbackListenAddr(t *testing.T) {
+	for in, want := range map[string]string{
+		":80":             "127.0.0.1:80",
+		"0.0.0.0:443":     "127.0.0.1:443",
+		"[::]:8080":       "127.0.0.1:8080",
+		"192.0.2.10:80":   "192.0.2.10:80",
+		"127.0.0.1:20080": "127.0.0.1:20080",
+		"":                "",
+		"bogus":           "",
+	} {
+		if got := loopbackListenAddr(in); got != want {
+			t.Errorf("loopbackListenAddr(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
