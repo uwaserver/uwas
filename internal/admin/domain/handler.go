@@ -588,11 +588,17 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	cfg := h.deps.ConfigPtr()
 	found := false
 	var domainRoot, storedHost string
+	var otherRoots []string
 	if i := findDomainIndex(cfg.Domains, host); i >= 0 {
 		domainRoot = cfg.Domains[i].Root
 		storedHost = cfg.Domains[i].Host
 		cfg.Domains = append(cfg.Domains[:i], cfg.Domains[i+1:]...)
 		found = true
+		for _, d := range cfg.Domains {
+			if d.Root != "" {
+				otherRoots = append(otherRoots, d.Root)
+			}
+		}
 	}
 	h.deps.UnlockConfig()
 
@@ -621,7 +627,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		mgr.UnassignDomain(storedHost)
 	}
 
-	var cleanupErrs []string
+	var cleanupErrs, removed, kept []string
 	if r.URL.Query().Get("cleanup") == "true" {
 		h.deps.CachePurgeByTag(cache.SiteTag(host))
 		// A failed step is reported, not dropped: the cron jobs or the SFTP
@@ -649,6 +655,18 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		if err := siteuser.DeleteUser(host); err != nil && !errors.Is(err, siteuser.ErrInvalidInput) {
 			cleanupErrs = append(cleanupErrs, "site user: "+err.Error())
 		}
+		// "Delete files" used to remove nothing on disk while the dashboard
+		// reported "deleted with all files" (#143). The site directory goes
+		// now, after the SFTP account whose home it is.
+		dir, keep, err := removeSiteDir(h.deps.WebRoot(), storedHost, domainRoot, otherRoots)
+		switch {
+		case err != nil:
+			cleanupErrs = append(cleanupErrs, "site files: "+err.Error())
+		case dir != "":
+			removed = append(removed, dir)
+		case keep != "":
+			kept = append(kept, keep)
+		}
 	}
 
 	perr := h.notifyChange()
@@ -667,7 +685,61 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jsonResponse(w, map[string]string{"status": "deleted"})
+	resp := map[string]any{"status": "deleted"}
+	if removed != nil || kept != nil {
+		resp["removed"] = append([]string{}, removed...)
+		resp["kept"] = append([]string{}, kept...)
+	}
+	jsonResponse(w, resp)
+}
+
+// removeSiteDir deletes the per-site directory <webRoot>/<host> of a deleted
+// domain. It returns the directory it removed, or the path it deliberately
+// left alone (with no error) when removing it could take data that is not
+// only this domain's:
+//   - the domain's root is not inside <webRoot>/<host> (a custom root may be
+//     shared or hold other data),
+//   - the directory is a symlink or not a directory,
+//   - another domain's root is inside it.
+//
+// A missing directory is nothing to do and returns "", "", nil.
+func removeSiteDir(webRoot, host, domainRoot string, otherRoots []string) (removedDir, keptPath string, err error) {
+	if webRoot == "" {
+		webRoot = "/var/www"
+	}
+	if host == "" || strings.ContainsAny(host, `/\:*`) || strings.Contains(host, "..") {
+		return "", "", nil
+	}
+	siteDir := filepath.Join(filepath.Clean(webRoot), host)
+	if filepath.Dir(siteDir) != filepath.Clean(webRoot) {
+		return "", "", nil
+	}
+	if domainRoot == "" || !pathsafe.IsWithinBase(siteDir, domainRoot) {
+		if domainRoot != "" {
+			return "", domainRoot, nil
+		}
+		return "", "", nil
+	}
+	fi, statErr := os.Lstat(siteDir)
+	if statErr != nil {
+		if os.IsNotExist(statErr) {
+			return "", "", nil
+		}
+		return "", "", statErr
+	}
+	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return "", siteDir, nil
+	}
+	for _, other := range otherRoots {
+		if pathsafe.IsWithinBase(siteDir, other) {
+			return "", siteDir, nil
+		}
+	}
+	pathsafe.InvalidateBase(siteDir)
+	if err := os.RemoveAll(siteDir); err != nil {
+		return "", "", fmt.Errorf("remove %s: %w", siteDir, err)
+	}
+	return siteDir, "", nil
 }
 
 // notifyChange applies a domain change and saves it. A server that can report
