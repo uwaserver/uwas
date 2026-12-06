@@ -368,6 +368,13 @@ func DockerDBCreateDatabase(containerName, dbName, user, password string) (*Crea
 	if strings.ContainsRune(password, 0) {
 		return nil, invalidInputf("invalid password: null byte not allowed")
 	}
+	image, err := dockerContainerImage(containerName)
+	if err != nil {
+		return nil, fmt.Errorf("create database %q in container %q: %w", dbName, containerName, err)
+	}
+	if strings.Contains(image, "postgres") {
+		return dockerPGCreateDatabase(containerName, dbName, user, password)
+	}
 	// IF NOT EXISTS would silently attach the new account to a schema that may
 	// belong to another site. Refuse an existing schema before creating or
 	// granting anything, matching the native database path.
@@ -407,12 +414,65 @@ func DockerDBCreateDatabase(containerName, dbName, user, password string) (*Crea
 	return &CreateResult{Name: dbName, User: user, Password: password, Host: containerName}, nil
 }
 
+// pgLiteral quotes s as a PostgreSQL string literal. With
+// standard_conforming_strings (the default since 9.1) only the quote needs
+// doubling; escapeSQL's backslash escaping would change the value.
+func pgLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// pgIdent quotes a validated name as a PostgreSQL identifier.
+func pgIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+
+// dockerPGCreateDatabase creates a login role and a database it owns in a
+// PostgreSQL container. The MySQL statements used for every engine failed
+// there, after the UI had already been shown credentials for a database that
+// was never created (#130).
+func dockerPGCreateDatabase(containerName, dbName, user, password string) (*CreateResult, error) {
+	count := func(sql string) (int, error) {
+		out, err := DockerDBExecSQL(containerName, sql)
+		if err != nil {
+			return 0, err
+		}
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			if n, convErr := strconv.Atoi(strings.TrimSpace(line)); convErr == nil {
+				return n, nil
+			}
+		}
+		return 0, fmt.Errorf("unexpected psql output %q", strings.TrimSpace(out))
+	}
+	n, err := count("SELECT COUNT(*) FROM pg_database WHERE datname = " + pgLiteral(dbName))
+	if err != nil {
+		return nil, fmt.Errorf("create database %q in container %q: look up database: %w", dbName, containerName, err)
+	}
+	if n > 0 {
+		return nil, fmt.Errorf("create database %q in container %q: %w", dbName, containerName, ErrDatabaseExists)
+	}
+	if n, err = count("SELECT COUNT(*) FROM pg_roles WHERE rolname = " + pgLiteral(user)); err != nil {
+		return nil, fmt.Errorf("create database %q (user %q) in container %q: look up user: %w", dbName, user, containerName, err)
+	}
+	if n > 0 {
+		return nil, fmt.Errorf("create database %q in container %q: %w: %s", dbName, containerName, ErrUserExists, user)
+	}
+	if _, err := DockerDBExecSQL(containerName, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD %s;", pgIdent(user), pgLiteral(password))); err != nil {
+		return nil, fmt.Errorf("create user %q in container %q: %w", user, containerName, err)
+	}
+	// CREATE DATABASE cannot run inside a transaction block, so it is its own
+	// psql run; on failure the role just created is removed again.
+	if _, err := DockerDBExecSQL(containerName, fmt.Sprintf("CREATE DATABASE %s OWNER %s;", pgIdent(dbName), pgIdent(user))); err != nil {
+		_, _ = DockerDBExecSQL(containerName, "DROP ROLE IF EXISTS "+pgIdent(user)+";")
+		return nil, fmt.Errorf("create database %q (user %q) in container %q: %w", dbName, user, containerName, err)
+	}
+	return &CreateResult{Name: dbName, User: user, Password: password, Host: containerName}, nil
+}
+
 // DockerDBDropDatabase drops a database from a Docker container.
 func DockerDBDropDatabase(containerName, dbName string) error {
 	if !ValidDBIdentifier(dbName) {
 		return invalidInputf("invalid database name %q", dbName)
 	}
 	sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s;", backtick(dbName))
+	if image, err := dockerContainerImage(containerName); err == nil && strings.Contains(image, "postgres") {
+		sql = fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE);", pgIdent(dbName))
+	}
 	if _, err := DockerDBExecSQL(containerName, sql); err != nil {
 		return fmt.Errorf("drop database %q in container %q: %w", dbName, containerName, err)
 	}

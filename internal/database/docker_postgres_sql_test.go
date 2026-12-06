@@ -33,6 +33,8 @@ if [ "$1" = exec ]; then
       echo 'ERROR:  syntax error at or near "` + "`" + `"' >&2
       if [ $stop = 1 ]; then exit 3; fi
       exit 0;;
+    *COUNT*pg_database*"'shop'"*) printf '     1\n'; exit 0;;
+    *COUNT*pg_*) printf '     0\n'; exit 0;;
     *pg_database*) printf ' shop\n blog\n'; exit 0;;
     *COUNT*SCHEMATA*) printf '     0\n'; exit 0;;
     *SCHEMATA*) printf ' pg_toast\n pg_catalog\n public\n'; exit 0;;
@@ -60,11 +62,9 @@ exit 0
 // database never created, or "dropped" for one still there.
 func TestDockerPostgresSQLErrorsSurface(t *testing.T) {
 	fakePostgresDocker(t, "postgres:16")
-	if res, err := DockerDBCreateDatabase("uwas-db-pg", "shop2", "shop2", "pw"); err == nil {
-		t.Fatalf("create on postgres reported success with %+v", res)
-	}
-	if err := DockerDBDropDatabase("uwas-db-pg", "shop"); err == nil {
-		t.Fatal("drop on postgres reported success")
+	// A statement psql rejects is an error, not a success.
+	if _, err := DockerDBExecSQL("pg", "SELECT 1 FROM mysql.user"); err == nil {
+		t.Fatal("rejected postgres SQL reported success")
 	}
 	if out, err := DockerDBExecSQL("pg", "SELECT datname FROM pg_database"); err != nil || !strings.Contains(out, "shop") {
 		t.Fatalf("valid postgres SQL: out=%q err=%v", out, err)
@@ -89,5 +89,34 @@ func TestDockerPostgresListsDatabasesNotSchemas(t *testing.T) {
 	dbs, err = DockerDBListDatabases("m")
 	if err != nil || len(dbs) != 2 || dbs[0].Name != "shop" {
 		t.Fatalf("mariadb listing = %v, %v", dbs, err)
+	}
+}
+
+// #130: create and drop in a PostgreSQL container use PostgreSQL statements: a
+// login role, a database it owns, and a quoted identifier on drop.
+func TestDockerPostgresCreateAndDropUsePostgresSQL(t *testing.T) {
+	logPath := fakePostgresDocker(t, "postgres:16")
+	res, err := DockerDBCreateDatabase("uwas-db-pg", "djdemo", "", "s3cr'et")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if res.User != "djdemo" || res.Name != "djdemo" {
+		t.Fatalf("result = %+v", res)
+	}
+	if _, err := DockerDBCreateDatabase("uwas-db-pg", "shop", "", "pw"); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Fatalf("create over an existing database = %v, want an exists error", err)
+	}
+	if err := DockerDBDropDatabase("uwas-db-pg", "djdemo"); err != nil {
+		t.Fatalf("drop: %v", err)
+	}
+	log, _ := os.ReadFile(logPath)
+	for _, want := range []string{
+		`CREATE ROLE "djdemo" LOGIN PASSWORD 's3cr''et';`,
+		`CREATE DATABASE "djdemo" OWNER "djdemo";`,
+		`DROP DATABASE IF EXISTS "djdemo" WITH (FORCE);`,
+	} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("SQL sent to psql lacks %q:\n%s", want, log)
+		}
 	}
 }
