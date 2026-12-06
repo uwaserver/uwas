@@ -18,6 +18,18 @@ import { normalizeWindowValue, WINDOW_DEFAULT } from '@/lib/duration';
 
 type Tab = 'overview' | 'settings' | 'security' | 'routes' | 'wordpress' | 'analytics' | 'files';
 
+interface SecuritySnapshotValues {
+  waf: boolean; cloudflareOnly: boolean; hotlink: boolean;
+  rateLimitReqs: number; rateLimitWindow: string; rateLimitBy: string;
+  blockedPaths: string[]; ipBlacklist: string[]; geoBlock: string; geoAllow: string;
+  cpuPercent: number; memoryMB: number; pidMax: number;
+  basicAuthEnabled: boolean; basicAuthRealm: string; basicAuthUsers: Array<{ username: string; password: string }>;
+}
+
+function securitySnapshot(v: SecuritySnapshotValues): string {
+  return JSON.stringify(v);
+}
+
 export default function DomainDetail() {
   const { host } = useParams<{ host: string }>();
   const [detail, setDetail] = useState<DDType | null>(null);
@@ -54,6 +66,10 @@ export default function DomainDetail() {
   const [basicAuthUsers, setBasicAuthUsers] = useState<Array<{ username: string; password: string }>>([]);
   const [newBasicAuthUser, setNewBasicAuthUser] = useState('');
   const [newBasicAuthPass, setNewBasicAuthPass] = useState('');
+  // Snapshot of the Security tab as last loaded or saved. The tab's controls
+  // only change local state until Save; comparing against this shows that a
+  // toggled switch is not stored yet (#170).
+  const [securityBaseline, setSecurityBaseline] = useState('');
 
   // WordPress
   const [wpSite, setWpSite] = useState<WPSite | null>(null);
@@ -110,6 +126,24 @@ export default function DomainDetail() {
       setBasicAuthUsers(Object.entries(d.basic_auth?.users || {}).map(([username, password]) => ({ username, password })));
       setNewBasicAuthUser('');
       setNewBasicAuthPass('');
+      setSecurityBaseline(securitySnapshot({
+        waf: d.security?.waf?.enabled ?? false,
+        cloudflareOnly: d.security?.cloudflare_only ?? false,
+        hotlink: d.security?.hotlink_protection?.enabled ?? false,
+        rateLimitReqs: d.security?.rate_limit?.requests ?? 0,
+        rateLimitWindow: normalizeWindowValue(d.security?.rate_limit?.window),
+        rateLimitBy: d.security?.rate_limit?.by?.trim() || 'ip',
+        blockedPaths: d.security?.blocked_paths ?? [],
+        ipBlacklist: d.security?.ip_blacklist ?? [],
+        geoBlock: (d.security?.geo_block_countries ?? []).join(', '),
+        geoAllow: (d.security?.geo_allow_countries ?? []).join(', '),
+        cpuPercent: d.resources?.cpu_percent ?? 0,
+        memoryMB: d.resources?.memory_mb ?? 0,
+        pidMax: d.resources?.pid_max ?? 0,
+        basicAuthEnabled: d.basic_auth?.enabled ?? false,
+        basicAuthRealm: d.basic_auth?.realm ?? '',
+        basicAuthUsers: Object.entries(d.basic_auth?.users || {}).map(([username, password]) => ({ username, password })),
+      }));
 
       if (d.type === 'redirect') {
         setDiskUsage(null);
@@ -172,6 +206,13 @@ export default function DomainDetail() {
     finally { setActionLoading(''); }
   };
 
+  const currentSecuritySnapshot = securitySnapshot({
+    waf: wafEnabled, cloudflareOnly, hotlink: hotlinkEnabled, rateLimitReqs, rateLimitWindow, rateLimitBy,
+    blockedPaths, ipBlacklist, geoBlock, geoAllow, cpuPercent, memoryMB, pidMax,
+    basicAuthEnabled, basicAuthRealm, basicAuthUsers,
+  });
+  const securityDirty = securityBaseline !== '' && currentSecuritySnapshot !== securityBaseline;
+
   const saveSecurity = async () => {
     if (!host) return;
     setSaving(true);
@@ -228,6 +269,7 @@ export default function DomainDetail() {
           pid_max: pidMax,
         },
       });
+      setSecurityBaseline(currentSecuritySnapshot);
       setMsg({ ok: true, text: 'Security & resource settings saved' });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     finally { setSaving(false); }
@@ -607,6 +649,15 @@ export default function DomainDetail() {
       {/* ═══ Security ═══ */}
       {tab === 'security' && (
         <div className="space-y-4">
+          {securityDirty && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300">
+              <span>Changes on this tab are not stored until you press Save Security Settings.</span>
+              <button onClick={saveSecurity} disabled={saving}
+                className="shrink-0 rounded bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 disabled:opacity-50">
+                Save now
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {/* WAF */}
             <div className="flex items-center justify-between rounded-lg bg-card border border-border px-4 py-3">
@@ -832,10 +883,13 @@ export default function DomainDetail() {
             </div>
           </div>
 
-          <button onClick={saveSecurity} disabled={saving}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-            {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />} Save Security Settings
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={saveSecurity} disabled={saving}
+              className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />} Save Security Settings
+            </button>
+            {securityDirty && <span className="text-xs font-medium text-amber-400">Unsaved changes</span>}
+          </div>
         </div>
       )}
 
