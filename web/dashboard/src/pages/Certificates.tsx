@@ -44,6 +44,12 @@ function statusBadge(status: string) {
           <Clock size={10} /> Pending
         </span>
       );
+    case 'expiring':
+      return (
+        <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">
+          <AlertTriangle size={10} /> Expiring soon
+        </span>
+      );
     case 'expired':
       return (
         <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
@@ -118,11 +124,18 @@ function groupCerts(certs: CertInfo[]): CertGroup[] {
   return Array.from(groups.values()).sort((a, b) => a.domain.localeCompare(b.domain));
 }
 
+// The card status must agree with the hostname rows below it: an active
+// certificate that merely expires within 7 days was summarised as "Pending"
+// next to rows that all read Active (#178). Name the hostnames, too.
 function groupSummary(group: CertGroup) {
   const actionable = group.certs.filter(certNeedsAttention);
   if (group.certs.every(c => c.ssl_mode === 'off')) return { status: 'none', label: 'SSL off' };
-  if (actionable.some(c => c.status === 'expired')) return { status: 'expired', label: 'Expired hostname' };
-  if (actionable.length > 0) return { status: 'pending', label: `${actionable.length} hostname needs attention` };
+  const names = (cs: CertInfo[]) => cs.map(c => c.host).join(', ');
+  const expired = actionable.filter(c => c.status === 'expired');
+  if (expired.length > 0) return { status: 'expired', label: `Expired: ${names(expired)}` };
+  const notActive = actionable.filter(c => c.status !== 'active');
+  if (notActive.length > 0) return { status: 'pending', label: `Not issued yet: ${names(notActive)}` };
+  if (actionable.length > 0) return { status: 'expiring', label: `Expires within 7 days: ${names(actionable)}` };
   return { status: 'active', label: 'Apex + www healthy' };
 }
 
