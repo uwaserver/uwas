@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { HealthStatus } from '@/components/HealthStatus';
 import { Link as RouterLink, useNavigate } from 'react-router';
 import {
   Activity, Zap, HardDrive, Clock, CheckCircle, AlertTriangle,
@@ -339,16 +340,7 @@ export default function Dashboard() {
                     {(() => {
                       const h = domainHealth.find(dh => dh.host === d.host);
                       if (!h) return <span className="text-xs text-muted-foreground">--</span>;
-                      const isUp = h.status === 'up';
-                      return (
-                        <span className="flex items-center gap-1.5" title={!isUp && h.error ? h.error : undefined}>
-                          <span className={`inline-block h-2 w-2 rounded-full ${isUp ? 'bg-emerald-400' : 'bg-red-400'}`} />
-                          <span className={`text-xs font-medium ${isUp ? 'text-emerald-400' : 'text-red-400'}`}>
-                            {h.status}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">{h.ms}ms</span>
-                        </span>
-                      );
+                      return <HealthStatus health={h} />;
                     })()}
                   </td>
                   <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{d.ip || 'shared'}</td>

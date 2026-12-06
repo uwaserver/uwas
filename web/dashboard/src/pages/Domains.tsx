@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent, type ReactNode } from 'react';
+import { HealthStatus } from '@/components/HealthStatus';
+import { healthTitle, healthWord } from '@/lib/health';
 import { Link as RouterLink } from 'react-router';
 import PinModal from '@/components/PinModal';
 import { setPinCode, clearPinCode, bulkImportDomains } from '@/lib/api';
@@ -241,15 +243,6 @@ function SslBadge({ ssl }: { ssl: string }) {
   return (
     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${sslBadgeStyles[ssl] ?? 'bg-slate-500/15 text-muted-foreground'}`}>
       {ssl}
-    </span>
-  );
-}
-
-function StatusDot({ active }: { active: boolean }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={`inline-block h-2 w-2 rounded-full ${active ? 'bg-emerald-400' : 'bg-red-400'}`} />
-      <span className={`text-xs ${active ? 'text-emerald-400' : 'text-red-400'}`}>{active ? 'Active' : 'Inactive'}</span>
     </span>
   );
 }
@@ -1651,8 +1644,8 @@ function DomainRow({
           <div className="flex items-center gap-2">
             {health ? (
               <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${
-                isHealthy ? 'bg-emerald-400' : 'bg-red-400 animate-pulse'
-              }`} title={isHealthy ? `Up (${responseMs}ms)` : `Down: ${health.error || 'unreachable'}`} />
+                isHealthy ? 'bg-emerald-400' : healthWord(health) === 'Error' ? 'bg-amber-400' : 'bg-red-400 animate-pulse'
+              }`} title={healthTitle(health)} />
             ) : (
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-500 shrink-0" title="Health unknown" />
             )}
@@ -1665,7 +1658,9 @@ function DomainRow({
               )}
             </div>
             {health && !isHealthy && (
-              <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-medium text-red-400">DOWN</span>
+              <span className={`rounded px-1.5 py-0.5 text-[9px] font-medium ${
+                healthWord(health) === 'Error' ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400'
+              }`}>{healthWord(health)}</span>
             )}
             {health && isHealthy && (
               <span className="text-[9px] text-muted-foreground">{responseMs}ms</span>
@@ -1702,8 +1697,7 @@ function DomainRow({
         <td className="px-5 py-3">
           {health ? (
             <div className="flex items-center gap-1.5">
-              <StatusDot active={health.status === 'up'} />
-              {health.ms > 0 && <span className="text-[10px] text-muted-foreground">{health.ms}ms</span>}
+              <HealthStatus health={health} />
             </div>
           ) : (
             <span className="inline-block h-2 w-2 rounded-full bg-slate-600" title="Checking..." />
