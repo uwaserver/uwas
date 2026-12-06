@@ -24,8 +24,10 @@ import (
 
 // Handler handles reverse proxy requests with load balancing.
 type Handler struct {
-	logger     *logger.Logger
-	transports sync.Map // proxyTransportKey -> http.RoundTripper
+	logger *logger.Logger
+	// wsOffHinted: host -> time of the last "WebSocket is off" hint.
+	wsOffHinted sync.Map
+	transports  sync.Map // proxyTransportKey -> http.RoundTripper
 }
 
 type proxyTransportKey struct {
@@ -202,6 +204,10 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			allowPrivate:       domain.Proxy.AllowPrivateUpstreams,
 		})
 		return
+	}
+
+	if !domain.Proxy.WebSocket && IsWebSocketUpgrade(ctx.Request) {
+		h.hintWebSocketOff(domain.Host)
 	}
 
 	maxRetries := domain.Proxy.MaxRetries
@@ -804,6 +810,27 @@ func generateTraceparent() string {
 	// -01
 	buf[52], buf[53], buf[54] = '-', '0', '1'
 	return string(buf[:])
+}
+
+// wsOffHintEvery spaces the "WebSocket is off" hint per domain.
+const wsOffHintEvery = 10 * time.Minute
+
+// hintWebSocketOff logs, at most once per wsOffHintEvery per domain, that an
+// Upgrade: websocket request was proxied as plain HTTP because the domain's
+// proxy.websocket is off. Upstreams then usually answer 400 and the app fails
+// at runtime with nothing in the log saying why (#136).
+func (h *Handler) hintWebSocketOff(host string) {
+	if h.logger == nil {
+		return
+	}
+	now := time.Now()
+	if v, ok := h.wsOffHinted.Load(host); ok {
+		if last, _ := v.(time.Time); now.Sub(last) < wsOffHintEvery {
+			return
+		}
+	}
+	h.wsOffHinted.Store(host, now)
+	h.logger.Warn("WebSocket upgrade proxied as plain HTTP: proxy.websocket is off for this domain; enable WebSocket in the domain's proxy settings if the app needs it", "host", host)
 }
 
 // IsWebSocketUpgrade checks if the request is a WebSocket upgrade.
