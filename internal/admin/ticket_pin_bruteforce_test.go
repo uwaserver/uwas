@@ -75,6 +75,11 @@ func TestTicketMintCountsWrongPINTowardLockout(t *testing.T) {
 			locked = i
 			break
 		}
+		// Since #154 a wrong PIN is refused at mint (403 invalid_pin), still
+		// counted toward the lockout; only the right PIN mints a ticket.
+		if code == http.StatusForbidden && strings.Contains(body, "invalid_pin") {
+			continue
+		}
 		if code != 200 {
 			t.Fatalf("mint %s = %d %s", guess, code, body)
 		}
@@ -126,5 +131,20 @@ func TestTicketMintPINSemanticsUnchanged(t *testing.T) {
 		if out := redeem(""); !strings.Contains(out, "pin_required") {
 			t.Fatalf("ticket minted without a PIN passed the gate: %s", out)
 		}
+	}
+}
+
+// #154: a wrong PIN at mint is answered where the browser can read it, instead
+// of a ticket that then fails the WebSocket upgrade with an opaque close.
+func TestTicketMintRefusesWrongPIN(t *testing.T) {
+	const key, pin = "api-key-3", "135790"
+	h := pinChain(t, key, pin)
+	hdr := map[string]string{"Authorization": "Bearer " + key, "X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json", "X-Pin-Code": "000000"}
+	if code, body := pinDo(h, "POST", "/api/v1/auth/ticket", hdr); code != http.StatusForbidden || !strings.Contains(body, "invalid_pin") {
+		t.Fatalf("wrong PIN mint = %d %s, want 403 invalid_pin", code, body)
+	}
+	hdr["X-Pin-Code"] = pin
+	if code, body := pinDo(h, "POST", "/api/v1/auth/ticket", hdr); code != http.StatusOK {
+		t.Fatalf("right PIN mint = %d %s, want 200", code, body)
 	}
 }

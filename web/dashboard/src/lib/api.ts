@@ -2009,7 +2009,12 @@ export async function terminalWSURL(pin?: string): Promise<string> {
   // verification into the ticket, so the PIN never appears in this URL.
   if (pin) setPinCode(pin);
   try {
-    const ticket = await obtainTicket();
+    // With a PIN the mint's own error (invalid_pin, too many attempts) is the
+    // answer to show: swallowed, the socket failed later with an opaque 1006
+    // close (#154).
+    const ticket = pin
+      ? (await api<{ ticket: string }>('/api/v1/auth/ticket', { method: 'POST' })).ticket
+      : await obtainTicket();
     if (ticket) {
       params.set('ticket', ticket);
       // PIN is bound into the ticket — do NOT put it in the URL.

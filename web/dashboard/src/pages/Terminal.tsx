@@ -23,8 +23,11 @@ export default function TerminalPage() {
     let url: string;
     try {
       url = await terminalWSURL(pin);
-    } catch {
-      setError('Failed to obtain terminal connection.');
+    } catch (e) {
+      const msg = (e as Error).message || '';
+      if (msg === 'invalid_pin') setError('Wrong PIN. Press Connect to try again.');
+      else if (/too many failed attempts/i.test(msg)) setError('Too many wrong PINs from this address. Wait a few minutes, then try again.');
+      else setError(`Failed to obtain terminal connection${msg ? `: ${msg}` : '.'}`);
       return;
     }
     // A second Connect during the async window must not orphan the first
@@ -58,7 +61,7 @@ export default function TerminalPage() {
       if (wsRef.current !== ws) return; // superseded socket — it no longer owns the session state
       setConnected(false);
       wsRef.current = null;
-      if (e.code === 1006) setError('Connection lost (abnormal close). Server may have rejected the WebSocket upgrade.');
+      if (e.code === 1006) setError('Connection lost (abnormal close). The server may have rejected the WebSocket upgrade: check the admin PIN, then any proxy in front of the panel.');
       else if (e.code !== 1000 && e.code !== 1005) setError(`Connection closed: code ${e.code} ${e.reason || ''}`);
     };
   }, []);

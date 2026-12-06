@@ -67,6 +67,21 @@ func (s *Server) handleAuthTicket(w http.ResponseWriter, r *http.Request) {
 	totpSecret := s.config.Global.Admin.TOTPSecret
 	s.configMu.RUnlock()
 
+	// A PIN that was sent and is wrong (or locked out) is refused here, where
+	// the browser can read the answer. Minting a ticket anyway left the
+	// terminal to fail at the WebSocket upgrade, which browsers report only as
+	// an "abnormal close" (#154). No PIN sent still mints an unverified
+	// ticket: SSE and other routes without a PIN use tickets too.
+	pinVerified, pinErr := s.pinCheck(r)
+	switch pinErr {
+	case "invalid_pin":
+		jsonError(w, "invalid_pin", http.StatusForbidden)
+		return
+	case "too_many_attempts":
+		jsonError(w, "too many failed attempts; try again later", http.StatusTooManyRequests)
+		return
+	}
+
 	s.ticketMu.Lock()
 	if s.tickets == nil {
 		s.tickets = make(map[string]*authTicket)
@@ -85,7 +100,7 @@ func (s *Server) handleAuthTicket(w http.ResponseWriter, r *http.Request) {
 		token:       realToken,
 		created:     now,
 		expiresAt:   now.Add(ticketTTL),
-		pinVerified: s.pinSatisfied(r),
+		pinVerified: pinVerified,
 		totpSecret:  totpSecret,
 	}
 	s.ticketMu.Unlock()
@@ -97,15 +112,23 @@ func (s *Server) handleAuthTicket(w http.ResponseWriter, r *http.Request) {
 // X-Pin-Code header (or no PIN is configured). Used to bind PIN verification
 // into a ticket at mint time.
 func (s *Server) pinSatisfied(r *http.Request) bool {
+	ok, _ := s.pinCheck(r)
+	return ok
+}
+
+// pinCheck is pinSatisfied with the reason it failed: "" when the PIN is
+// satisfied or simply not sent, "invalid_pin" for a wrong one and
+// "too_many_attempts" while the IP is locked out.
+func (s *Server) pinCheck(r *http.Request) (bool, string) {
 	s.configMu.RLock()
 	pin := s.config.Global.Admin.PinCode
 	s.configMu.RUnlock()
 	if pin == "" {
-		return true
+		return true, ""
 	}
 	provided := r.Header.Get("X-Pin-Code")
 	if provided == "" {
-		return false
+		return false, ""
 	}
 	// A ticket reports whether it carries the PIN (the gated route it is
 	// redeemed on either passes or answers pin_required), so a wrong PIN here is
@@ -113,14 +136,15 @@ func (s *Server) pinSatisfied(r *http.Request) bool {
 	// from being bypassed by guessing through ticket minting (F16100).
 	ip := requestIP(r)
 	if s.checkRateLimit(ip, "") {
-		return false
+		s.recordAuditR(r, "pin.blocked", r.URL.Path, false)
+		return false, "too_many_attempts"
 	}
 	if subtle.ConstantTimeCompare([]byte(provided), []byte(pin)) == 1 {
-		return true
+		return true, ""
 	}
 	s.recordAuthFailure(ip, "")
 	s.recordAuditR(r, "pin.failed", r.URL.Path, false)
-	return false
+	return false, "invalid_pin"
 }
 
 // redeemTicket exchanges a single-use ticket for the real auth token. Returns
