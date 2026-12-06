@@ -114,7 +114,7 @@ func restoreRealSeams(t *testing.T) {
 	})
 	databaseCreateDatabase, databaseDropDatabase = database.CreateDatabase, database.DropDatabase
 	servicesStartService, servicesStopService, servicesRestartService = services.StartService, services.StopService, services.RestartService
-	firewallAllowPort, firewallDenyPort = firewall.AllowPortFrom, firewall.DenyPortFrom
+	firewallAllowPort, firewallDenyPort = firewall.AllowPortFromComment, firewall.DenyPortFromComment
 }
 
 // sqlOutsideLiterals returns the statements' text with every quoted literal

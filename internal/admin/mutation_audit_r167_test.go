@@ -31,7 +31,7 @@ func TestFirewallChangesAreAudited(t *testing.T) {
 	defer func() {
 		firewallAllowPort, firewallDisable, firewallEnableWithRollback = origAllow, origDisable, origEnable
 	}()
-	firewallAllowPort = func(port, proto, from string) error {
+	firewallAllowPort = func(port, proto, from, comment string) error {
 		if port == "9" {
 			return errors.New("ufw failed")
 		}

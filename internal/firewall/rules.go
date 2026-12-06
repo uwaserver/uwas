@@ -194,7 +194,7 @@ func ensureDefaultDenyAtBottom() error {
 // addPortRule adds an allow/deny rule. Allows are inserted above the first
 // port-deny so "allows above denies" holds; denies are appended (default deny
 // stays at the bottom when added last on enable).
-func addPortRule(action, port, proto, from string) error {
+func addPortRule(action, port, proto, from, comment string) error {
 	lockRules()
 	defer rulesMu.Unlock()
 	if _, err := execLookPathFn("ufw"); err != nil {
@@ -223,6 +223,9 @@ func addPortRule(action, port, proto, from string) error {
 	args, err := buildPortRuleArgs(action, port, proto, from, insertAt)
 	if err != nil {
 		return err
+	}
+	if comment != "" {
+		args = append(args, "comment", comment)
 	}
 	if _, err := execCommandFn("ufw", args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("firewall rule failed")

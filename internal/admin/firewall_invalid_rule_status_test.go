@@ -17,8 +17,8 @@ func TestFirewallRuleRejectionStatus(t *testing.T) {
 	defer func() { firewallAllowPort, firewallDenyPort, firewallMoveRule = origAllow, origDeny, origMove }()
 
 	var failWith error
-	firewallAllowPort = func(port, proto, from string) error { return failWith }
-	firewallDenyPort = func(port, proto, from string) error { return failWith }
+	firewallAllowPort = func(port, proto, from, comment string) error { return failWith }
+	firewallDenyPort = func(port, proto, from, comment string) error { return failWith }
 	firewallMoveRule = func(n int, dir string) error { return failWith }
 
 	s := testServer()

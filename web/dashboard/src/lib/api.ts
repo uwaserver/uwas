@@ -888,10 +888,10 @@ export const deleteCronJob = (schedule: string, command: string) => api<{ status
 export interface FirewallRule { number: number; action: string; from: string; to: string; port: string; proto: string; v6?: boolean; comment?: string; }
 export interface FirewallStatus { active: boolean; backend: string; rules: FirewallRule[]; staged?: boolean; rollback_pending?: boolean; rollback_seconds?: number; /** UWAS HTTP/HTTPS ports ("443/tcp") the active firewall does not allow. */ missing_web_ports?: string[]; }
 export const fetchFirewall = () => api<FirewallStatus>('/api/v1/firewall');
-export const firewallAllow = (port: string, proto?: string, from?: string) =>
-  api<{ status: string }>('/api/v1/firewall/allow', { method: 'POST', body: JSON.stringify({ port, proto, from: from || undefined }) });
-export const firewallDeny = (port: string, proto?: string, from?: string) =>
-  api<{ status: string }>('/api/v1/firewall/deny', { method: 'POST', body: JSON.stringify({ port, proto, from: from || undefined }) });
+export const firewallAllow = (port: string, proto?: string, from?: string, comment?: string) =>
+  api<{ status: string }>('/api/v1/firewall/allow', { method: 'POST', body: JSON.stringify({ port, proto, from: from || undefined, comment: comment || undefined }) });
+export const firewallDeny = (port: string, proto?: string, from?: string, comment?: string) =>
+  api<{ status: string }>('/api/v1/firewall/deny', { method: 'POST', body: JSON.stringify({ port, proto, from: from || undefined, comment: comment || undefined }) });
 // `expect` is the rule as listed at that number: rule numbers are positions
 // that shift on every insert (the autoblocker inserts at 1), so the server
 // refuses with 409 when another rule holds the number by the time the request

@@ -19,8 +19,8 @@ import (
 // safe no-ops so `go test` never runs real ufw commands).
 var (
 	firewallGetStatus  = firewall.GetStatus
-	firewallAllowPort  = firewall.AllowPortFrom
-	firewallDenyPort   = firewall.DenyPortFrom
+	firewallAllowPort  = firewall.AllowPortFromComment
+	firewallDenyPort   = firewall.DenyPortFromComment
 	firewallDeleteRule = firewall.DeleteRule
 	firewallMoveRule   = firewall.MoveRule
 	firewallDisable    = firewall.Disable
@@ -166,15 +166,24 @@ func firewallErrStatus(err error) int {
 	return http.StatusInternalServerError
 }
 
+// firewallCommentDetail adds a rule's comment to its audit entry.
+func firewallCommentDetail(comment string) string {
+	if c := strings.TrimSpace(comment); c != "" {
+		return " (comment: " + c + ")"
+	}
+	return ""
+}
+
 func (s *Server) handleFirewallAllow(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
-		Port  string `json:"port"`
-		Proto string `json:"proto"`
-		From  string `json:"from"`
+		Port    string `json:"port"`
+		Proto   string `json:"proto"`
+		From    string `json:"from"`
+		Comment string `json:"comment"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
@@ -186,8 +195,8 @@ func (s *Server) handleFirewallAllow(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "port or source IP required", http.StatusBadRequest)
 		return
 	}
-	rule := firewallRuleDetail(req.Port, req.Proto, req.From)
-	if err := firewallAllowPort(req.Port, req.Proto, req.From); err != nil {
+	rule := firewallRuleDetail(req.Port, req.Proto, req.From) + firewallCommentDetail(req.Comment)
+	if err := firewallAllowPort(req.Port, req.Proto, req.From, req.Comment); err != nil {
 		s.recordAuditR(r, "firewall.allow", rule+": "+err.Error(), false)
 		jsonError(w, err.Error(), firewallErrStatus(err))
 		return
@@ -203,9 +212,10 @@ func (s *Server) handleFirewallDeny(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
-		Port  string `json:"port"`
-		Proto string `json:"proto"`
-		From  string `json:"from"`
+		Port    string `json:"port"`
+		Proto   string `json:"proto"`
+		From    string `json:"from"`
+		Comment string `json:"comment"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
@@ -215,8 +225,8 @@ func (s *Server) handleFirewallDeny(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "port or source IP required", http.StatusBadRequest)
 		return
 	}
-	rule := firewallRuleDetail(req.Port, req.Proto, req.From)
-	if err := firewallDenyPort(req.Port, req.Proto, req.From); err != nil {
+	rule := firewallRuleDetail(req.Port, req.Proto, req.From) + firewallCommentDetail(req.Comment)
+	if err := firewallDenyPort(req.Port, req.Proto, req.From, req.Comment); err != nil {
 		s.recordAuditR(r, "firewall.deny", rule+": "+err.Error(), false)
 		jsonError(w, err.Error(), firewallErrStatus(err))
 		return

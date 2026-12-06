@@ -50,6 +50,8 @@ export default function Firewall() {
   const [port, setPort] = useState('');
   const [proto, setProto] = useState('tcp');
   const [from, setFrom] = useState('');
+  // Why the rule exists, stored as the ufw rule comment (#139).
+  const [comment, setComment] = useState('');
   const [action, setAction] = useState<'allow' | 'deny'>('allow');
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<number | null>(null);
@@ -193,12 +195,13 @@ export default function Firewall() {
       const protoParam = proto === 'both' ? undefined : proto;
       const portParam = !p || /^(any|all|\*)$/i.test(p) ? '' : p;
       if (action === 'allow') {
-        await firewallAllow(portParam, protoParam, src || undefined);
+        await firewallAllow(portParam, protoParam, src || undefined, comment.trim() || undefined);
       } else {
-        await firewallDeny(portParam, protoParam, src || undefined);
+        await firewallDeny(portParam, protoParam, src || undefined, comment.trim() || undefined);
       }
       setPort('');
       setFrom('');
+      setComment('');
       setStatus(`Rule added: ${action} ${portParam || 'any'}/${portParam ? proto : 'any'}${src ? ` from ${src}` : ''}`);
       await load();
     } catch (e) {
@@ -446,6 +449,19 @@ export default function Firewall() {
               />
             </div>
 
+            <div className="flex-1">
+              <label htmlFor="fw-comment" className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Comment</label>
+              <input
+                id="fw-comment"
+                type="text"
+                value={comment}
+                maxLength={120}
+                onChange={e => setComment(e.target.value)}
+                placeholder="Why this rule exists (optional)"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              />
+            </div>
+
             <div>
               <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Protocol</label>
               <div className="flex gap-1 rounded-lg bg-background p-1">
@@ -527,6 +543,7 @@ export default function Firewall() {
                 <th className="px-5 py-3 font-medium">Port</th>
                 <th className="px-5 py-3 font-medium">Protocol</th>
                 <th className="px-5 py-3 font-medium">Source</th>
+                <th className="px-5 py-3 font-medium">Comment</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
@@ -551,6 +568,7 @@ export default function Firewall() {
                   <td className="px-5 py-3 font-mono text-sm text-foreground">{rule.port || 'Any'}</td>
                   <td className="px-5 py-3 text-xs text-muted-foreground uppercase">{rule.proto || 'any'}</td>
                   <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.from || 'Anywhere'}</td>
+                  <td className="px-5 py-3 text-xs text-muted-foreground" data-testid="fw-rule-comment">{rule.comment || ''}</td>
                   <td className="px-5 py-3 text-right">
                     {confirmDelete === rule.number ? (
                       <span className="flex items-center justify-end gap-2">
@@ -600,7 +618,7 @@ export default function Firewall() {
               ))}
               {filteredRules.length === 0 && !!fw && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
                     <ShieldCheck size={32} className="mx-auto mb-3 opacity-40" />
                     No firewall rules configured.
                   </td>

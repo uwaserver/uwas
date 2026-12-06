@@ -388,7 +388,37 @@ func AllowPort(port, proto string) error {
 // AllowPortFrom adds a ufw allow rule, optionally limited to a source IP/CIDR.
 // Allows are inserted above port-deny rules so they stay effective.
 func AllowPortFrom(port, proto, from string) error {
-	return addPortRule("allow", port, proto, from)
+	return AllowPortFromComment(port, proto, from, "")
+}
+
+// AllowPortFromComment is AllowPortFrom with a ufw rule comment recording why
+// the rule exists (#139).
+func AllowPortFromComment(port, proto, from, comment string) error {
+	if err := ValidateRuleComment(comment); err != nil {
+		return err
+	}
+	return addPortRule("allow", port, proto, from, strings.TrimSpace(comment))
+}
+
+// MaxRuleCommentLen bounds a rule comment typed in the panel.
+const MaxRuleCommentLen = 120
+
+// ValidateRuleComment refuses a comment ufw cannot store as typed, or one
+// using the tag that marks the panel's IP auto-blocks.
+func ValidateRuleComment(comment string) error {
+	c := strings.TrimSpace(comment)
+	if len(c) > MaxRuleCommentLen {
+		return invalidRulef("comment is longer than %d characters", MaxRuleCommentLen)
+	}
+	for _, r := range c {
+		if r < 0x20 || r == 0x7f || r == '\'' || r == '"' || r == '\\' {
+			return invalidRulef("comment may not contain quotes, backslashes or control characters")
+		}
+	}
+	if strings.Contains(strings.ToLower(c), autoblockComment) {
+		return invalidRulef("comment %q is reserved for automatic IP blocks", autoblockComment)
+	}
+	return nil
 }
 
 // DenyPort adds a ufw deny rule. Cannot deny protected ports (80, 443, 22, admin).
@@ -399,6 +429,14 @@ func DenyPort(port, proto string) error {
 // DenyPortFrom adds a ufw deny rule, optionally limited to a source IP/CIDR.
 // Empty port means any port (deny from X, or deny from any to any).
 func DenyPortFrom(port, proto, from string) error {
+	return DenyPortFromComment(port, proto, from, "")
+}
+
+// DenyPortFromComment is DenyPortFrom with a ufw rule comment (#139).
+func DenyPortFromComment(port, proto, from, comment string) error {
+	if err := ValidateRuleComment(comment); err != nil {
+		return err
+	}
 	port = normalizePort(port)
 	if port != "" {
 		if err := validatePort(port); err != nil {
@@ -408,7 +446,7 @@ func DenyPortFrom(port, proto, from string) error {
 			return invalidRulef("cannot deny port %s — it covers a port required for server operation (HTTP/HTTPS/SSH/Admin)", port)
 		}
 	}
-	return addPortRule("deny", port, proto, from)
+	return addPortRule("deny", port, proto, from, strings.TrimSpace(comment))
 }
 
 // DeleteRule removes a rule by number.
