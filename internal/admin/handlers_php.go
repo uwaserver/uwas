@@ -98,6 +98,23 @@ func (d *phpDeps) SetDomainFPMAddress(domain, addr string) {
 	d.s.configMu.Unlock()
 }
 
+// DomainPHPOverrides returns a copy of the php.ini overrides stored in the
+// domain's config.
+func (d *phpDeps) DomainPHPOverrides(domain string) map[string]string {
+	d.s.configMu.RLock()
+	defer d.s.configMu.RUnlock()
+	for _, dom := range d.s.config.Domains {
+		if sameConfiguredHost(dom.Host, domain) {
+			out := make(map[string]string, len(dom.PHP.ConfigOverrides))
+			for k, v := range dom.PHP.ConfigOverrides {
+				out[k] = v
+			}
+			return out
+		}
+	}
+	return nil
+}
+
 func (d *phpDeps) PersistConfig() error { return d.s.persistConfig() }
 func (d *phpDeps) NotifyDomainChange()  { d.s.notifyDomainChange() }
 func (d *phpDeps) PersistDomainPHPOverrides(domain string) {

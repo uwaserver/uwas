@@ -471,6 +471,18 @@ func (h *Handler) DomainAssign(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusConflict)
 		return
 	}
+	// The domain's php.ini overrides (memory_limit, upload size, ...) stay in
+	// its config across Remove -> Assign; carry them onto the new assignment
+	// instead of starting it from the engine defaults (#152).
+	if p, ok := h.deps.(interface {
+		DomainPHPOverrides(domain string) map[string]string
+	}); ok {
+		for k, v := range p.DomainPHPOverrides(req.Domain) {
+			if err := h.deps.PHPManager().SetDomainConfig(req.Domain, k, v); err != nil {
+				h.deps.LogWarn("PHP override not carried over", "domain", req.Domain, "key", k, "error", err)
+			}
+		}
+	}
 	h.deps.SetDomainFPMAddress(req.Domain, dp.ListenAddr)
 	if err := h.deps.PersistConfig(); err != nil {
 		h.deps.LogWarn("PHP assign persist failed", "domain", req.Domain, "error", err)

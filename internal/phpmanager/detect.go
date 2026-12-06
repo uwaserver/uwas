@@ -95,8 +95,34 @@ func (m *Manager) Detect() error {
 	m.installations = found
 	m.mu.Unlock()
 
+	m.refreshDomainVersions(found)
 	m.logger.Info("PHP detection complete", "count", len(found))
 	return nil
+}
+
+// refreshDomainVersions moves each domain assignment whose version is no
+// longer installed to the installed release of the same branch: after a patch
+// update (8.5.12 -> 8.5.13) the PHP page kept listing the old number until the
+// domain was reassigned (#152). A branch that is gone entirely is left alone.
+func (m *Manager) refreshDomainVersions(installs []PHPInstall) {
+	installed := make(map[string]bool, len(installs))
+	byBranch := make(map[string]string, len(installs))
+	for _, in := range installs {
+		installed[in.Version] = true
+		if _, ok := byBranch[shortVersion(in.Version)]; !ok {
+			byBranch[shortVersion(in.Version)] = in.Version
+		}
+	}
+	m.domainMu.Lock()
+	defer m.domainMu.Unlock()
+	for _, inst := range m.domainMap {
+		if installed[inst.version] {
+			continue
+		}
+		if v, ok := byBranch[shortVersion(inst.version)]; ok {
+			inst.version = v
+		}
+	}
 }
 
 // runtimeGOOS is the OS identifier used by candidatePaths. Overridden in tests.
