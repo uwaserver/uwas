@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -456,6 +457,14 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 						version = st.Version
 						break
 					}
+				}
+				// The FPM address picked in Add Domain names an engine: assign
+				// that one. It was overwritten with the first running FPM, so a
+				// site meant for 8.5 landed on 8.4 (#140). An address that is no
+				// detected engine (the templates' 127.0.0.1:9000 placeholder)
+				// keeps the automatic choice.
+				if v := versionForRequestedFPM(d.PHP.FPMAddress, phpStatus); v != "" {
+					version = v
 				}
 				if inst, err := mgr.AssignDomainWithRoot(d.Host, version, d.Root); err == nil {
 					d.PHP.FPMAddress = inst.ListenAddr
@@ -1812,6 +1821,47 @@ func rawPutConflict(all []config.Domain, editing string, next config.Domain) str
 		}
 		if domainutil.FindDomainHostnameConflictAllowingRedirect(others, -1, name, host) != "" {
 			return name
+		}
+	}
+	return ""
+}
+
+// fpmSocketBranchRE picks the PHP branch out of a socket file name such as
+// php8.4-fpm.sock or php8.4.sock.
+var fpmSocketBranchRE = regexp.MustCompile(`php(\d+\.\d+)(?:-fpm)?\.sock$`)
+
+// versionForRequestedFPM returns the detected PHP version whose engine the
+// address names: an exact listen/socket match first, then the branch in a
+// socket file name. "" when the address names no detected engine.
+func versionForRequestedFPM(addr string, status []phpmanager.PHPStatus) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	bare := strings.TrimPrefix(addr, "unix:")
+	for _, st := range status {
+		if st.Disabled {
+			continue
+		}
+		if st.ListenAddr != "" && (st.ListenAddr == addr || strings.TrimPrefix(st.ListenAddr, "unix:") == bare) {
+			return st.Version
+		}
+		if st.SocketPath != "" && st.SocketPath == bare {
+			return st.Version
+		}
+	}
+	m := fpmSocketBranchRE.FindStringSubmatch(bare)
+	if m == nil || !strings.HasPrefix(bare, "/") {
+		return ""
+	}
+	for _, st := range status {
+		if !st.Disabled && strings.Contains(st.SAPI, "fpm") && (st.Version == m[1] || strings.HasPrefix(st.Version, m[1]+".")) {
+			return st.Version
+		}
+	}
+	for _, st := range status {
+		if !st.Disabled && (st.Version == m[1] || strings.HasPrefix(st.Version, m[1]+".")) {
+			return st.Version
 		}
 	}
 	return ""
