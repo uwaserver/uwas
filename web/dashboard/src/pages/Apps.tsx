@@ -949,6 +949,9 @@ export default function Apps() {
                     placeholder="auto"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                   />
+                  <span className="block text-[11px] text-muted-foreground">
+                    The port the app listens on (passed as PORT) and the one checked at start. Empty: a free port from 3001 up is picked.
+                  </span>
                 </label>
                 <label className="space-y-1">
                   <span className="text-xs text-muted-foreground">Additional ports</span>
@@ -958,6 +961,9 @@ export default function Apps() {
                     placeholder="5173, 8080"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                   />
+                  <span className="block text-[11px] text-muted-foreground">
+                    Extra ports the app also opens, besides Port. They do not replace it.
+                  </span>
                 </label>
                 <label className="space-y-1 md:col-span-2">
                   <span className="text-xs text-muted-foreground">Description</span>
@@ -1225,7 +1231,13 @@ export default function Apps() {
                       {runtimeLabel[app.runtime] ?? app.runtime}
                     </span>
                       <span className="text-[10px] text-muted-foreground">
-                        {(app.ports?.length ?? 0) > 1 ? `ports ${app.ports?.join(', ')}` : `port ${app.port}`}
+                        {/* Name the main port; extra ports read as "+N" so an auto-assigned
+                            main port is not mistaken for one the user typed (#179). */}
+                        {`port ${app.port ?? '?'}`}
+                        {(() => {
+                          const extra = (app.ports ?? []).filter(p => p !== app.port);
+                          return extra.length > 0 ? ` (+ ${extra.join(', ')})` : '';
+                        })()}
                       </span>
                     {app.uptime && <span className="text-[10px] text-muted-foreground">· up {app.uptime}</span>}
                   </div>
