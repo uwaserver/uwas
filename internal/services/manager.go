@@ -95,6 +95,7 @@ var KnownServices = []struct {
 }{
 	{"mariadb", "MariaDB", []string{"mysql", "mysqld"}},
 	{"ssh", "SSH Server", []string{"sshd"}},
+	{"php8.6-fpm", "PHP 8.6 FPM", nil},
 	{"php8.5-fpm", "PHP 8.5 FPM", nil},
 	{"php8.4-fpm", "PHP 8.4 FPM", nil},
 	{"php8.3-fpm", "PHP 8.3 FPM", nil},
