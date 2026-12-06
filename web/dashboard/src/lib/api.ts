@@ -721,12 +721,16 @@ export interface BackupSchedule {
   keep: number;
   last_backup: string;
   next_backup: string;
+  /** Five-field cron expression when the schedule is cron-based; interval is "" then. */
+  cron?: string;
 }
 
 export const fetchBackups = () =>
   fetchAllPages<BackupInfo>('/api/v1/backups');
+// A full backup can take minutes; the admin server allows 5 (WriteTimeout).
+// With the 30s default the page gave up and never showed the result (#171).
 export const createBackup = (provider?: string) =>
-  api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }) });
+  api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: 5 * 60_000 });
 export const restoreBackup = (name: string, provider: string) =>
   api<{ status: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }) });
 export const deleteBackup = (name: string, provider?: string) =>

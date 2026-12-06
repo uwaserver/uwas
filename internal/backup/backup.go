@@ -53,6 +53,8 @@ type BackupManager struct {
 	schedule  time.Duration
 	cronExpr  string // cron expression for scheduling (e.g. "0 2 * * *")
 	keepCount int
+	// scheduleStarted is when the interval ticker was (re)started.
+	scheduleStarted time.Time
 
 	lastBackup time.Time // time of last successful backup
 
@@ -823,6 +825,9 @@ func (m *BackupManager) ScheduleBackup(interval time.Duration) {
 	m.cancel = cancel
 	m.running = true
 	m.cronExpr = ""
+	// The ticker's first tick is one interval from now; next_backup needs this
+	// until the first scheduled run sets lastBackup.
+	m.scheduleStarted = time.Now()
 
 	go func() {
 		ticker := time.NewTicker(interval)
@@ -1682,6 +1687,9 @@ type ScheduleDetail struct {
 	LastBackup string `json:"last_backup,omitempty"`
 	NextBackup string `json:"next_backup,omitempty"`
 	Provider   string `json:"provider"`
+	// Cron is the five-field expression when the schedule is cron-based
+	// (backup.cron); Interval is empty then.
+	Cron string `json:"cron,omitempty"`
 }
 
 func (m *BackupManager) ScheduleDetail() ScheduleDetail {
@@ -1705,13 +1713,29 @@ func (m *BackupManager) ScheduleDetail() ScheduleDetail {
 		return d.String()
 	}
 
+	// A cron schedule (backup.cron) left both times and the interval blank:
+	// next was derived only from an interval, and last only once this process
+	// had run a backup (#163).
 	var lastBak, nextBak string
-	if m.running && m.schedule > 0 && !m.lastBackup.IsZero() {
+	if !m.lastBackup.IsZero() {
 		lastBak = m.lastBackup.UTC().Format(time.RFC3339)
-		nextBak = m.lastBackup.Add(m.schedule).UTC().Format(time.RFC3339)
+	}
+	switch {
+	case m.running && m.cronExpr != "":
+		if next := nextCronRun(m.cronExpr); !next.IsZero() {
+			nextBak = next.UTC().Format(time.RFC3339)
+		}
+	case m.running && m.schedule > 0:
+		base := m.lastBackup
+		if base.IsZero() {
+			base = m.scheduleStarted
+		}
+		if !base.IsZero() {
+			nextBak = base.Add(m.schedule).UTC().Format(time.RFC3339)
+		}
 	}
 
-	return ScheduleDetail{
+	detail := ScheduleDetail{
 		Enabled:    m.running,
 		Interval:   simplifyInterval(m.schedule),
 		Keep:       m.keepCount,
@@ -1719,6 +1743,11 @@ func (m *BackupManager) ScheduleDetail() ScheduleDetail {
 		LastBackup: lastBak,
 		NextBackup: nextBak,
 	}
+	if m.cronExpr != "" {
+		detail.Cron = m.cronExpr
+		detail.Interval = ""
+	}
+	return detail
 }
 
 // archiveAndUpload writes a gzipped-tar to a temp file (via addEntries

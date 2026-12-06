@@ -22,8 +22,15 @@ func TestScheduleBackupCronClearsReplacedInterval(t *testing.T) {
 	if !on || iv != 0 {
 		t.Fatalf("cron schedule: active=%v interval=%v, want active with interval 0", on, iv)
 	}
-	if d := m.ScheduleDetail(); d.Interval == "1d" || d.NextBackup != "" {
-		t.Fatalf("detail still derives from the replaced interval: interval=%q next=%q", d.Interval, d.NextBackup)
+	// next_backup comes from the cron expression now (#163), never from the
+	// replaced interval (lastBackup + 24h).
+	d := m.ScheduleDetail()
+	if d.Interval == "1d" || d.Cron != "0 2 * * *" {
+		t.Fatalf("detail still derives from the replaced interval: interval=%q cron=%q", d.Interval, d.Cron)
+	}
+	want := nextCronRun("0 2 * * *").UTC().Format(time.RFC3339)
+	if d.NextBackup != want {
+		t.Fatalf("next_backup = %q, want the cron's next run %q", d.NextBackup, want)
 	}
 
 	// Cron removed: nothing runs and nothing stale is reported.

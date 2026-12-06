@@ -237,21 +237,29 @@ export default function Backups() {
   // (a created/restored/deleted backup says nothing about the schedule form).
   const load = useCallback(async (syncForm = true) => {
     try {
-      const [b, s] = await Promise.all([fetchBackups(), fetchBackupSchedule()]);
-      setBackups(b ?? []);
+      // Independent: a failing schedule call must not hide the archive list,
+      // nor a failing list leave the schedule card at its defaults (#163).
+      const [bRes, sRes] = await Promise.allSettled([fetchBackups(), fetchBackupSchedule()]);
+      if (bRes.status === 'fulfilled') setBackups(bRes.value ?? []);
+      if (sRes.status === 'rejected') throw sRes.reason;
+      const s = sRes.value;
       setSchedule(s);
+      if (bRes.status === 'rejected') throw bRes.reason;
       if (syncForm) {
         // A stored interval that is not one of the presets (e.g. "90m", or
         // "48h" converted from a saved "2d") matches no <select> option, which
         // silently renders the first preset. Represent it as Custom... with
         // the stored value prefilled so the configured schedule stays visible
         // and round-trips on save.
-        const preset = PRESET_INTERVALS.has(s.interval);
+        // A cron schedule has no interval: offer the daily preset, which
+        // replaces the cron only if the form is saved.
+        const interval = s.cron ? '24h' : s.interval;
+        const preset = PRESET_INTERVALS.has(interval);
         setScheduleForm({
           enabled: s.enabled,
-          interval: preset ? s.interval : '__custom__',
-          keep: s.keep,
-          customInterval: preset ? '' : s.interval,
+          interval: preset ? interval : '__custom__',
+          keep: s.keep > 0 ? s.keep : 7,
+          customInterval: preset ? '' : interval,
         });
       }
       setError('');
@@ -287,7 +295,14 @@ export default function Backups() {
     setStatus(null);
     try {
       const backup = await createBackup(createProvider);
-      showStatus({ ok: true, message: `Backup created: ${backup.name} (${formatSize(backup.size)})` });
+      // Kept on screen (setStatus, not the 5s toast) and states the
+      // retention, which may just have removed the oldest archive (#171).
+      const keep = schedule?.keep && schedule.keep > 0 ? schedule.keep : null;
+      setStatus({
+        ok: true,
+        message: `Backup created: ${backup.name} (${formatSize(backup.size)}).` +
+          (keep ? ` Only the newest ${keep} backups are kept; older ones are removed.` : ''),
+      });
       await load(false);
     } catch (e) {
       showStatus({ ok: false, message: (e as Error).message });
@@ -472,6 +487,10 @@ export default function Backups() {
             {creating ? 'Creating Backup...' : 'Create Backup Now'}
           </button>
         </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Retention: the newest {schedule?.keep && schedule.keep > 0 ? schedule.keep : 7} full backups are kept
+          (Keep Last N, below). A new backup removes the oldest one past that limit.
+        </p>
       </div>
 
       {/* Section 3: Backup List */}
@@ -572,6 +591,13 @@ export default function Backups() {
             </span>
           </div>
 
+          {schedule?.cron && (
+            <p className="text-xs text-muted-foreground">
+              Runs on the cron schedule <span className="font-mono text-card-foreground">{schedule.cron}</span> from the config file.
+              Saving an interval below replaces it.
+            </p>
+          )}
+
           {scheduleForm.enabled && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Interval */}
@@ -635,13 +661,16 @@ export default function Backups() {
                 />
               </div>
 
-              {/* Last backup */}
+              {/* Last backup — the server knows only runs since it started, so
+                  fall back to the newest archive in the list (#163). */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
                   Last Backup
                 </label>
                 <p className="py-2 text-sm text-card-foreground">
-                  {schedule?.last_backup ? formatDateTime(schedule.last_backup) : '--'}
+                  {schedule?.last_backup
+                    ? formatDateTime(schedule.last_backup)
+                    : latestBackup ? formatDateTime(latestBackup.created) : '--'}
                 </p>
               </div>
 
