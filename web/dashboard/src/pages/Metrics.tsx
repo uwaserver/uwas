@@ -91,7 +91,9 @@ export default function Metrics() {
   const renderValue = (v: string): string => {
     const n = Number(v);
     if (!Number.isFinite(n)) return v;
-    return n.toLocaleString();
+    // Fixed locale: the table prints the raw value, so a browser locale that
+    // groups with "." must not turn 4472 into "4.472" on the card.
+    return n.toLocaleString('en-US');
   };
 
   return (
