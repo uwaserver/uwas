@@ -208,6 +208,29 @@ export default function Firewall() {
     }
   };
 
+  // One click for the UWAS web ports the active firewall does not allow
+  // (#174): HTTPS timed out from outside with no hint in the panel.
+  const [allowingWeb, setAllowingWeb] = useState(false);
+  const handleAllowWebPorts = async () => {
+    const missing = fw?.missing_web_ports ?? [];
+    if (missing.length === 0) return;
+    setAllowingWeb(true);
+    setError('');
+    setStatus('');
+    try {
+      for (const spec of missing) {
+        const [p, pr] = spec.split('/');
+        await firewallAllow(p, pr || 'tcp');
+      }
+      setStatus(`Allowed ${missing.join(', ')}`);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setAllowingWeb(false);
+    }
+  };
+
   const handleDeleteRule = async (num: number) => {
     setDeleting(true);
     setError('');
@@ -379,6 +402,19 @@ export default function Firewall() {
           {fw?.active ? 'Disable Firewall' : 'Enable Firewall'}
         </button>
       </div>
+
+      {fw?.active && (fw.missing_web_ports?.length ?? 0) > 0 && (
+        <div className="flex flex-col gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            UWAS serves sites on <span className="font-mono">{fw.missing_web_ports!.join(', ')}</span>, but the firewall has no
+            rule allowing {fw.missing_web_ports!.length === 1 ? 'it' : 'them'} from anywhere. Visitors cannot reach those ports.
+          </span>
+          <button onClick={handleAllowWebPorts} disabled={allowingWeb}
+            className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50">
+            {allowingWeb ? 'Allowing...' : `Allow ${fw.missing_web_ports!.join(', ')}`}
+          </button>
+        </div>
+      )}
 
       <div className="rounded-lg border border-border bg-card p-5 shadow-md">
         <div className="mb-4 flex items-center gap-2">

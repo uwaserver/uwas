@@ -484,3 +484,33 @@ func deduplicateRules() {
 
 // DeduplicatePortAllows is kept for callers; it now dedupes all rule kinds.
 func DeduplicatePortAllows() { DeduplicateRules() }
+
+// AllowsPort reports whether rules hold an IPv4 ALLOW from any source that
+// covers port for proto ("tcp"/"udp"): a single port, a comma list or a
+// lo:hi range, with or without a protocol. Rules with a scope (app profiles,
+// interfaces, destinations) cannot be evaluated here and do not count.
+func AllowsPort(rules []Rule, port int, proto string) bool {
+	proto = strings.ToLower(proto)
+	for _, r := range rules {
+		if r.V6 || strings.ToUpper(r.Action) != "ALLOW" || r.scope != "" {
+			continue
+		}
+		if normalizeFrom(r.From) != "" && !coversAllSources(r.From) {
+			continue
+		}
+		if rp := strings.ToLower(r.Proto); rp != "" && rp != proto {
+			continue
+		}
+		spec := normalizePort(r.Port)
+		if spec == "" {
+			return true // allow from anywhere to any port
+		}
+		for _, part := range strings.Split(spec, ",") {
+			lo, hi, err := parsePortSpec(strings.TrimSpace(part))
+			if err == nil && port >= lo && port <= hi {
+				return true
+			}
+		}
+	}
+	return false
+}

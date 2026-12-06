@@ -92,7 +92,45 @@ func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	// Heal IPv4 default deny if an older move left only the v6 twin.
 	_ = firewall.EnsureDefaultDenyAtBottom()
-	jsonResponse(w, firewallGetStatus())
+	st := firewallGetStatus()
+	s.configMu.RLock()
+	missing := missingWebPorts(st, s.config.Global)
+	s.configMu.RUnlock()
+	jsonResponse(w, struct {
+		firewall.Status
+		// MissingWebPorts are UWAS's public HTTP/HTTPS ports ("443/tcp")
+		// that an active firewall has no allow rule for: with a DROP input
+		// policy the sites are unreachable on them (#174).
+		MissingWebPorts []string `json:"missing_web_ports,omitempty"`
+	}{st, missing})
+}
+
+// missingWebPorts lists the HTTP and HTTPS listen ports (tcp) that an active
+// firewall does not allow from everywhere. Loopback-only listeners are skipped.
+func missingWebPorts(st firewall.Status, g config.GlobalConfig) []string {
+	if !st.Active {
+		return nil
+	}
+	var missing []string
+	seen := map[int]bool{}
+	for _, listen := range []string{g.HTTPListen, g.HTTPSListen} {
+		host, portStr, err := net.SplitHostPort(listen)
+		if err != nil {
+			continue
+		}
+		if host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost") {
+			continue
+		}
+		port, err := strconv.Atoi(portStr)
+		if err != nil || seen[port] {
+			continue
+		}
+		seen[port] = true
+		if !firewall.AllowsPort(st.Rules, port, "tcp") {
+			missing = append(missing, portStr+"/tcp")
+		}
+	}
+	return missing
 }
 
 // firewallRuleDetail renders a port/proto/source rule for the audit log.
