@@ -320,8 +320,11 @@ export default function Database() {
 
   const load = useCallback(async () => {
     try {
-      const [s, dbs] = await Promise.all([fetchDBStatus(), fetchDatabases()]);
+      // Status first and on its own: a failing list must not leave the
+      // Installed/Running cards empty, which read as "not installed" (#177).
+      const s = await fetchDBStatus();
       setDbStatus(s);
+      const dbs = await fetchDatabases();
       setDatabases(dbs ?? []);
       setError('');
       // Load users (may fail if DB not running)
@@ -824,7 +827,7 @@ export default function Database() {
       <div className="rounded-lg border border-border bg-card shadow-md">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-sm font-semibold text-card-foreground">
-            Databases ({databases.length})
+            Databases ({dbStatus?.installed && !dbStatus.running ? 'stopped' : databases.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -903,10 +906,12 @@ export default function Database() {
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
                     <HardDrive size={32} className="mx-auto mb-3 opacity-40" />
-                    No databases found.{' '}
-                    {dbStatus?.installed
-                      ? 'Create your first database above.'
-                      : 'Install MariaDB to get started.'}
+                    {dbStatus?.installed && !dbStatus.running
+                      ? 'MariaDB is stopped, so its databases cannot be listed. They are still on disk; start MariaDB to see them.'
+                      : <>No databases found.{' '}
+                        {dbStatus?.installed
+                          ? 'Create your first database above.'
+                          : 'Install MariaDB to get started.'}</>}
                   </td>
                 </tr>
               )}
