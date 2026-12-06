@@ -230,6 +230,11 @@ export default function AdminUsers() {
                   <option value="reseller">Reseller</option>
                   <option value="user">User</option>
                 </select>
+                {form.role === 'reseller' && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Requires Settings → Multi-User Auth → Allow Resellers.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Email</label>

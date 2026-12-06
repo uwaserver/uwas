@@ -1055,7 +1055,8 @@ func (s *Server) handleUserCreateAuth(w http.ResponseWriter, r *http.Request) {
 	allowReseller := s.config.Global.Users.AllowReseller
 	s.configMu.RUnlock()
 	if role == auth.RoleReseller && !allowReseller {
-		jsonError(w, "reseller role not allowed", http.StatusBadRequest)
+		// Name the switch: the dashboard offers the role regardless (#181).
+		jsonError(w, "reseller role not allowed: enable Settings → Multi-User Auth → Allow Resellers (global.users.allow_reseller)", http.StatusBadRequest)
 		return
 	}
 
