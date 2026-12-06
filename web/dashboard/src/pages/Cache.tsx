@@ -131,6 +131,14 @@ export default function Cache() {
         </button>
       </div>
 
+      {cacheStats && !cacheStats.enabled && (cacheStats.domains_with_cache?.length ?? 0) > 0 && (
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+          The global cache is off, so the cache setting of {cacheStats.domains_with_cache!.length === 1 ? 'this domain' : `these ${cacheStats.domains_with_cache!.length} domains`} has
+          no effect: <span className="font-mono">{cacheStats.domains_with_cache!.join(', ')}</span>.
+          Turn on Settings → Cache → Enabled and restart UWAS to start caching.
+        </div>
+      )}
+
       {loadError && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>Could not load cache stats: {loadError}</span>

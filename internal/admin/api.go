@@ -1105,9 +1105,20 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCacheStats(w http.ResponseWriter, r *http.Request) {
 	if s.cache == nil {
+		// A domain can show "Cache On" while the global cache is off, which
+		// makes its setting inert; list those so the page can say so (#159).
+		var withCache []string
+		s.configMu.RLock()
+		for _, d := range s.config.Domains {
+			if d.Cache.Enabled && s.canAccessDomain(r, d.Host) {
+				withCache = append(withCache, d.Host)
+			}
+		}
+		s.configMu.RUnlock()
 		jsonResponse(w, CacheDisabledResponse{
-			Enabled: false,
-			Message: "cache not enabled",
+			Enabled:          false,
+			Message:          "cache not enabled",
+			DomainsWithCache: withCache,
 		})
 		return
 	}

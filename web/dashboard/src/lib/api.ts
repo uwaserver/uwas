@@ -503,6 +503,8 @@ export interface CacheStatsData {
     tags: string[] | null;
     rules?: { match: string; ttl: number; bypass: boolean }[];
   }[];
+  /** Only when the global cache is off: domains whose own cache setting is on (and inert). */
+  domains_with_cache?: string[];
 }
 export const fetchCacheStats = () => api<CacheStatsData>('/api/v1/cache/stats');
 

@@ -156,4 +156,7 @@ type TicketResponse struct {
 type CacheDisabledResponse struct {
 	Enabled bool   `json:"enabled"`
 	Message string `json:"message,omitempty"`
+	// DomainsWithCache lists the domains whose cache.enabled is on although
+	// the global cache is off, which makes their setting have no effect.
+	DomainsWithCache []string `json:"domains_with_cache,omitempty"`
 }
