@@ -60,6 +60,22 @@ func (s *Server) validateCloneRequest(r *http.Request) (migrate.CloneRequest, er
 	if req.SourceDomain == "" || req.TargetDomain == "" {
 		return req, fmt.Errorf("source_domain and target_domain required")
 	}
+	// Refuse a bad or taken target before anything is copied: it used to be
+	// checked only when the domain was auto-created after the copy, so a
+	// rejected target still got files under the web root (#172).
+	req.TargetDomain = strings.ToLower(strings.TrimSpace(req.TargetDomain))
+	if !isValidHostname(req.TargetDomain) {
+		return req, fmt.Errorf("invalid target hostname %q", req.TargetDomain)
+	}
+	if canonicalDomainHostname(req.TargetDomain) == canonicalDomainHostname(req.SourceDomain) {
+		return req, fmt.Errorf("source and target must differ")
+	}
+	s.configMu.RLock()
+	conflict := findDomainHostnameConflict(s.config.Domains, -1, req.TargetDomain)
+	s.configMu.RUnlock()
+	if conflict != "" {
+		return req, fmt.Errorf("%s already exists in UWAS (domain %s); pick a different target hostname", req.TargetDomain, conflict)
+	}
 	return req, nil
 }
 

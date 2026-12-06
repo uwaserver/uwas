@@ -131,6 +131,9 @@ export default function CloneStaging() {
               type="text"
               value={targetDomain}
               onChange={e => { setTargetDomain(e.target.value); setTargetAuto(false); setResult(null); }}
+              // The suggestion is a real value, not a placeholder: select it on
+              // focus so typing replaces it instead of appending (#172).
+              onFocus={e => { if (targetAuto) e.target.select(); }}
               disabled={cloning}
               placeholder="staging.example.com"
               className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 disabled:opacity-50"
@@ -176,7 +179,9 @@ export default function CloneStaging() {
           {sourceDomain === targetDomain && sourceDomain && (
             <span className="text-xs text-red-400">Source and target cannot be the same</span>
           )}
-          {targetDomain && sourceDomain !== targetDomain && domains.some(d => d.host === targetDomain) && (
+          {/* Not for the clone just made: the refreshed list contains it, and
+              the warning showed next to "Clone Complete" (#172). */}
+          {targetDomain && sourceDomain !== targetDomain && domains.some(d => d.host === targetDomain) && result?.target_domain !== targetDomain && (
             <span className="text-xs text-red-400">
               {targetDomain} already exists in UWAS — pick a different target hostname
             </span>
@@ -218,7 +223,7 @@ export default function CloneStaging() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Next steps: Add <code className="font-mono text-foreground/70">{result.target_domain}</code> as a domain in UWAS, configure SSL, and update DNS.
+            <code className="font-mono text-foreground/70">{result.target_domain}</code> was added to Domains. Next steps: point its DNS at this server and check its SSL setting.
           </p>
         </div>
       )}
