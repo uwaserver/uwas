@@ -767,6 +767,7 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.rate_limit.window":         g.RateLimit.Window.String(),
 		"global.trusted_proxies":           strings.Join(g.TrustedProxies, "\n"),
 		"global.mcp.enabled":               g.MCP.Enabled,
+		"global.audit.record_ip":           g.Audit.RecordIP,
 		"global.acme.email":                g.ACME.Email,
 		"global.acme.ca_url":               g.ACME.CAURL,
 		"global.acme.storage":              g.ACME.Storage,
@@ -926,6 +927,8 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 			g.TrustedProxies = splitListField(sv)
 		case "global.mcp.enabled":
 			g.MCP.Enabled = sv == "true"
+		case "global.audit.record_ip":
+			g.Audit.RecordIP = sv == "true"
 		case "global.mcp.listen":
 			g.MCP.Listen = sv
 		case "global.acme.email":
@@ -1220,6 +1223,7 @@ var settingKinds = map[string]settingKind{
 	"global.users.enabled":                kindBool,
 	"global.users.allow_reseller":         kindBool,
 	"global.mcp.enabled":                  kindBool,
+	"global.audit.record_ip":              kindBool,
 	"global.acme.on_demand":               kindBool,
 	"global.cache.enabled":                kindBool,
 	"global.cache.stale_while_revalidate": kindBool,

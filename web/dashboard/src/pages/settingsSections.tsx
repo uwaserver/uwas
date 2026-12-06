@@ -160,6 +160,7 @@ export const SECTIONS: SectionDef[] = [
         { value: 'json', label: 'JSON' },
       ]},
       { key: 'global.access_log.enabled', label: 'Request Log', type: 'toggle', help: 'Writes one line per request to the main log. Turn it off to quieten journalctl without raising the log level, which would also hide certificate renewals, reloads and backups. Metrics, analytics, the panel log view and per-domain access_log files are unaffected.', fullWidth: true },
+      { key: 'global.audit.record_ip', label: 'Record IP in Audit Log', type: 'toggle', help: 'Stores the client IP of each admin action in the Audit Log. Off by default because an IP address is personal data (GDPR); turn it on for security reviews. Applies to new entries only.', fullWidth: true },
     ],
   },
   {

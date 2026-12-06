@@ -50,9 +50,20 @@ func (d *settingsDeps) LockConfig()                      { d.s.configMu.Lock() }
 func (d *settingsDeps) UnlockConfig()                    { d.s.configMu.Unlock() }
 func (d *settingsDeps) RLockConfig()                     { d.s.configMu.RLock() }
 func (d *settingsDeps) RUnlockConfig()                   { d.s.configMu.RUnlock() }
-func (d *settingsDeps) PersistConfig() error             { return d.s.persistConfig() }
-func (d *settingsDeps) ConfigPath() string               { return d.s.configPath }
-func (d *settingsDeps) EnsureAuthManagerFromConfig()     { d.s.ensureAuthManagerFromConfig() }
+func (d *settingsDeps) PersistConfig() error {
+	if err := d.s.persistConfig(); err != nil {
+		return err
+	}
+	// The audit recorder keeps its own copy of global.audit.record_ip; a
+	// settings save must reach it without waiting for a reload (#167).
+	d.s.configMu.RLock()
+	recordIP := d.s.config.Global.Audit.RecordIP
+	d.s.configMu.RUnlock()
+	d.s.SetAuditRecordIP(recordIP)
+	return nil
+}
+func (d *settingsDeps) ConfigPath() string           { return d.s.configPath }
+func (d *settingsDeps) EnsureAuthManagerFromConfig() { d.s.ensureAuthManagerFromConfig() }
 func (d *settingsDeps) AtomicWriteFile(path string, data []byte, perm os.FileMode) error {
 	return atomicWriteFile(path, data, perm)
 }

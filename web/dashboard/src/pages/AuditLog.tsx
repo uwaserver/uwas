@@ -80,6 +80,13 @@ export default function AuditLog() {
 
       {error && <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
 
+      {entries.length > 0 && entries.every(e => !e.ip) && (
+        <div className="rounded-md bg-blue-500/10 px-4 py-3 text-xs text-blue-300">
+          IP addresses are not being recorded. Turn on <span className="font-medium">Settings → Logging → Record IP in Audit Log</span>{' '}
+          (<span className="font-mono">global.audit.record_ip</span>) to store the client IP of new entries.
+        </div>
+      )}
+
       {loading && entries.length === 0 && (
         <div className="text-center py-12 text-sm text-muted-foreground">Loading audit log...</div>
       )}
@@ -169,7 +176,7 @@ export default function AuditLog() {
                     </td>
                   )}
                   <td className="px-5 py-2.5 font-mono text-xs text-muted-foreground">
-                    {entry.ip}
+                    {entry.ip || '-'}
                   </td>
                 </tr>
               ))}
