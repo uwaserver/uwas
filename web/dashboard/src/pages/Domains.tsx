@@ -471,7 +471,8 @@ export default function Domains() {
 
   /* -------- delete -------- */
 
-  const [cleanupOnDelete, setCleanupOnDelete] = useState(true);
+  // Off by default: the cleanup removes the site's files (#165).
+  const [cleanupOnDelete, setCleanupOnDelete] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingDeleteHost, setPendingDeleteHost] = useState('');
   const [justCreated, setJustCreated] = useState('');
@@ -479,13 +480,20 @@ export default function Domains() {
   const handleDelete = async (host: string) => {
     setStatus(null);
     try {
-      await deleteDomain(host, cleanupOnDelete);
-      const msg = cleanupOnDelete
-        ? `Domain "${host}" deleted with all files, PHP, and SFTP user`
-        : `Domain "${host}" deleted (files kept)`;
+      const res = await deleteDomain(host, cleanupOnDelete);
+      // Report what the server removed, not what was asked for (#143).
+      let msg = `Domain "${host}" deleted (files kept)`;
+      if (cleanupOnDelete) {
+        const removed = res?.removed ?? [];
+        const kept = res?.kept ?? [];
+        msg = `Domain "${host}" deleted with its PHP worker and SFTP user`;
+        if (removed.length) msg += `; removed ${removed.join(', ')}`;
+        if (kept.length) msg += `; kept ${kept.join(', ')} (shared or outside the site directory)`;
+        msg += '. Databases were not touched.';
+      }
       setStatus({ ok: true, message: msg });
       setConfirmDelete(null);
-      setCleanupOnDelete(true);
+      setCleanupOnDelete(false);
       clearPinCode();
       if (expandedHost === host) { setExpandedHost(null); setDetail(null); }
       loadDomains();
@@ -987,7 +995,7 @@ export default function Domains() {
                     onToggle={() => toggleExpand(d.host)}
                     onEdit={startEdit}
                     onDelete={handleDelete}
-                    onConfirmDelete={setConfirmDelete}
+                    onConfirmDelete={(h: string | null) => { setCleanupOnDelete(false); setConfirmDelete(h); }}
                     onPurge={handlePurgeDomain}
                     onToggleForceSSL={handleToggleForceSSL}
                     onAddRedirect={openRedirectModal}
@@ -1707,7 +1715,7 @@ function DomainRow({
               <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                 <input type="checkbox" checked={cleanupOnDelete} onChange={e => onCleanupChange(e.target.checked)}
                   className="rounded border-border bg-card text-red-600" />
-                Delete files + PHP + SFTP user
+                Also delete {d.root ? <span className="font-mono">{d.root.replace(/\/public_html\/?$/, '')}</span> : 'site files'}, PHP worker and SFTP user (databases are kept)
               </label>
               <div className="flex items-center gap-2">
                 <button onClick={() => onDelete(d.host)} className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white transition hover:bg-red-700">Delete</button>

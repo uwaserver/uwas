@@ -513,7 +513,8 @@ export const deleteDomain = (host: string, cleanup = false) => {
   const params = new URLSearchParams();
   params.set('confirm', 'true');
   if (cleanup) params.set('cleanup', 'true');
-  return api<{ status: string }>(`/api/v1/domains/${encodeURIComponent(host)}?${params.toString()}`, { method: 'DELETE' });
+  // removed/kept list the site directories the cleanup deleted or left alone.
+  return api<{ status: string; removed?: string[]; kept?: string[] }>(`/api/v1/domains/${encodeURIComponent(host)}?${params.toString()}`, { method: 'DELETE' });
 };
 
 export interface BasicAuthRule {
