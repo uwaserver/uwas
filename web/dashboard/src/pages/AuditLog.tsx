@@ -166,8 +166,16 @@ export default function AuditLog() {
                     <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium ${ACTION_COLORS[entry.action] || 'bg-slate-500/20 text-muted-foreground'}`}>
                       {entry.action}
                     </span>
+                    {/* A refused or failed action keeps its action name, so say
+                        it did not happen next to it, not only with the icon (#175). */}
+                    {!entry.success && (
+                      <span className="ml-1.5 inline-block rounded-md bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase text-red-400">failed</span>
+                    )}
                   </td>
-                  <td className="px-5 py-2.5 font-mono text-xs text-muted-foreground max-w-xs truncate">
+                  <td
+                    className={`px-5 py-2.5 font-mono text-xs max-w-xs truncate ${entry.success ? 'text-muted-foreground' : 'text-red-300'}`}
+                    title={entry.detail || undefined}
+                  >
                     {entry.detail || '-'}
                   </td>
                   {showUserColumn && (

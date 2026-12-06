@@ -46,3 +46,31 @@ func TestCronAddMissingFieldStill400(t *testing.T) {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
 }
+
+// #175: a refused job is audited as a failed cron.add that carries the reason,
+// never as a successful one.
+func TestCronAddRejectedIsAuditedAsFailed(t *testing.T) {
+	s := testServer()
+	rec := httptest.NewRecorder()
+	body := strings.NewReader(`{"schedule":"* * * * *","command":"echo x > /dev/null"}`)
+	s.handleCronAdd(rec, withAdminContext(httptest.NewRequest("POST", "/api/v1/cron", body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	var found bool
+	for _, e := range s.auditBuf.Snapshot() {
+		if e.Action != "cron.add" {
+			continue
+		}
+		found = true
+		if e.Success {
+			t.Fatalf("rejected job audited as success: %+v", e)
+		}
+		if !strings.Contains(e.Detail, "forbidden shell metacharacter") {
+			t.Fatalf("audit detail lacks the reason: %q", e.Detail)
+		}
+	}
+	if !found {
+		t.Fatal("no cron.add audit entry for the rejected job")
+	}
+}
