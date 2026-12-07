@@ -17,8 +17,8 @@ FROM mariadb:11@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc174811
 # everything else.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        libssl3t64=3.0.13-0ubuntu3.16 \
-        openssl=3.0.13-0ubuntu3.16 \
+        libssl3t64=3.0.13-0ubuntu3.18 \
+        openssl=3.0.13-0ubuntu3.18 \
         apt=2.8.4ubuntu0.1 \
         libapt-pkg6.0t64=2.8.4ubuntu0.1 \
     && rm -rf /var/lib/apt/lists/*
