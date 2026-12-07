@@ -5,6 +5,20 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.45
+
+Drop-in binary, no config or data migration. Behavior changes worth knowing:
+
+- **Database import:** a dump containing `CREATE DATABASE` or `USE` for another database is refused with an error; strip those statements or import into that database. Uploads over 256 MB are refused before upload.
+- **Domain delete with "Delete files"** now really removes `/var/www/<host>`; the option is unchecked by default.
+- **Raw php.ini editor:** when domains run on the distribution's php-fpm, it edits and reloads that FPM's php.ini instead of the CGI one.
+- **PHP install/update:** a failing `apt-get update` no longer aborts the install; it continues with the existing package lists and shows apt's errors.
+- **Domain updates (API/panel):** `php.timeout` is now applied (updates used to keep the old value), and sending `php.max_upload` or `php.timeout` as 0 resets it to the default.
+- **Web terminal:** a wrong admin PIN returns 403 `invalid_pin` (429 while locked out) when the ticket is requested.
+- **Docker:** rebuild or pull the images for the busybox and OpenSSL fixes.
+
+---
+
 ## Upgrading to v0.11.44
 
 Security release; drop-in binary, no config or data migration. Behavior changes worth knowing:

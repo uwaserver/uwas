@@ -7,9 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.45] - 2026-12-07
+
 ### Security
 
-- Docker images: OpenSSL 3.5.9-r2 (CVE-2026-124709) and libxml2 2.13.9-r5 (CVE-2026-11979, CVE-2026-86138..86143) floors in the UWAS, PHP and WordPress example images. The docs site's build-only `cross-spawn` is now 7.1.2 (GHSA-ghv9-86vm-4v8m).
+- Docker images: OpenSSL 3.5.9-r2 (CVE-2026-124709) and libxml2 2.13.9-r5 (CVE-2026-11979, CVE-2026-86138..86143) floors in the UWAS, PHP and WordPress example images; busybox 1.37.0-r32 (CVE-2026-140044) in all Alpine images; Ubuntu OpenSSL 3.0.13-0ubuntu3.18 in the MariaDB image (3.0.13-0ubuntu3.16 left the archive). Build-only `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m) and `minimatch` 11.0.10 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75) in the dashboard and docs builds.
+- Database import refuses a dump that creates or switches to another database (`CREATE DATABASE`, `USE`), which was imported as root into that database while the panel reported success; the 256 MB limit is shown and checked before upload (#153).
+- A wrong admin PIN on the web terminal is reported as such (403 `invalid_pin`, 429 while locked out) instead of a generic abnormal WebSocket close (#154).
+
+### Added
+
+- Change a domain's PHP version in one step from the PHP page (`POST /api/v1/php/domains/{domain}/version`, rolls back on failure) (#134).
+- Settings → Admin shows where the admin PIN comes from and changes it (`GET`/`POST /api/v1/auth/pin`) (#142).
+- Firewall rules take a comment, and existing ufw comments are shown (#139). The Firewall page flags UWAS web ports the firewall blocks and offers to allow them (#174).
+- Per-domain upload limit and PHP timeout can be set and reset in the panel and API; WordPress and Laravel domains get 64M / 5m (#128).
+- Applications: per-app start-up timeout (up to 600 s) (#135).
+- Audit Log IP recording can be switched in Settings (#167).
+- WebSocket toggle on proxy domains (#136); PHP 8.6 in the install picker, setup wizard and services list (#150, #160).
+
+### Fixed
+
+- PHP: adding a domain assigns the engine of the chosen FPM address (#140); the version of an existing FPM socket comes from its name (#161); a version change keeps the domain's php.ini overrides and the stored version follows patch updates (#152); the Raw php.ini editor edits the php-fpm ini when domains run on the system FPM, and says which file (#133); new versions get the same extensions as the initial setup and uploads work on the system FPM (#132); an `apt-get update` that partly fails no longer stops an install, and apt's own errors are shown (#151); the per-domain Config button opens the editor (#131).
+- WordPress: plugin output after WP-CLI results no longer breaks the PHP version, Users tab and plugin status (#129); `.htaccess` is no longer left owned by root (#144); Install New submits the domain it shows (#141); the SSL badge and the Domains/Certificates indicators agree (#156).
+- Docker databases: creating and dropping a database in a PostgreSQL container works (#130).
+- Proxy domains log a hint when a WebSocket upgrade meets `websocket: off` (#136).
+- Applications: the Git start command can be edited, a stale failure banner is cleared, Edit opens with the stored runtime/port/command/image (#135, #138); Port vs Additional ports is explained and the main port is shown (#179).
+- Domains: delete with file cleanup removes the site directory (#143) and the option starts unchecked (#165); sites resolving to loopback are health-checked on the local listener (#182); Dashboard and Domains use the same status words (#169); the template label follows the type (#164); bulk import returns empty lists instead of null (#176); the Security tab marks unsaved changes (#170).
+- Clone validates the target before copying and reports errors (#172).
+- Certificates: an expiring certificate is no longer shown as Pending (#178); the SSL total counts hostnames (#157).
+- Backups show schedule times, and manual backups report what retention removed (#163, #171).
+- Databases: the owner user is shown (#162); a stopped MariaDB stays shown as installed (#177).
+- Cache page explains per-domain cache settings the global switch disables (#159).
+- Audit Log labels refused actions as failed (#175). Admin Users: empty domain lists are labelled correctly (#180), and a refused reseller role names the Allow Resellers setting (#181).
+- File Manager keeps the selected workspace (#123); the top stats bar shows free disk space (#158); metric cards use a fixed number format (#168); the SFTP page explains the `uwas-<host>` username (#166).
+- Docs: the AI tool API is described as the REST endpoints it is, not an MCP server (#145).
+- Dashboard: the react-hooks lint rules are errors again with no remaining findings; the Deploy panel no longer shows another app's last webhook while loading, and DBExplorer no longer refetches the database list on every selection.
 
 ## [0.11.44] - 2026-12-01
 
