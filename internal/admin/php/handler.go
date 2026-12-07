@@ -511,6 +511,89 @@ func (h *Handler) DomainAssign(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(dp)
 }
 
+// DomainChangeVersion is POST /api/v1/php/domains/{domain}/version {"version": "8.5"}:
+// moves an assigned domain to another PHP version in one step, keeping its
+// php.ini overrides. Before, the only way was Remove (the site stops serving
+// PHP) and then Assign (#134). If the new version cannot be assigned, the old
+// assignment is restored.
+func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
+	mgr := h.deps.PHPManager()
+	if mgr == nil {
+		jsonError(w, "PHP manager not enabled", http.StatusNotImplemented)
+		return
+	}
+	domain := r.PathValue("domain")
+	if !h.deps.RequireDomainAccess(w, r, domain, "php.assign") {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	var req struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Version == "" {
+		jsonError(w, "version is required", http.StatusBadRequest)
+		return
+	}
+	var old *phpmanager.DomainPHP
+	for _, dp := range mgr.GetDomainInstances() {
+		if dp.Domain == domain {
+			d := dp
+			old = &d
+			break
+		}
+	}
+	if old == nil {
+		jsonError(w, "domain has no PHP assignment; assign one first", http.StatusNotFound)
+		return
+	}
+	overrides := make(map[string]string, len(old.ConfigOverrides))
+	for k, v := range old.ConfigOverrides {
+		overrides[k] = v
+	}
+	root := h.deps.DomainRoot(domain)
+	reassign := func(version string) (*phpmanager.DomainPHP, error) {
+		dp, err := mgr.AssignDomainWithRoot(domain, version, root)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range overrides {
+			if err := mgr.SetDomainConfig(domain, k, v); err != nil {
+				h.deps.LogWarn("PHP override not carried over", "domain", domain, "key", k, "error", err)
+			}
+		}
+		return dp, nil
+	}
+	restoreOld := func() {
+		mgr.UnassignDomain(domain)
+		if _, err := reassign(old.Version); err == nil {
+			h.deps.SetDomainFPMAddress(domain, old.ListenAddr)
+			_ = mgr.StartDomain(domain)
+		}
+	}
+
+	mgr.UnassignDomain(domain)
+	dp, err := reassign(req.Version)
+	if err != nil {
+		restoreOld()
+		h.deps.RecordAudit(r, "php.change_version", domain+": "+old.Version+" → "+req.Version+": "+err.Error(), false)
+		jsonError(w, err.Error(), http.StatusConflict)
+		return
+	}
+	h.deps.SetDomainFPMAddress(domain, dp.ListenAddr)
+	if err := h.deps.PersistConfig(); err != nil {
+		restoreOld()
+		h.deps.RecordAudit(r, "php.change_version", domain+": "+err.Error(), false)
+		jsonError(w, "failed to persist config", http.StatusInternalServerError)
+		return
+	}
+	h.deps.NotifyDomainChange()
+	if err := mgr.StartDomain(domain); err != nil {
+		h.deps.LogWarn("PHP start after version change failed", "domain", domain, "error", err)
+	}
+	h.deps.RecordAudit(r, "php.change_version", domain+": PHP "+old.Version+" → "+dp.Version+" ("+dp.ListenAddr+")", true)
+	jsonResponse(w, dp)
+}
+
 func (h *Handler) DomainUnassign(w http.ResponseWriter, r *http.Request) {
 	mgr := h.deps.PHPManager()
 	if mgr == nil {

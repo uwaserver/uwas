@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { phpVersionOptions } from '@/lib/phpVersions';
 import {
   Cpu,
   Play,
@@ -26,6 +27,7 @@ import {
   fetchDomainPHPInstances,
   assignDomainPHP,
   unassignDomainPHP,
+  changeDomainPHPVersion,
   startDomainPHP,
   stopDomainPHP,
   fetchDomainPHPConfig,
@@ -358,6 +360,17 @@ export default function PHP() {
     }
   };
 
+  const handleChangeVersion = async (domain: string, version: string) => {
+    setStatus(null);
+    try {
+      const res = await changeDomainPHPVersion(domain, version);
+      setStatus({ ok: true, message: `${domain} now runs PHP ${res.version}` });
+      await loadAll();
+    } catch (e) {
+      setStatus({ ok: false, message: (e as Error).message });
+    }
+  };
+
   const handleToggleConfig = async (domain: string) => {
     const row = getRow(domain);
     if (row.configExpanded) {
@@ -439,7 +452,7 @@ export default function PHP() {
 
   const openAssignModal = () => {
     setAssignDomain(availableDomains[0]?.host ?? '');
-    setAssignVersion(installs[0]?.version ?? '');
+    setAssignVersion(phpVersionOptions(installs)[0]?.version ?? '');
     setShowAssignModal(true);
   };
 
@@ -909,6 +922,7 @@ export default function PHP() {
                         onStart={() => void handleStartDomain(inst.domain)}
                         onStop={() => void handleStopDomain(inst.domain)}
                         onRemove={() => void handleRemoveDomain(inst.domain)}
+                        onChangeVersion={v => void handleChangeVersion(inst.domain, v)}
                         onToggleConfig={() => void handleToggleConfig(inst.domain)}
                         onConfigEdit={(key, val) => handleConfigEdit(inst.domain, key, val)}
                         onSaveConfig={() => void handleSaveConfig(inst.domain)}
@@ -1038,14 +1052,9 @@ export default function PHP() {
                   onChange={e => setAssignVersion(e.target.value)}
                   className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 >
-                  {installs.filter(i => i.sapi !== 'cli').map(i => {
-                    const sapiLabel = i.sapi === 'cgi-fcgi' ? 'FastCGI' : i.sapi === 'fpm-fcgi' ? 'FPM' : i.sapi;
-                    return (
-                      <option key={i.binary} value={i.version}>
-                        PHP {i.version} ({sapiLabel}) — {i.binary.split('/').pop()}
-                      </option>
-                    );
-                  })}
+                  {phpVersionOptions(installs).map(o => (
+                    <option key={o.version} value={o.version}>{o.label}</option>
+                  ))}
                   {installs.every(i => i.sapi === 'cli') && (
                     <option value="" disabled>No FastCGI/FPM binaries found — install php-cgi or php-fpm</option>
                   )}
@@ -1087,6 +1096,7 @@ interface InstanceRowProps {
   onStart: () => void;
   onStop: () => void;
   onRemove: () => void;
+  onChangeVersion: (version: string) => void;
   onToggleConfig: () => void;
   onConfigEdit: (key: string, value: string) => void;
   onSaveConfig: () => void;
@@ -1101,6 +1111,7 @@ function InstanceRow({
   onStart,
   onStop,
   onRemove,
+  onChangeVersion,
   onToggleConfig,
   onConfigEdit,
   onSaveConfig,
@@ -1123,14 +1134,30 @@ function InstanceRow({
 
         {/* PHP Version */}
         <td className="px-5 py-3">
-          <span className="rounded bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400">
-            PHP {inst.version}
-          </span>
-          {installs.length > 1 && (
-            <span className="ml-1 text-xs text-muted-foreground">
-              ({installs.length} available)
-            </span>
-          )}
+          {(() => {
+            const opts = phpVersionOptions(installs);
+            const branch = (v: string) => v.split('.').slice(0, 2).join('.');
+            if (opts.length < 2) {
+              return (
+                <span className="rounded bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400">
+                  PHP {inst.version}
+                </span>
+              );
+            }
+            const current = opts.find(o => branch(o.version) === branch(inst.version))?.version ?? inst.version;
+            return (
+              <select
+                aria-label={`PHP version for ${inst.domain}`}
+                value={current}
+                onChange={e => { if (e.target.value !== current) onChangeVersion(e.target.value); }}
+                title="Switch this domain to another PHP version in one step (its php.ini overrides are kept)"
+                className="rounded border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-xs font-medium text-purple-300 outline-none"
+              >
+                {!opts.some(o => o.version === current) && <option value={current}>PHP {current}</option>}
+                {opts.map(o => <option key={o.version} value={o.version}>PHP {o.version}</option>)}
+              </select>
+            );
+          })()}
         </td>
 
         {/* Port */}

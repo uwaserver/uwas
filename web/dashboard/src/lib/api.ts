@@ -698,6 +698,9 @@ export interface DomainPHP {
 export const fetchDomainPHPInstances = () => api<DomainPHP[]>('/api/v1/php/domains').then(r => r ?? []);
 export const assignDomainPHP = (domain: string, version: string) =>
   api<DomainPHP>('/api/v1/php/domains', { method: 'POST', body: JSON.stringify({domain, version}) });
+/** Move an assigned domain to another PHP version in one step (#134). */
+export const changeDomainPHPVersion = (domain: string, version: string) =>
+  api<DomainPHP>(`/api/v1/php/domains/${encodeURIComponent(domain)}/version`, { method: 'POST', body: JSON.stringify({ version }) });
 export const unassignDomainPHP = (domain: string) =>
   api<{status:string}>(`/api/v1/php/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' });
 export const startDomainPHP = (domain: string) =>

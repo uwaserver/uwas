@@ -278,6 +278,14 @@ func (s *Server) handlePHPDomainAssign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.phpHandler.DomainAssign(w, r)
 }
+func (s *Server) handlePHPDomainChangeVersion(w http.ResponseWriter, r *http.Request) {
+	if s.phpHandler == nil {
+		jsonError(w, "PHP manager not enabled", http.StatusNotImplemented)
+		return
+	}
+	s.phpHandler.DomainChangeVersion(w, r)
+}
+
 func (s *Server) handlePHPDomainUnassign(w http.ResponseWriter, r *http.Request) {
 	if s.phpHandler == nil {
 		jsonError(w, "PHP manager not enabled", http.StatusNotImplemented)
