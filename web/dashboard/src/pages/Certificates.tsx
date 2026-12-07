@@ -152,8 +152,11 @@ function CertGroupCard({
 }) {
   const summary = groupSummary(group);
   const primary = group.certs.find(c => c.host === group.mainHost) || group.certs[0];
-  const progressPercent = primary?.days_left !== undefined
-    ? Math.min(100, Math.max(0, (primary.days_left / 90) * 100))
+  // No certificate (SSL off, or nothing issued yet): the API reports
+  // days_left 0, which rendered as a red "0d" as if it expired today (#156).
+  const daysLeft = primary && primary.status !== 'none' && primary.ssl_mode !== 'off' && primary.expiry ? primary.days_left : undefined;
+  const progressPercent = daysLeft !== undefined
+    ? Math.min(100, Math.max(0, (daysLeft / 90) * 100))
     : 0;
 
   return (
@@ -184,21 +187,21 @@ function CertGroupCard({
         </div>
         <div className="flex items-center justify-between text-xs">
           <span className="text-muted-foreground">Primary Expires</span>
-          <span className={expiryTextColor(primary?.days_left)}>
+          <span className={expiryTextColor(daysLeft)}>
             {formatExpiry(primary?.expiry)}
           </span>
         </div>
-        {primary?.days_left !== undefined && (
+        {daysLeft !== undefined && (
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Days Remaining</span>
-              <span className={`font-medium ${expiryTextColor(primary.days_left)}`}>
-                {primary.days_left}d
+              <span className={`font-medium ${expiryTextColor(daysLeft)}`}>
+                {daysLeft}d
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-accent">
               <div
-                className={`h-full rounded-full transition-all ${expiryColor(primary.days_left)}`}
+                className={`h-full rounded-full transition-all ${expiryColor(daysLeft)}`}
                 style={{ width: `${progressPercent}%` }}
               />
             </div>

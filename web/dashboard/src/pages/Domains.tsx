@@ -243,7 +243,8 @@ function TypeBadge({ type }: { type: string }) {
 const sslBadgeStyles: Record<string, string> = {
   auto: 'bg-emerald-500/15 text-emerald-400',
   manual: 'bg-amber-500/15 text-amber-400',
-  off: 'bg-red-500/15 text-red-400',
+  // Neutral, as on the Certificates page: "off" is a choice, not an error (#156).
+  off: 'bg-slate-500/15 text-muted-foreground',
 };
 
 function SslBadge({ ssl }: { ssl: string }) {

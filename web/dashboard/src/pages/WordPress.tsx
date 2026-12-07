@@ -247,7 +247,7 @@ export default function WordPress() {
                 <div className="flex items-center gap-2">
                   {site.health.plugin_updates > 0 && <Badge ok={false} label={`${site.health.plugin_updates} updates`} />}
                   {site.health.core_update && <Badge ok={false} label="Core update" />}
-                  <Badge ok={site.health.ssl} label={site.health.ssl ? 'SSL' : 'No SSL'} />
+                  <Badge ok={site.health.ssl} label={site.health.ssl ? 'Admin HTTPS forced' : 'Admin HTTPS not forced'} />
                   <Badge ok={!site.health.debug} label={site.health.debug ? 'DEBUG ON' : 'Debug off'} />
                   {expandedSite === site.domain ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
                 </div>

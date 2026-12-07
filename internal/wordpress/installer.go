@@ -836,7 +836,7 @@ type SiteHealth struct {
 	ThemeUpdates  int    `json:"theme_updates"`
 	PHPVersion    string `json:"php_version"`
 	Debug         bool   `json:"debug"`     // WP_DEBUG enabled
-	SSL           bool   `json:"ssl"`       // FORCE_SSL_ADMIN
+	SSL           bool   `json:"ssl"`       // FORCE_SSL_ADMIN is defined true (admin HTTPS forced), not certificate state
 	FileEdit      bool   `json:"file_edit"` // DISALLOW_FILE_EDIT
 }
 
@@ -954,13 +954,21 @@ func detectWPVersion(webRoot string) string {
 	return "unknown"
 }
 
+// forceSSLAdminRE matches an active define('FORCE_SSL_ADMIN', true) line.
+var forceSSLAdminRE = regexp.MustCompile(`(?mi)^[ \t]*define\s*\(\s*['"]FORCE_SSL_ADMIN['"]\s*,\s*(true|1|'1'|"1")\s*\)`)
+
+// forceSSLAdminOn reports whether wp-config.php forces HTTPS for wp-admin.
+func forceSSLAdminOn(wpConfig string) bool { return forceSSLAdminRE.MatchString(wpConfig) }
+
 // checkWPHealth reads wp-config.php for health indicators.
 func checkWPHealth(wpConfigPath, webRoot string) SiteHealth {
 	data, _ := osReadFileFn(wpConfigPath)
 	content := string(data)
 	h := SiteHealth{}
 	h.Debug = strings.Contains(content, "'WP_DEBUG', true") || strings.Contains(content, "'WP_DEBUG',true")
-	h.SSL = strings.Contains(content, "FORCE_SSL_ADMIN")
+	// A substring match was true for define('FORCE_SSL_ADMIN', false) and for
+	// a commented-out line, and the badge read as "this site has SSL" (#156).
+	h.SSL = forceSSLAdminOn(content)
 	h.FileEdit = strings.Contains(content, "DISALLOW_FILE_EDIT")
 	return h
 }
