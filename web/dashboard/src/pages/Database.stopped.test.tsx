@@ -27,6 +27,7 @@ const apiMocks = vi.hoisted(() => ({
   configureDBRemoteAccess: vi.fn(),
   exportDatabase: vi.fn(),
   importDatabase: vi.fn(),
+  DB_IMPORT_MAX_BYTES: 256 * 1024 * 1024,
   getAuthHeaders: vi.fn(() => ({})),
   startDB: vi.fn(),
   stopDB: vi.fn(),

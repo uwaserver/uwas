@@ -975,6 +975,8 @@ export interface DBRemoteAccessResult { user: string; host: string; database?: s
 export const configureDBRemoteAccess = (body: { user: string; host?: string; password?: string; database?: string }) =>
   api<DBRemoteAccessResult>('/api/v1/database/remote-access', { method: 'POST', body: JSON.stringify(body) });
 export const exportDatabase = (name: string) => `${BASE}/api/v1/database/${encodeURIComponent(name)}/export`;
+/** Server cap on a database import upload (importMaxBytes in the admin API). */
+export const DB_IMPORT_MAX_BYTES = 256 * 1024 * 1024;
 export const importDatabase = async (name: string, file: File) => {
   const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest', ...getAuthHeaders() };
   if (pinCode) headers['X-Pin-Code'] = pinCode;

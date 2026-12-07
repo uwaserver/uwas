@@ -962,6 +962,9 @@ func ImportDatabase(name string, sqlData []byte) error {
 	if !validDBIdentifier(name) {
 		return invalidInputf("invalid database name: %s", name)
 	}
+	if err := CheckDumpTarget(name, sqlData); err != nil {
+		return err
+	}
 	for _, client := range []string{"mariadb", "mysql"} {
 		bin, err := execLookPathFn(client)
 		if err != nil {
@@ -991,6 +994,25 @@ func ImportDatabase(name string, sqlData []byte) error {
 		}
 	}
 	return fmt.Errorf("mysql/mariadb client not found or import failed")
+}
+
+// dumpTargetRE matches a top-level statement that picks the database a dump
+// writes to: CREATE DATABASE/SCHEMA (with mysqldump's /*!32312 IF NOT EXISTS*/
+// form) or USE, each alone on its line as dump tools write them.
+var dumpTargetRE = regexp.MustCompile("(?im)^[ \t]*(?:CREATE[ \t]+(?:DATABASE|SCHEMA)[ \t]+(?:/\\*![0-9]+[ \t]*)?(?:IF[ \t]+NOT[ \t]+EXISTS[ \t]*)?(?:\\*/[ \t]*)?|USE[ \t]+)`?([A-Za-z0-9_$-]+)`?")
+
+// CheckDumpTarget refuses a dump that creates or switches to a database other
+// than name. The client runs the dump as root, so phpMyAdmin's default
+// "CREATE DATABASE old; USE old;" header sent every table to old (created as
+// a side effect) while the panel reported an import into name, which stayed
+// empty (#153).
+func CheckDumpTarget(name string, sqlData []byte) error {
+	for _, m := range dumpTargetRE.FindAllSubmatch(sqlData, -1) {
+		if other := string(m[1]); !strings.EqualFold(other, name) {
+			return invalidInputf("this dump targets database %q (it contains CREATE DATABASE or USE %s); remove those lines, or import into %q", other, other, other)
+		}
+	}
+	return nil
 }
 
 // importStatementErrRe matches the mysql/mariadb batch-mode error for a failed

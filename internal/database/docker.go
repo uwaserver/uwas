@@ -523,6 +523,9 @@ func DockerDBImport(containerName, dbName, sql string) error {
 	// failed mid-import it had already consumed stdin, so mariadb ran on empty
 	// stdin and exited 0, reporting a failed import as success. Stderr is not
 	// discarded so failures stay diagnosable.
+	if err := CheckDumpTarget(dbName, []byte(sql)); err != nil {
+		return err
+	}
 	dbArg, err := dockerDBNameArg(dbName)
 	if err != nil {
 		return err

@@ -35,6 +35,7 @@ import {
   configureDBRemoteAccess,
   exportDatabase,
   importDatabase,
+  DB_IMPORT_MAX_BYTES,
   getAuthHeaders,
   checkAuthFailure,
   startDB,
@@ -872,12 +873,17 @@ export default function Database() {
                       </button>
                       <label
                         className={`flex cursor-pointer items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent ${importing ? 'opacity-50 pointer-events-none' : ''}`}
-                        title="Import SQL file"
+                        title={`Import a .sql file into ${db.name} (up to ${DB_IMPORT_MAX_BYTES / 1024 / 1024} MB). A dump that creates or switches to another database (CREATE DATABASE / USE) is refused.`}
                       >
                         {importing ? <RefreshCw size={12} className="animate-spin" /> : <Upload size={12} />} Import
                         <input type="file" accept=".sql" className="hidden" onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
+                          if (file.size > DB_IMPORT_MAX_BYTES) {
+                            setStatus({ ok: false, message: `${file.name} is ${(file.size / 1024 / 1024).toFixed(0)} MB; the panel imports up to ${DB_IMPORT_MAX_BYTES / 1024 / 1024} MB. Import larger dumps over SSH with the mariadb client.` });
+                            e.target.value = '';
+                            return;
+                          }
                           setImporting(true);
                           try {
                             await importDatabase(db.name, file);
