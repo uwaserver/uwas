@@ -202,7 +202,7 @@ One binary. Zero hassle.
 
 ### DevOps
 - **Git Deploy** — Git clone/pull + build + health check + restart with concurrent protection, env persistence, and cancellation support
-- **AI-Native** — MCP server for LLM-driven management
+- **AI tools** — read-mostly tool set (domain list, config, SSL, stats, cache purge) over the admin API at `/api/v1/mcp/tools` and `/api/v1/mcp/call`; a native MCP transport (JSON-RPC over stdio/HTTP) is not implemented yet, see [SPECIFICATION §14](docs/SPECIFICATION.md#14-mcp-server)
 - **Nginx/Apache Migration** — CLI config converter
 - **Hot-Reload** — All per-domain chains rebuild on SIGHUP (zero downtime)
 - **Self-Update** — Binary auto-update from GitHub releases
@@ -521,7 +521,7 @@ internal/
     static/              → Static files, MIME, ETag, pre-compressed, SPA
   install/               → System package installer task queue
   logger/                → Structured logger (slog wrapper)
-  mcp/                   → MCP server for AI management
+  mcp/                   → AI tool set served over the admin API (no MCP transport yet)
   metrics/               → Prometheus-compatible metrics
   middleware/            → Chain, recovery, rate limit, gzip, CORS, WAF, bot guard
   migrate/               → Nginx/Apache converter + SSH site migration + clone
@@ -584,7 +584,7 @@ UWAS includes a 42-page React 19 dashboard at `/_uwas/dashboard/` with dark/ligh
 | Multi-user auth | Yes | No | No | No | Yes |
 | Webhook events | Yes | No | No | No | No |
 | DNS management | 4 providers | No | No | No | Yes |
-| MCP / AI-native | Yes | No | No | No | No |
+| AI tool API (MCP transport planned) | Partial | No | No | No | No |
 | Open source | AGPL-3.0 | BSD | Apache 2.0 | Apache 2.0 | Proprietary |
 
 ## Performance

@@ -240,7 +240,7 @@ global:
 
   mcp:
     enabled: true
-    listen: "127.0.0.1:9444"
+    listen: "127.0.0.1:9444"      # reserved for a future MCP transport; unused today (see §14)
 
   acme:
     email: "admin@example.com"
@@ -1308,42 +1308,59 @@ implemented; `ssl.client_auth`/`ssl.client_ca` apply to site domains only.
 
 ## 14. MCP Server
 
-### 14.1 Tools
+> **Status (v0.11.x):** UWAS does not yet speak the Model Context Protocol
+> (no JSON-RPC `initialize` / `tools/list` / `tools/call`, no stdio or
+> Streamable HTTP transport), so MCP clients such as Claude Code, Claude
+> Desktop or Cursor cannot connect to it directly. What exists is a small set
+> of tools served over two admin REST endpoints, described below.
+> `global.mcp.listen` is reserved for a future MCP transport; no listener is
+> opened on it today. See issue #145.
 
-```
-uwas_domain_list          # List domains
-uwas_domain_add           # Add new domain
-uwas_domain_remove        # Remove domain
-uwas_domain_update        # Update domain config
+### 14.1 Enabling
 
-uwas_cache_purge          # Clear cache (tag/path/domain)
-uwas_cache_stats          # Cache statistics
-
-uwas_cert_list            # List certificates
-uwas_cert_renew           # Manual renewal
-
-uwas_upstream_list        # List upstreams
-uwas_upstream_health      # Backend health status
-
-uwas_stats                # General server statistics
-uwas_logs_search          # Search access logs
-
-uwas_config_show          # Show current config
-uwas_config_reload        # Config reload
-
-uwas_waf_toggle           # Enable/disable WAF rules
-uwas_rate_limit_adjust    # Adjust rate limit
+```yaml
+global:
+  mcp:
+    enabled: true          # attaches the tool set to the admin API
+    # listen: reserved, currently unused
 ```
 
-### 14.2 Resources
+### 14.2 Endpoints
+
+Both need the admin API key (`Authorization: Bearer <api_key>`) or an admin
+session, like any other admin route.
 
 ```
-uwas://config              # Current config
-uwas://stats               # Real-time stats
-uwas://domains/{host}      # Domain details
-uwas://certs/{host}        # Cert information
-uwas://logs/recent         # Last 100 log entries
+GET  /api/v1/mcp/tools                 # tool names, descriptions, input schemas
+POST /api/v1/mcp/call                  # {"name": "<tool>", "input": {...}}
 ```
+
+```bash
+curl -s -H "Authorization: Bearer $UWAS_ADMIN_KEY" -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:9443/api/v1/mcp/call -d '{"name":"domain_list","input":{}}'
+```
+
+### 14.3 Tools
+
+Read-only unless marked.
+
+```
+domain_list         # configured domains with type and SSL mode
+domain_get          # one domain's configuration (secrets redacted)
+domain_types        # domain count by type
+config_show         # current configuration (sanitized, no secrets)
+config_summary      # listeners, enabled features, domain count
+ssl_status          # SSL/TLS status for all domains
+security_overview   # WAF, rate limiting, IP ACLs across domains
+stats               # requests, cache, connections
+cache_stats         # cache hit/miss and memory usage
+error_summary       # error rate by status class
+performance         # request rate, latency percentiles, throughput
+cache_purge         # (writes) purge cache entries by tag, or all
+```
+
+Domain, PHP, WordPress, certificate and backup management are not exposed as
+tools yet; use the admin REST API or the dashboard for those.
 
 ---
 

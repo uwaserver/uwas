@@ -122,9 +122,9 @@ const features: Feature[] = [
 	},
 	{
 		icon: Brain,
-		title: "AI-Native MCP",
+		title: "AI Tools",
 		description:
-			"Model Context Protocol built in. Let AI assistants manage and configure your server natively.",
+			"A read-mostly tool set (domains, config, SSL, stats, cache purge) for AI assistants over the admin API. A native MCP transport is planned.",
 		color: "var(--accent-pink)",
 		bgColor: "rgba(236, 72, 153, 0.1)",
 	},

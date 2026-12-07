@@ -25,7 +25,7 @@ const rows: ComparisonRow[] = [
   { feature: 'Backup / Restore',   uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
   { feature: 'Built-in SFTP',      uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
   { feature: 'DNS Management',     uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
-  { feature: 'MCP / AI',           uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
+  { feature: 'AI tool API',        uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
   { feature: 'Migration Tool',     uwas: true,  nginx: false,      caddy: false,    apache: false,    litespeed: false },
   { feature: 'WebSocket Proxy',    uwas: true,  nginx: true,       caddy: true,     apache: 'Module', litespeed: true },
 ]
