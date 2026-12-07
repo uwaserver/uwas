@@ -138,7 +138,7 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 		for _, b := range base {
 			info.Packages = append(info.Packages, pkg(b))
 		}
-		install := "apt-get install -y " + strings.Join(info.Packages, " ")
+		installCmd := func() string { return "apt-get install -y " + strings.Join(info.Packages, " ") }
 		switch {
 		case aptCandidate(pkg("fpm")) != "":
 			// The extensions the initial setup installs, so a site moved to a
@@ -150,9 +150,8 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 					info.Packages = append(info.Packages, pkg(x))
 				}
 			}
-			install = "apt-get install -y " + strings.Join(info.Packages, " ")
 			// The distribution archive (or an already-configured repo) has it.
-			info.Commands = []string{"apt-get update", install}
+			info.Commands = []string{"apt-get update", installCmd()}
 			info.Notes = "Installed from the distribution's own archive; the distro security team backports fixes without changing the upstream version number."
 		case suryCodenames[d.Codename]:
 			// Debian-maintained packages.sury.org (successor of the ondrej PPA),
@@ -160,7 +159,6 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 			for _, x := range extraExtensions {
 				info.Packages = append(info.Packages, pkg(x))
 			}
-			install = "apt-get install -y " + strings.Join(info.Packages, " ")
 			info.Commands = []string{
 				"apt-get update",
 				"apt-get install -y ca-certificates curl",
@@ -168,7 +166,7 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 				"dpkg -i /run/debsuryorg-archive-keyring.deb",
 				fmt.Sprintf(`sh -c echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ %s main" > /etc/apt/sources.list.d/php.list`, d.Codename),
 				"apt-get update",
-				install,
+				installCmd(),
 			}
 			info.Notes = fmt.Sprintf("PHP %s is not in the %s archive, so the packages.sury.org repository (maintained by the Debian PHP maintainer, replaces the ondrej PPA) is added.", short, d.Name)
 		default:

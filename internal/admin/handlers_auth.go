@@ -108,15 +108,9 @@ func (s *Server) handleAuthTicket(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, TicketResponse{Ticket: ticket, ExpiresAt: now.Add(ticketTTL)})
 }
 
-// pinSatisfied reports whether the request carries a valid admin PIN via the
-// X-Pin-Code header (or no PIN is configured). Used to bind PIN verification
-// into a ticket at mint time.
-func (s *Server) pinSatisfied(r *http.Request) bool {
-	ok, _ := s.pinCheck(r)
-	return ok
-}
-
-// pinCheck is pinSatisfied with the reason it failed: "" when the PIN is
+// pinCheck reports whether the request carries a valid admin PIN via the
+// X-Pin-Code header (or no PIN is configured), used to bind PIN verification
+// into a ticket at mint time, and why it failed: "" when the PIN is
 // satisfied or simply not sent, "invalid_pin" for a wrong one and
 // "too_many_attempts" while the IP is locked out.
 func (s *Server) pinCheck(r *http.Request) (bool, string) {
