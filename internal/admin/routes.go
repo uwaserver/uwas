@@ -93,6 +93,8 @@ func (s *Server) registerAuthRoutes() {
 	s.mux.HandleFunc("POST /api/v1/auth/ticket", s.handleAuthTicket)
 
 	// 2FA
+	s.mux.HandleFunc("GET /api/v1/auth/pin", s.handleAdminPinStatus)
+	s.mux.HandleFunc("POST /api/v1/auth/pin", s.handleAdminPinChange)
 	s.mux.HandleFunc("GET /api/v1/auth/2fa/status", s.handle2FAStatus)
 	s.mux.HandleFunc("POST /api/v1/auth/2fa/setup", s.handle2FASetup)
 	s.mux.HandleFunc("POST /api/v1/auth/2fa/verify", s.handle2FAVerify)

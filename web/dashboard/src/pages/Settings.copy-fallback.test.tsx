@@ -12,6 +12,8 @@ const apiMocks = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
   saveSettings: vi.fn(),
   fetch2FAStatus: vi.fn(),
+  fetchAdminPinStatus: vi.fn(() => Promise.resolve({ configured: true, source: 'config' })),
+  changeAdminPin: vi.fn(),
   setup2FA: vi.fn(),
   verify2FA: vi.fn(),
   disable2FA: vi.fn(),

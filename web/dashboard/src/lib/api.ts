@@ -1225,6 +1225,13 @@ export const fetchDomainStats = () => api<DomainStatsMap>('/api/v1/stats/domains
 
 // ── 2FA / TOTP ────────────────────────────────────────
 
+// Admin PIN (#142): whether one is set and where it lives, never the PIN.
+export interface AdminPinStatus { configured: boolean; source: string; config_path?: string }
+export const fetchAdminPinStatus = () => api<AdminPinStatus>('/api/v1/auth/pin');
+/** Changing a set PIN asks for the current one through the PIN prompt. */
+export const changeAdminPin = (newPin: string) =>
+  api<{ status: string }>('/api/v1/auth/pin', { method: 'POST', body: JSON.stringify({ new_pin: newPin }) });
+
 export function fetch2FAStatus(): Promise<{ enabled: boolean }> {
   return api('/api/v1/auth/2fa/status');
 }

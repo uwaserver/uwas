@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import AdminPinCard from '@/components/AdminPinCard';
 import {
   RefreshCw,
   CheckCircle,
@@ -571,6 +572,8 @@ export default function Settings() {
               ))}
             </div>
           </div>
+
+          {section.id === 'admin' && <AdminPinCard />}
 
           {/* Admin: 2FA Section */}
           {section.id === 'admin' && twoFA && (

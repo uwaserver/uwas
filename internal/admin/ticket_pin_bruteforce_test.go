@@ -2,6 +2,7 @@ package admin
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -27,7 +28,11 @@ func pinChain(t *testing.T, apiKey, pin string) http.Handler {
 }
 
 func pinDo(h http.Handler, method, path string, hdr map[string]string) (int, string) {
-	r := httptest.NewRequest(method, path, strings.NewReader(""))
+	return pinDoBody(h, method, path, strings.NewReader(""), hdr)
+}
+
+func pinDoBody(h http.Handler, method, path string, body io.Reader, hdr map[string]string) (int, string) {
+	r := httptest.NewRequest(method, path, body)
 	r.RemoteAddr = "127.0.0.1:50000"
 	r.Host = "127.0.0.1:9443"
 	for k, v := range hdr {
