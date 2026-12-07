@@ -26,6 +26,7 @@ import {
 } from '@/lib/api';
 import FeatureBanner from '@/components/FeatureBanner';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const SCHEDULE_PRESETS = [
   { label: 'Every 5 minutes', value: '*/5 * * * *' },
@@ -88,10 +89,10 @@ export default function CronJobs() {
     }
   }, []);
 
+  useLoadEffect(load);
   useEffect(() => {
-    load();
     fetchFeatures().then(f => setMonitorFeature(f.cron_monitor ?? null)).catch(() => {});
-  }, [load]);
+  }, []);
 
   const schedule = preset === '' ? customSchedule : preset;
 

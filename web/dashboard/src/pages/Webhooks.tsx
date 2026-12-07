@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Webhook, Plus, Trash2, RefreshCw, Send, Check } from 'lucide-react';
 import { fetchWebhooks, createWebhook, deleteWebhook, testWebhook, fetchFeatures, type WebhookEntry, type FeatureStatus } from '@/lib/api';
 import FeatureBanner from '@/components/FeatureBanner';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const EVENT_TYPES = [
   'domain.add', 'domain.delete', 'domain.update',
@@ -38,7 +39,7 @@ export default function Webhooks() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   // Auto-dismiss success toast — page is static (no polling) so without this
   // the message lingers until the next action overwrites it.

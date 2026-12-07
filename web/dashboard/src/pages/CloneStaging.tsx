@@ -1,17 +1,19 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { Copy as CopyIcon, Check, ArrowRight, Loader2 } from 'lucide-react';
 import { fetchDomains, cloneSite, type DomainData, type CloneResult } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 export default function CloneStaging() {
   const [domains, setDomains] = useState<DomainData[]>([]);
   const [loading, setLoading] = useState(true);
   const [sourceDomain, setSourceDomain] = useState('');
-  const [targetDomain, setTargetDomain] = useState('');
-  // True while targetDomain holds an auto-suggested value; a manual edit
-  // clears it, so switching sources re-suggests instead of keeping a stale
-  // target that points at the previous site's staging.
-  const [targetAuto, setTargetAuto] = useState(false);
+  const [typedTarget, setTypedTarget] = useState('');
+  // True while the target follows the source (staging.<source>); typing a
+  // name clears it and emptying the field sets it again, so switching sources
+  // re-suggests instead of keeping a stale target that points at the previous
+  // site's staging.
+  const [targetAuto, setTargetAuto] = useState(true);
   const [cloning, setCloning] = useState(false);
   const [result, setResult] = useState<CloneResult | null>(null);
   const [error, setError] = useState('');
@@ -27,18 +29,13 @@ export default function CloneStaging() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   // Auto-suggest staging domain name. Re-suggests when the current target is
   // empty OR was itself auto-suggested — after cloning A and switching to B,
   // the stale 'staging.a.com' must not survive: the server has no target-exists
   // check and would silently overwrite A's staging.
-  useEffect(() => {
-    if (sourceDomain && (targetDomain === '' || targetAuto)) {
-      setTargetDomain(`staging.${sourceDomain}`);
-      if (!targetAuto) setTargetAuto(true);
-    }
-  }, [sourceDomain, targetDomain, targetAuto]);
+  const targetDomain = targetAuto ? (sourceDomain ? `staging.${sourceDomain}` : '') : typedTarget;
 
   const handleClone = async () => {
     if (!sourceDomain || !targetDomain) return;
@@ -130,7 +127,7 @@ export default function CloneStaging() {
             <input
               type="text"
               value={targetDomain}
-              onChange={e => { setTargetDomain(e.target.value); setTargetAuto(false); setResult(null); }}
+              onChange={e => { setTypedTarget(e.target.value); setTargetAuto(e.target.value === ''); setResult(null); }}
               // The suggestion is a real value, not a placeholder: select it on
               // focus so typing replaces it instead of appending (#172).
               onFocus={e => { if (targetAuto) e.target.select(); }}

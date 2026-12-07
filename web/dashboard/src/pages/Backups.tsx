@@ -29,6 +29,7 @@ import {
 import { addDebugLog } from '@/lib/debugLog';
 import Card from '@/components/Card';
 import FeatureBanner from '@/components/FeatureBanner';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type Provider = 'local' | 's3' | 'sftp';
 
@@ -270,9 +271,7 @@ export default function Backups() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLoadEffect(load);
 
   // Derived data
   const sortedBackups = [...backups].sort(

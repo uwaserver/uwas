@@ -11,6 +11,7 @@ import {
   type WPUserInfo, type WPSecurityStatus,
 } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type Tab = 'sites' | 'install';
 
@@ -62,22 +63,25 @@ export default function WordPress() {
     finally { setLoadingSites(false); }
   }, []);
 
+  // Sites first, then the domains for the install tab: the default install
+  // target is the first PHP domain that doesn't have WordPress yet.
+  const initialLoad = useCallback(async () => {
+    await loadSites();
+    try {
+      const list = (await fetchDomains()) ?? [];
+      setDomains(list);
+      setSites(prev => {
+        const wpHosts = new Set(prev.map(s => s.domain));
+        const available = list.filter(dd => dd.type === 'php' && !wpHosts.has(dd.host));
+        if (available.length > 0) setSelectedDomain(available[0].host);
+        return prev;
+      });
+    } catch { /* the install tab shows no domains */ }
+  }, [loadSites]);
+  useLoadEffect(initialLoad);
+
   useEffect(() => {
     aliveRef.current = true;
-    loadSites().then(() => {
-      // After sites loaded, load domains for install tab
-      fetchDomains().then(d => {
-        const list = d ?? [];
-        setDomains(list);
-        // Select first PHP domain that doesn't have WordPress installed
-        setSites(prev => {
-          const wpHosts = new Set(prev.map(s => s.domain));
-          const available = list.filter(dd => dd.type === 'php' && !wpHosts.has(dd.host));
-          if (available.length > 0) setSelectedDomain(available[0].host);
-          return prev;
-        });
-      }).catch(() => {});
-    });
     fetchDBStatus().then(s => setMysqlOk(s?.installed === true && s?.running === true)).catch(() => {});
     fetchDockerDBs().then(r => setDockerDBs((r?.containers ?? []).filter(c => c.running))).catch(() => {});
     return () => {

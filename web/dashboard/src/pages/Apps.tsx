@@ -192,7 +192,9 @@ export default function Apps() {
   // live alongside the per-deploy fields because operators usually
   // set up auto-deploy as part of their first manual deploy.
   const [deployFor, setDeployFor] = useState<string | null>(null);
-  const [webhookStatus, setWebhookStatus] = useState<AppWebhookStatus | null>(null);
+  // Keyed by app so the panel never shows another app's last webhook while
+  // the new one loads.
+  const [webhookStatusFor, setWebhookStatusFor] = useState<{ app: string; status: AppWebhookStatus | null } | null>(null);
   const [deployForm, setDeployForm] = useState({
     git_url: '',
     git_branch: '',
@@ -626,16 +628,14 @@ export default function Apps() {
   // nothing ever called it — so "did my push arrive?" had no answer anywhere
   // in the panel.
   useEffect(() => {
-    if (!deployFor) {
-      setWebhookStatus(null);
-      return;
-    }
+    if (!deployFor) return;
     let cancelled = false;
     fetchAppWebhookStatus(deployFor)
-      .then(s => { if (!cancelled) setWebhookStatus(s ?? null); })
-      .catch(() => { if (!cancelled) setWebhookStatus(null); });
+      .then(s => { if (!cancelled) setWebhookStatusFor({ app: deployFor, status: s ?? null }); })
+      .catch(() => { if (!cancelled) setWebhookStatusFor({ app: deployFor, status: null }); });
     return () => { cancelled = true; };
   }, [deployFor]);
+  const webhookStatus = deployFor && webhookStatusFor?.app === deployFor ? webhookStatusFor.status : null;
 
   // saveWebhookConfig persists the webhook_secret + branch_filter
   // fields to the app's DeployConfig via the PUT endpoint. Kept

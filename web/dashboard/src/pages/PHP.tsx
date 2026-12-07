@@ -41,6 +41,7 @@ import {
   type DomainData,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -193,8 +194,9 @@ export default function PHP() {
     }
   }, []);
 
+  useLoadEffect(loadAll);
+
   useEffect(() => {
-    void loadAll();
     // Resume install monitoring if an install is running. The cleanup
     // returned from inside .then() is silently discarded by React — track
     // the interval handle in a ref-style local so the effect's cleanup

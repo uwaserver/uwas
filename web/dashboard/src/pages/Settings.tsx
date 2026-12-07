@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import AdminPinCard from '@/components/AdminPinCard';
 import {
   RefreshCw,
@@ -32,6 +32,7 @@ import {
 } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { SECTIONS, SECTION_GROUPS, SETTINGS_TABS, type FieldDef, type SettingsTab } from './settingsSections';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 // ---------------------------------------------------------------------------
 // YAML helpers — lightweight line-level get/set (no library needed)
@@ -205,7 +206,7 @@ export default function Settings() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   /** Show a temporary status message. */
   const showStatus = (ok: boolean, message: string) => {

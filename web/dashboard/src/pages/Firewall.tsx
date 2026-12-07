@@ -25,6 +25,7 @@ import {
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
 import AutoBlockPanel from '@/components/AutoBlockPanel';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 /** Autoblock denys are managed in AutoBlockPanel — hide them from the rules table. */
 function isAutoblockRule(r: FirewallRule): boolean {
@@ -81,9 +82,7 @@ export default function Firewall() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLoadEffect(load);
 
   useEffect(() => {
     if (!fw?.rollback_pending) return;

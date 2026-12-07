@@ -7,6 +7,7 @@ import {
   fetchPackages, fetchPHP, fetchTasks, startSetupInstall,
   type PackageInfo, type PHPInstall, type InstallTask, type SetupInstallResult,
 } from '@/lib/api';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const PHP_VERSIONS = ['8.2', '8.3', '8.4', '8.5', '8.6'];
 const RECOMMENDED_PHP = '8.3';
@@ -102,7 +103,7 @@ export default function Setup() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
   useEffect(() => {
     aliveRef.current = true;
     return () => {

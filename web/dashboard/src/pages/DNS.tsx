@@ -31,6 +31,7 @@ import {
   type DNSRecord,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 /* -- Record Row ---------------------------------------------------------- */
 
@@ -103,13 +104,13 @@ export default function DNS() {
     }
   }, []);
 
-  useEffect(() => {
-    loadDomains();
-  }, [loadDomains]);
+  useLoadEffect(loadDomains);
 
   // Reset per-domain state whenever the user picks a different domain so stale
   // records / messages from the previous selection don't bleed through.
-  useEffect(() => {
+  const changeDomain = (host: string) => {
+    if (host === selectedDomain) return;
+    setSelectedDomain(host);
     setResult(null);
     setError('');
     setCfRecords([]);
@@ -119,7 +120,7 @@ export default function DNS() {
     setSyncMsg('');
     setShowAddForm(false);
     setEditId(null);
-  }, [selectedDomain]);
+  };
 
   const handleCheck = async () => {
     if (!selectedDomain) return;
@@ -305,7 +306,7 @@ export default function DNS() {
             ) : (
               <select
                 value={selectedDomain}
-                onChange={(e) => setSelectedDomain(e.target.value)}
+                onChange={(e) => changeDomain(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
               >
                 {domains.length === 0 && (

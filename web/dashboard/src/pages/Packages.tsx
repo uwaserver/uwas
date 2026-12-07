@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Package, Download, Check, RefreshCw, Trash2, Shield } from 'lucide-react';
 import { useConfirm } from '@/components/useConfirm';
 import { fetchPackages, installPackage, removePackage, fetchTasks, type PackageInfo } from '@/lib/api';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const categoryOrder = ['Required', 'Infrastructure', 'Database', 'Runtime', 'Performance', 'Security', 'WordPress', 'Email'];
 
@@ -34,9 +35,10 @@ export default function Packages() {
     finally { setLoading(false); }
   }, []);
 
+  useLoadEffect(load);
+
   useEffect(() => {
     aliveRef.current = true;
-    load();
     // Resume monitoring if a package task is running
     fetchTasks().then(tasks => {
       if (!aliveRef.current) return;

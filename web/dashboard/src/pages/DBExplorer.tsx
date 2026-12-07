@@ -72,21 +72,6 @@ export default function DBExplorer() {
   const [success, setSuccess] = useState<string>('');
   const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set());
 
-  const loadDatabases = useCallback(async () => {
-    try {
-      setLoading(true);
-      const dbs = (await fetchDatabases()) ?? [];
-      setDatabases(dbs);
-      if (dbs.length > 0 && !selectedDB) {
-        setSelectedDB(dbs[0].name);
-      }
-    } catch (err: unknown) {
-      setError(errorMessage(err, 'Failed to load databases'));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedDB]);
-
   // Latest-wins guards for the selection-scoped loaders: switching database
   // or table while a fetch is in flight must discard the stale response —
   // otherwise the sidebar lists the previous database's tables (and "SELECT
@@ -125,32 +110,51 @@ export default function DBExplorer() {
     }
   }, []);
 
-  // Load databases on mount
-  useEffect(() => {
-    loadDatabases();
-  }, [loadDatabases]);
+  // Selecting a database loads its tables and clears the per-DB state, so the
+  // user does not see results / column structure / status toasts from a
+  // previously selected database.
+  const selectDB = useCallback((db: string) => {
+    setSelectedDB(db);
+    if (!db) return;
+    querySeqRef.current++; // invalidate any query running against the previous DB
+    columnsSeqRef.current++; // and any column load for its tables
+    setSelectedTable('');
+    setColumns([]);
+    setQueryResult(null);
+    setSuccess('');
+    setError('');
+    loadTables(db);
+  }, [loadTables]);
 
-  // Load tables when database is selected. Also clear stale per-DB
-  // state so the user does not see results / column structure / status
-  // toasts from a previously selected database.
-  useEffect(() => {
-    if (selectedDB) {
-      querySeqRef.current++; // invalidate any query running against the previous DB
-      loadTables(selectedDB);
-      setSelectedTable('');
-      setColumns([]);
-      setQueryResult(null);
-      setSuccess('');
-      setError('');
+  // Refresh keeps the current selection; only an empty one picks the first.
+  const loadDatabases = async () => {
+    try {
+      setLoading(true);
+      const list = (await fetchDatabases()) ?? [];
+      setDatabases(list);
+      if (list.length > 0 && !selectedDB) selectDB(list[0].name);
+    } catch (err: unknown) {
+      setError(errorMessage(err, 'Failed to load databases'));
+    } finally {
+      setLoading(false);
     }
-  }, [loadTables, selectedDB]);
+  };
 
-  // Load columns when table is selected
+  // Load databases on mount and select the first one.
   useEffect(() => {
-    if (selectedDB && selectedTable) {
-      loadColumns(selectedDB, selectedTable);
-    }
-  }, [loadColumns, selectedDB, selectedTable]);
+    let cancelled = false;
+    fetchDatabases()
+      .then((dbs) => {
+        if (cancelled) return;
+        const list = dbs ?? [];
+        setDatabases(list);
+        if (list.length > 0) selectDB(list[0].name);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(errorMessage(err, 'Failed to load databases'));
+      });
+    return () => { cancelled = true; };
+  }, [selectDB]);
 
   const executeQuery = async () => {
     if (!selectedDB || !query.trim()) return;
@@ -189,6 +193,7 @@ export default function DBExplorer() {
 
   const selectTableForQuery = (tableName: string) => {
     setSelectedTable(tableName);
+    if (selectedDB) loadColumns(selectedDB, tableName);
     setQuery(`SELECT * FROM ${tableName} LIMIT 100`);
   };
 
@@ -235,7 +240,7 @@ export default function DBExplorer() {
           <SimpleCard title="Database" icon={<Database className="h-4 w-4" />}>
             <select
               value={selectedDB}
-              onChange={(e) => setSelectedDB(e.target.value)}
+              onChange={(e) => selectDB(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
               <option value="">Select database</option>

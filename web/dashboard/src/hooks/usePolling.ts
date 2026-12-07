@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Calls `fn` immediately, then on a fixed interval. Pauses while the
@@ -9,13 +9,17 @@ import { useEffect, useRef } from 'react';
  * for stats/lists. A panel left open in a background tab should not be
  * polling the server every few seconds for nothing.
  *
- * The `fn` reference is captured fresh on every render via a ref, so the
+ * The `fn` reference is captured fresh after every render via a ref, so the
  * callback can close over up-to-date state without re-subscribing the
  * interval (which would cause skips and duplicate fetches).
  */
 export function usePolling(fn: () => void | Promise<void>, intervalMs: number | null, deps: ReadonlyArray<unknown> = []) {
   const fnRef = useRef(fn);
-  fnRef.current = fn;
+  // Layout effects run before passive effects, so the interval effect below
+  // never calls a stale fn.
+  useLayoutEffect(() => {
+    fnRef.current = fn;
+  });
 
   useEffect(() => {
     if (intervalMs == null) return;

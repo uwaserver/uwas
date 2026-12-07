@@ -9,6 +9,7 @@ import {
 } from '@/lib/api';
 import { addDebugLog } from '@/lib/debugLog';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 interface ConfigFile {
   id: string;
@@ -106,9 +107,7 @@ export default function ConfigEditor() {
     }
   }, [activeFile]);
 
-  useEffect(() => {
-    loadContent();
-  }, [loadContent]);
+  useLoadEffect(loadContent);
 
   // Simple YAML validation
   const validateYaml = (text: string): string => {

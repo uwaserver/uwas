@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router';
 import {
   Lock, Shield, RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { fetchCerts, renewCert, uploadCert, type CertInfo } from '@/lib/api';
 import { usePolling } from '@/hooks/usePolling';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 function sslModeBadge(mode: string) {
   switch (mode) {
@@ -309,9 +310,7 @@ export default function Certificates() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLoadEffect(load);
 
   // Auto-refresh while any cert is pending (ACME issuance in progress).
   // Visibility-aware so the page doesn't keep poking the cert manager when

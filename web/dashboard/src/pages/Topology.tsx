@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { RefreshCw, Network } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import {
   fetchDomains, fetchCerts, fetchDomainPHPInstances,
   type DomainData, type CertInfo, type DomainPHP,
 } from '@/lib/api';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 /* ------------------------------------------------------------------ */
 /*  Graph builder                                                      */
@@ -239,7 +240,7 @@ export default function Topology() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { loadAll(); }, [loadAll]);
+  useLoadEffect(loadAll);
 
   const initial = useMemo(
     () => buildGraph({ domains, certs, phpMap }),

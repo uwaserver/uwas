@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useEffectEvent } from 'react';
 import { Lock, X } from 'lucide-react';
 
 interface PinModalProps {
@@ -40,6 +40,10 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
     inputRef.current?.focus();
   }, [open]);
 
+  // Escape cancels with the current onCancel, not the one from when the
+  // modal opened.
+  const cancelOnEscape = useEffectEvent(() => handleCancel());
+
   // Escape to close + focus trap.
   useEffect(() => {
     if (!open) return;
@@ -47,7 +51,7 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        handleCancel();
+        cancelOnEscape();
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {

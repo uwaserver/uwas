@@ -64,6 +64,7 @@ import {
 import { copyText } from '@/lib/clipboard';
 import Card from '@/components/Card';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 /* -- Confirmation Modal -------------------------------------------------- */
 
@@ -343,9 +344,7 @@ export default function Database() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLoadEffect(load);
 
   /* -- Actions ----------------------------------------------------------- */
 

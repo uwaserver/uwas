@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
+import { useState, useCallback, useMemo, Fragment } from 'react';
 import { UserPlus, Trash2, RefreshCw, Copy, Check, FolderOpen, Key, ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import {
   fetchUsers, createUser, deleteUser, fetchDomains, fetchApps,
@@ -7,6 +7,7 @@ import {
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
 import { copyText } from '@/lib/clipboard';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const appSFTPTarget = (name: string) => `app-${name.toLowerCase().replaceAll('_', '--u--')}.uwas.local`;
 
@@ -30,7 +31,7 @@ function SSHKeyPanel({ domain }: { domain: string }) {
     }
   }, [domain]);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   const handleAdd = async () => {
     if (!newKey.trim()) return;
@@ -163,7 +164,7 @@ export default function Users() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   const handleCreate = async () => {
     if (!newDomain) return;

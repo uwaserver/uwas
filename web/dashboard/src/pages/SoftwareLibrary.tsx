@@ -30,6 +30,7 @@ import {
   type SoftwareTemplate,
 } from '@/lib/api';
 import { Activity, Box, CheckCircle, DatabaseBackup, Download, FileText, Gauge, Globe, HardDrive, Link, Play, RefreshCw, Square, Trash2, Unlink, X, Zap } from 'lucide-react';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const secretKeys: Record<string, string[]> = {
   n8n: ['N8N_BASIC_AUTH_USER', 'N8N_BASIC_AUTH_PASSWORD'],
@@ -71,7 +72,9 @@ export default function SoftwareLibrary() {
   const [form, setForm] = useState({ name: '', host_port: '', domain: '', env: {} as Record<string, string> });
   const [busy, setBusy] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
-  const [portCheck, setPortCheck] = useState<SoftwarePortCheck | null>(null);
+  // The server's answer, keyed by template and typed port so a result for an
+  // earlier value is never shown for the current one.
+  const [portCheckFor, setPortCheckFor] = useState<{ key: string; result: SoftwarePortCheck } | null>(null);
   const [summary, setSummary] = useState<SoftwareMonitorSummary | null>(null);
   const [logsFor, setLogsFor] = useState('');
   const [logs, setLogs] = useState('');
@@ -89,7 +92,11 @@ export default function SoftwareLibrary() {
     setSummary(mon ?? null);
   }, []);
 
-  useEffect(() => { load().catch(e => setStatus({ ok: false, message: (e as Error).message })); }, [load]);
+  const initialLoad = useCallback(
+    () => load().catch(e => setStatus({ ok: false, message: (e as Error).message })),
+    [load],
+  );
+  useLoadEffect(initialLoad);
 
   const grouped = useMemo(() => {
     const out: Record<string, SoftwareTemplate[]> = {};
@@ -111,35 +118,37 @@ export default function SoftwareLibrary() {
       env,
     });
     setStatus(null);
-    setPortCheck(null);
   };
 
+  const rawPort = form.host_port.trim();
+  const parsedPort = rawPort ? parseInt(rawPort, 10) : undefined;
+  const portInvalid = rawPort !== '' && (!parsedPort || parsedPort < 1 || parsedPort > 65535);
+  const portCheckKey = selected?.has_web ? `${selected.id}|${rawPort}` : '';
+
   useEffect(() => {
-    if (!selected?.has_web) {
-      setPortCheck(null);
-      return;
-    }
-    const raw = form.host_port.trim();
-    const port = raw ? parseInt(raw, 10) : undefined;
-    if (raw && (!port || port < 1 || port > 65535)) {
-      setPortCheck({ port: 0, available: false, reason: 'Port must be 1-65535' });
-      return;
-    }
+    if (!selected?.has_web || portInvalid) return;
+    const key = `${selected.id}|${rawPort}`;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      checkSoftwarePort(port, selected.default_port)
+      checkSoftwarePort(parsedPort, selected.default_port)
         .then(result => {
-          if (!cancelled) setPortCheck(result);
+          if (!cancelled) setPortCheckFor({ key, result });
         })
         .catch(e => {
-          if (!cancelled) setPortCheck({ port: port ?? 0, available: false, reason: (e as Error).message });
+          if (!cancelled) setPortCheckFor({ key, result: { port: parsedPort ?? 0, available: false, reason: (e as Error).message } });
         });
     }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [form.host_port, selected]);
+  }, [rawPort, parsedPort, portInvalid, selected]);
+
+  const portCheck: SoftwarePortCheck | null = !selected?.has_web
+    ? null
+    : portInvalid
+      ? { port: 0, available: false, reason: 'Port must be 1-65535' }
+      : portCheckFor?.key === portCheckKey ? portCheckFor.result : null;
 
   const submitInstall = async () => {
     if (!selected) return;

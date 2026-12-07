@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Shield, Lock } from 'lucide-react';
 import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, type AdminUser } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
 import { copyText } from '@/lib/clipboard';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 export default function AdminUsers() {
   const { confirmAction } = useConfirm();
@@ -45,7 +46,7 @@ export default function AdminUsers() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   const copy = async (text: string, label: string) => {
     if (!(await copyText(text))) {

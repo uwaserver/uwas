@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router';
 import { usePolling } from '@/hooks/usePolling';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 import {
   Cloud,
   Link,
@@ -97,8 +98,6 @@ export default function Cloudflare() {
   const [installBusy, setInstallBusy] = useState(false);
   const [tunnelLogs, setTunnelLogs] = useState<{ id: string; text: string } | null>(null);
 
-  useEffect(() => { loadData(); }, []);
-
   // Refresh tunnel status while page is visible — cheap, only updates running flag.
   usePolling(async () => {
     try {
@@ -111,7 +110,7 @@ export default function Cloudflare() {
     } catch { /* swallow background errors */ }
   }, 5000);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const s = await fetchCloudflareStatus();
@@ -135,7 +134,9 @@ export default function Cloudflare() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useLoadEffect(loadData);
 
   const handleInstallCloudflared = async () => {
     setInstallBusy(true);

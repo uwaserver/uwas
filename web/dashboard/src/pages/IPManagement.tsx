@@ -14,6 +14,7 @@ import {
   type DomainData,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 export default function IPManagement() {
   const { confirmAction } = useConfirm();
@@ -43,9 +44,7 @@ export default function IPManagement() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+  useLoadEffect(loadAll);
 
   // Auto-dismiss success toast after 4s. Errors stay until next action so
   // they are not missed.

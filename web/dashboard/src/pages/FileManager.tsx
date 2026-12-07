@@ -31,6 +31,7 @@ import {
   type FileWorkspace,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 function formatSize(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -164,9 +165,7 @@ export default function FileManager() {
     });
   };
 
-  useEffect(() => {
-    loadFiles();
-  }, [loadFiles]);
+  useLoadEffect(loadFiles);
 
   const navigateTo = async (path: string) => {
     if (!await confirmDiscardEdits()) return;

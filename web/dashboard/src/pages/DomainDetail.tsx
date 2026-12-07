@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router';
 import BrowserCacheCard from '@/components/BrowserCacheCard';
 import {
@@ -15,6 +15,7 @@ import {
   type WPSecurityStatus, type WPUserInfo, type WPPlugin,
 } from '@/lib/api';
 import { normalizeWindowValue, WINDOW_DEFAULT } from '@/lib/duration';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type Tab = 'overview' | 'settings' | 'security' | 'routes' | 'wordpress' | 'analytics' | 'files';
 
@@ -28,6 +29,24 @@ interface SecuritySnapshotValues {
 
 function securitySnapshot(v: SecuritySnapshotValues): string {
   return JSON.stringify(v);
+}
+
+function Badge({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />{label}
+    </span>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="rounded-lg bg-background px-4 py-3">
+      <p className="text-[10px] text-muted-foreground">{label}</p>
+      <p className="text-lg font-bold text-foreground">{value}</p>
+      {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
+    </div>
+  );
 }
 
 export default function DomainDetail() {
@@ -193,7 +212,7 @@ export default function DomainDetail() {
     finally { if (seq === loadSeqRef.current) setLoading(false); }
   }, [host]);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   const doAction = async (label: string, fn: () => Promise<unknown>) => {
     setActionLoading(label);
@@ -347,20 +366,6 @@ export default function DomainDetail() {
       setSaving(false);
     }
   };
-
-  const Badge = ({ ok, label }: { ok: boolean; label: string }) => (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />{label}
-    </span>
-  );
-
-  const Stat = ({ label, value, sub }: { label: string; value: string | number; sub?: string }) => (
-    <div className="rounded-lg bg-background px-4 py-3">
-      <p className="text-[10px] text-muted-foreground">{label}</p>
-      <p className="text-lg font-bold text-foreground">{value}</p>
-      {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
-    </div>
-  );
 
   if (loading) return <div className="text-center py-20 text-muted-foreground">Loading domain...</div>;
   if (!host) return <div className="text-center py-20 text-muted-foreground">No domain specified.</div>;

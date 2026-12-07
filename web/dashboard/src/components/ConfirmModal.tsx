@@ -53,8 +53,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (dialog.kind === 'confirm') closeConfirm(false);
-        else closePrompt(null);
+        // Same as closeConfirm(false) / closePrompt(null) for this dialog.
+        if (dialog.kind === 'confirm') dialog.resolve(false);
+        else dialog.resolve(null);
+        setDialog(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);

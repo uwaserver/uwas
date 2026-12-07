@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { ArrowDownToLine, Loader2, Server, Database, FolderOpen, Key, Lock, Check, AlertTriangle, Upload } from 'lucide-react';
 import { fetchDomains, migrateSite, migrateCPanel, type DomainData, type MigrateResult, type CPanelImportResult } from '@/lib/api';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type Step = 'form' | 'running' | 'done';
 
@@ -45,7 +46,7 @@ export default function Migration() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   const targetDomain = domain === '__new__' ? newDomain : domain;
 

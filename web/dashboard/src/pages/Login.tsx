@@ -8,7 +8,11 @@ type Step = 'login' | 'totp';
 
 export default function Login() {
   const [tab, setTab] = useState<Tab>('apikey');
-  const [step, setStep] = useState<Step>('login');
+  // A redirect with ?2fa=required (session needs a TOTP code) opens on the
+  // TOTP step.
+  const [searchParams] = useSearchParams();
+  const twoFARequired = searchParams.get('2fa') === 'required';
+  const [step, setStep] = useState<Step>(twoFARequired ? 'totp' : 'login');
   const [branding, setBranding] = useState<BrandingConfig>({});
 
   useEffect(() => {
@@ -27,17 +31,9 @@ export default function Login() {
   // TOTP
   const [totp, setTotp] = useState('');
 
-  const [error, setError] = useState('');
+  const [error, setError] = useState(twoFARequired ? '2FA verification required' : '');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-
-  useEffect(() => {
-    if (searchParams.get('2fa') === 'required') {
-      setStep('totp');
-      setError('2FA verification required');
-    }
-  }, [searchParams]);
 
   const handleAPIKeySubmit = async (e: FormEvent) => {
     e.preventDefault();

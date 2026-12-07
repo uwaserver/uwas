@@ -8,6 +8,7 @@ import {
   type AutoBlockEntry,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 // Live view of the connection-level auto-blocker. Config (enable, thresholds)
 // lives in Settings; this panel is the operational side — what is blocked right
@@ -38,6 +39,7 @@ export default function AutoBlockPanel() {
       const next = await fetchAutoBlock();
       if (mine !== loadSeq.current) return;
       setData(next);
+      setNow(Date.now());
       setError('');
     } catch (e) {
       if (mine !== loadSeq.current) return;
@@ -47,15 +49,13 @@ export default function AutoBlockPanel() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLoadEffect(load);
 
   // A block flips to "expired" on its own; a periodic refresh keeps the table
   // honest without the operator hitting Refresh. Only polls while enabled.
-  // The same tick advances "now" so the "expires in" column counts down.
+  // The same tick advances "now" so the "expires in" column counts down;
+  // every load also sets it, so it is never older than the data shown.
   useEffect(() => {
-    setNow(Date.now());
     if (!data?.enabled) return;
     const id = window.setInterval(() => {
       setNow(Date.now());

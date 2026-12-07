@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { FileText, Search, Pause, Play, RefreshCw, Filter, Download } from 'lucide-react';
 import { usePolling } from '@/hooks/usePolling';
 import { fetchLogs, type LogEntry } from '@/lib/api';
+import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const statusColor = (status: number): string => {
   if (status >= 500) return 'text-red-400 bg-red-500/15';
@@ -70,8 +71,13 @@ export default function Logs() {
 
   // Pause must also freeze a poll that was already in flight when it was
   // clicked; an explicit Refresh of an already-paused view (force) still lands.
+  // The ref is set in the click handler, so it is already true when a poll
+  // that was in flight at the click resolves.
   const pausedRef = useRef(false);
-  pausedRef.current = paused;
+  const togglePaused = () => {
+    pausedRef.current = !paused;
+    setPaused(!paused);
+  };
 
   const load = useCallback(async (force?: boolean) => {
     try {
@@ -86,7 +92,7 @@ export default function Logs() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useLoadEffect(load);
 
   usePolling(() => load(), paused ? null : 2000);
 
@@ -115,7 +121,7 @@ export default function Logs() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setPaused(!paused)}
+            onClick={togglePaused}
             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition ${
               paused
                 ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
