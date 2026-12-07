@@ -308,7 +308,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			result["start_error"] = err.Error()
 		} else {
 			result["started"] = true
-			if err := mgr.WaitListening(a.Name, listenTimeout()); err != nil {
+			if err := mgr.WaitListening(a.Name, listenTimeoutFor(def)); err != nil {
 				result["listening"] = false
 				result["listening_warning"] = err.Error()
 			} else {
@@ -392,6 +392,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if patch.Ports != nil {
 		existing.Ports = patch.Ports
+	}
+	if patch.StartupTimeout > 0 {
+		existing.StartupTimeout = patch.StartupTimeout
 	}
 	if patch.Env != nil {
 		if err := validateAppEnvMap(patch.Env); err != nil {
@@ -510,7 +513,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			result["start_error"] = err.Error()
 		} else {
 			result["started"] = true
-			if err := mgr.WaitListening(name, listenTimeout()); err != nil {
+			if err := mgr.WaitListening(name, listenTimeoutFor(storedApp(mgr, name))); err != nil {
 				result["listening"] = false
 				result["listening_warning"] = err.Error()
 			} else {
@@ -592,7 +595,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	h.maybeReload()
 
 	resp := map[string]any{"status": "started", "name": name}
-	if err := mgr.WaitListening(name, listenTimeout()); err != nil {
+	if err := mgr.WaitListening(name, listenTimeoutFor(storedApp(mgr, name))); err != nil {
 		resp["listening"] = false
 		resp["listening_warning"] = err.Error()
 	} else {
@@ -678,7 +681,7 @@ func (h *Handler) Restart(w http.ResponseWriter, r *http.Request) {
 	h.maybeReload()
 
 	resp := map[string]any{"status": "restarted", "name": name}
-	if err := mgr.WaitListening(name, listenTimeout()); err != nil {
+	if err := mgr.WaitListening(name, listenTimeoutFor(storedApp(mgr, name))); err != nil {
 		resp["listening"] = false
 		resp["listening_warning"] = err.Error()
 	} else {
@@ -779,4 +782,22 @@ func readLogTail(path string, max int64) ([]byte, error) {
 // listenTimeout returns the probe timeout as a duration.
 func listenTimeout() time.Duration {
 	return time.Duration(listeningProbeTimeout)
+}
+
+// storedApp returns the stored definition of name, nil when unknown.
+func storedApp(mgr *apps.Manager, name string) *apps.App {
+	def, err := mgr.Store().Get(name)
+	if err != nil {
+		return nil
+	}
+	return def
+}
+
+// listenTimeoutFor is the probe window for one app: its startup_timeout when
+// set, else the default (#135).
+func listenTimeoutFor(def *apps.App) time.Duration {
+	if def != nil && def.StartupTimeout > 0 {
+		return time.Duration(def.StartupTimeout) * time.Second
+	}
+	return listenTimeout()
 }

@@ -1475,6 +1475,8 @@ export interface App {
   command?: string;
   work_dir?: string;
   port?: number;
+  /** Seconds to wait for the app's port after a start; 0/absent = default. */
+  startup_timeout?: number;
   ports?: number[];
   env?: Record<string, string>;
   auto_restart?: boolean;

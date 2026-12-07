@@ -391,7 +391,11 @@ func (s *Server) completeDeployedApp(name string, def *apps.App, skipStart bool,
 	if err := s.appsMgr.Start(name); err != nil {
 		return fmt.Errorf("deploy succeeded but restart failed: %w", err)
 	}
-	if err := s.appsMgr.WaitListening(name, deployListeningProbeTimeout); err != nil {
+	probe := deployListeningProbeTimeout
+	if t := time.Duration(def.StartupTimeout) * time.Second; t > probe {
+		probe = t
+	}
+	if err := s.appsMgr.WaitListening(name, probe); err != nil {
 		return fmt.Errorf("deploy succeeded and process started, but app is not listening: %w", err)
 	}
 	if err := deployadmin.ProbeAppHealth(def, healthPath); err != nil {

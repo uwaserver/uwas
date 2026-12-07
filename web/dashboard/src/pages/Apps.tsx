@@ -67,6 +67,8 @@ interface CreateForm {
   work_dir: string;
   port: string;
   ports: string;
+  // Seconds to wait for the port after a start; blank = default (#135).
+  startup_timeout: string;
   envText: string;
   git_url: string;
   git_branch: string;
@@ -94,6 +96,7 @@ const blankForm: CreateForm = {
   work_dir: '',
   port: '',
   ports: '',
+  startup_timeout: '',
   envText: '',
   git_url: '',
   git_branch: '',
@@ -230,6 +233,13 @@ export default function Apps() {
     try {
       const data = await fetchApps();
       setApps(data ?? []);
+      // A failure banner from an earlier attempt goes once the app runs
+      // (#135): it stayed up after a later deploy succeeded.
+      // A "started but not listening" banner stays: the process runs then.
+      setCreateOutcome(prev => {
+        if (!prev || prev.started) return prev;
+        return (data ?? []).some(a => a.name === prev.name && a.running) ? null : prev;
+      });
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -287,6 +297,11 @@ export default function Apps() {
       return null;
     }
 
+    const startup = form.startup_timeout.trim() ? parseInt(form.startup_timeout, 10) : 0;
+    if (form.startup_timeout.trim() && (isNaN(startup) || startup < 1 || startup > 600)) {
+      setStatus({ ok: false, message: 'Startup timeout must be 1–600 seconds (blank = default)' });
+      return null;
+    }
     const body: Partial<App> = {
       name: form.name.trim(),
       description: form.description.trim() || undefined,
@@ -294,6 +309,7 @@ export default function Apps() {
       work_dir: form.work_dir.trim() || undefined,
       port: portNum || undefined,
       ports: extraPorts.length > 0 ? extraPorts : editing?.mode === 'edit' ? [] : undefined,
+      startup_timeout: startup || undefined,
       env,
     };
     // The apps PUT assigns auto_restart/disabled unconditionally from the
@@ -345,7 +361,10 @@ export default function Apps() {
         return null;
       }
     } else {
-      body.command = createFromGit ? undefined : form.command.trim() || undefined;
+      // Git apps need it too: auto-detection only looks at the workdir root,
+      // so a repo with backend/manage.py failed to start until the command
+      // was set through Edit (#135). Blank still means auto-detect.
+      body.command = form.command.trim() || undefined;
     }
     return body;
   };
@@ -382,6 +401,7 @@ export default function Apps() {
         work_dir: app.work_dir ?? '',
         port: app.port ? String(app.port) : '',
         ports: formatPorts(app.ports),
+        startup_timeout: app.startup_timeout ? String(app.startup_timeout) : '',
         envText: envMapToText(app.env),
         git_url: app.deploy?.git_url ?? '',
         git_branch: app.deploy?.git_branch ?? '',
@@ -1006,6 +1026,9 @@ export default function Apps() {
                           placeholder="auto"
                           className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
                         />
+                        <span className="block text-[11px] text-blue-200/70">
+                          Runs with NODE_ENV=production, so npm skips devDependencies: use npm install --include=dev (or npm ci --include=dev) when the build needs them.
+                        </span>
                       </label>
                     )}
                     <label className="space-y-1">
@@ -1081,13 +1104,12 @@ export default function Apps() {
 
               {!isDocker && (
                 <div className="grid gap-3 md:grid-cols-2">
-                  <label className={`space-y-1 ${createFromGit ? 'opacity-50' : ''}`}>
+                  <label className="space-y-1">
                     <span className="text-xs text-muted-foreground">Start command</span>
                     <input
                       value={form.command}
                       onChange={e => setForm(f => ({ ...f, command: e.target.value }))}
-                      disabled={createFromGit}
-                      placeholder={form.runtime === 'node' ? 'node index.js' : ''}
+                      placeholder={form.runtime === 'node' ? 'node index.js' : createFromGit ? 'blank = detect from the repo root (e.g. sh run.sh)' : ''}
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                     />
                   </label>
@@ -1097,6 +1119,16 @@ export default function Apps() {
                       value={form.work_dir}
                       onChange={e => setForm(f => ({ ...f, work_dir: e.target.value }))}
                       placeholder={`/var/lib/uwas/apps/${form.name || '<name>'}`}
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-xs text-muted-foreground">Startup timeout (seconds)</span>
+                    <input
+                      value={form.startup_timeout}
+                      onChange={e => setForm(f => ({ ...f, startup_timeout: e.target.value }))}
+                      placeholder="default 15 (45 after a deploy)"
+                      inputMode="numeric"
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                     />
                   </label>

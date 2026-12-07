@@ -914,7 +914,7 @@ func (m *Manager) WaitListening(name string, timeout time.Duration) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("apps: %s: still not listening on %s after %s — app may be binding to a different interface (use 127.0.0.1 or 0.0.0.0), startup may be slower than the probe window, or a random-port app did not write its port to UWAS_PORT_FILE",
+	return fmt.Errorf("apps: %s: still not listening on %s after %s — app may be binding to a different interface (use 127.0.0.1 or 0.0.0.0), startup may be slower than the probe window (raise the app's startup_timeout, or move migrations/installs/builds into the build command), or a random-port app did not write its port to UWAS_PORT_FILE; the process keeps running",
 		name, addr, timeout)
 }
 

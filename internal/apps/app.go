@@ -30,6 +30,9 @@ const (
 
 // App is the persisted on-disk definition. One file per app under
 // /etc/uwas/apps.d/<name>.yaml.
+// MaxStartupTimeout bounds App.StartupTimeout, in seconds.
+const MaxStartupTimeout = 600
+
 type App struct {
 	// Name is the primary key. Must match the file's basename (without
 	// extension) and is the value the proxy dropdown picks when an
@@ -78,6 +81,13 @@ type App struct {
 	// not auto-start on boot". A Disabled app stays unscheduled until
 	// the operator hits Start.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+
+	// StartupTimeout is how many seconds the panel waits for the app to
+	// accept connections on its port after a start before reporting it as
+	// not listening. 0 = the default (15s on start, 45s after a deploy).
+	// Apps that migrate, install or build in their start command need more
+	// (#135). At most MaxStartupTimeout.
+	StartupTimeout int `yaml:"startup_timeout,omitempty" json:"startup_timeout,omitempty"`
 
 	// Docker is populated only when Runtime == RuntimeDocker.
 	Docker DockerSpec `yaml:"docker,omitempty" json:"docker,omitempty"`
@@ -218,6 +228,9 @@ func (a *App) Validate() error {
 	}
 	if a.Port < 0 || a.Port > 65535 {
 		return fmt.Errorf("app %q: port %d out of range", a.Name, a.Port)
+	}
+	if a.StartupTimeout < 0 || a.StartupTimeout > MaxStartupTimeout {
+		return fmt.Errorf("app %q: startup_timeout must be 0 to %d seconds, got %d", a.Name, MaxStartupTimeout, a.StartupTimeout)
 	}
 	for _, port := range a.Ports {
 		if port <= 0 || port > 65535 {
