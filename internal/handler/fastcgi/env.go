@@ -122,6 +122,15 @@ func BuildEnv(ctx *router.RequestContext, scriptFilename, scriptName, pathInfo s
 		// so PHP last-wins keeps open_basedir/disable_functions under UWAS control.
 		adminValues := filterCustomPHPAdminValue(env["PHP_ADMIN_VALUE"])
 		adminValues = append(adminValues, "open_basedir = "+basedirPaths)
+		// A system php-fpm pool keeps PHP's default temp directory (/tmp),
+		// which open_basedir above excludes, so every upload failed with
+		// UPLOAD_ERR_NO_TMP_DIR (#132). Point uploads and temp files at the
+		// domain's .tmp (already in open_basedir) when it exists; UWAS-managed
+		// workers set the same in their per-domain ini.
+		if tmpDirExists(domainTmp) {
+			tmp := strings.TrimRight(domainTmp, "/")
+			adminValues = append(adminValues, "upload_tmp_dir = "+tmp, "sys_temp_dir = "+tmp)
+		}
 		adminValues = append(adminValues, uploadLimitDirectives(maxUpload)...)
 		env["PHP_ADMIN_VALUE"] = strings.Join(adminValues, "\n")
 	}
@@ -381,6 +390,13 @@ func filterCustomPHPAdminValue(existing string) []string {
 // hasPHPExt reports whether name ends in ".php", ignoring case.
 func hasPHPExt(name string) bool {
 	return len(name) >= 4 && strings.EqualFold(name[len(name)-4:], ".php")
+}
+
+// tmpDirExists reports whether dir is an existing directory (not a symlink).
+// Replaceable in tests.
+var tmpDirExists = func(dir string) bool {
+	fi, err := os.Lstat(strings.TrimRight(dir, "/"))
+	return err == nil && fi.IsDir()
 }
 
 // basedirDir returns dir with exactly one trailing separator.

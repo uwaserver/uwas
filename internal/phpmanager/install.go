@@ -141,12 +141,25 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 		install := "apt-get install -y " + strings.Join(info.Packages, " ")
 		switch {
 		case aptCandidate(pkg("fpm")) != "":
+			// The extensions the initial setup installs, so a site moved to a
+			// version added from the panel keeps imagick, an object cache
+			// (apcu/redis), bcmath and soap (#132). Only those the configured
+			// archives offer: one missing package would fail the install.
+			for _, x := range extraExtensions {
+				if aptCandidate(pkg(x)) != "" {
+					info.Packages = append(info.Packages, pkg(x))
+				}
+			}
+			install = "apt-get install -y " + strings.Join(info.Packages, " ")
 			// The distribution archive (or an already-configured repo) has it.
 			info.Commands = []string{"apt-get update", install}
 			info.Notes = "Installed from the distribution's own archive; the distro security team backports fixes without changing the upstream version number."
 		case suryCodenames[d.Codename]:
-			// Debian-maintained packages.sury.org (successor of the ondrej PPA).
-			info.Packages = append(info.Packages, pkg("imagick"))
+			// Debian-maintained packages.sury.org (successor of the ondrej PPA),
+			// which builds every extension in extraExtensions for each branch.
+			for _, x := range extraExtensions {
+				info.Packages = append(info.Packages, pkg(x))
+			}
 			install = "apt-get install -y " + strings.Join(info.Packages, " ")
 			info.Commands = []string{
 				"apt-get update",
@@ -226,6 +239,10 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 
 	return info
 }
+
+// extraExtensions are installed with a PHP version on Debian/Ubuntu besides
+// the base set, matching what the initial setup installs (#132).
+var extraExtensions = []string{"opcache", "bcmath", "soap", "imagick", "readline", "igbinary", "redis", "apcu"}
 
 // RunInstall executes the install commands. Returns combined output and error.
 func RunInstall(phpVersion string) (string, error) {

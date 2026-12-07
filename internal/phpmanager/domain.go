@@ -33,7 +33,35 @@ func (m *Manager) AssignDomainWithRoot(domain, version, webRoot string) (*Domain
 		inst.webRoot = webRoot
 	}
 	m.domainMu.Unlock()
+	if webRoot != "" && (strings.HasPrefix(dp.ListenAddr, "unix:") || strings.HasPrefix(dp.ListenAddr, "/")) {
+		m.ensureFPMDomainTmp(domain, webRoot)
+	}
 	return dp, nil
+}
+
+// ensureFPMDomainTmp creates <webRoot>/.tmp for a domain served by the system
+// php-fpm, owned by the pool's account. The FastCGI handler points
+// upload_tmp_dir there (the only temp directory open_basedir allows); without
+// it every upload failed with "Missing a temporary folder" (#132).
+// UWAS-managed workers create it themselves when they start.
+func (m *Manager) ensureFPMDomainTmp(domain, webRoot string) {
+	dir := filepath.Join(webRoot, ".tmp")
+	if err := requirePlainDir(dir); err != nil {
+		m.logger.Warn("domain temp directory not usable; PHP uploads may fail", "domain", domain, "error", err)
+		return
+	}
+	if _, err := os.Lstat(dir); err == nil {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o770); err != nil {
+		m.logger.Warn("could not create the domain temp directory; PHP uploads may fail", "domain", domain, "dir", dir, "error", err)
+		return
+	}
+	if id, err := workerIdentityFor(); err == nil && id != nil {
+		if err := osChownHook(dir, id.uid, id.gid); err != nil {
+			m.logger.Warn("could not give the domain temp directory to the php-fpm account", "domain", domain, "dir", dir, "error", err)
+		}
+	}
 }
 
 // RegisterExistingDomain registers a domain that already has a working PHP

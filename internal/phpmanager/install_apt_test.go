@@ -22,8 +22,8 @@ func TestInstallInfoUsesDistroArchiveWhenAvailable(t *testing.T) {
 	withApt("ubuntu", "noble", func(string) string { return "8.3.6-0ubuntu0.24.04.9" }, func() {
 		info := GetInstallInfo("8.3")
 		all := strings.Join(info.Commands, "\n")
-		if strings.Contains(all, "sury") || strings.Contains(all, "ondrej") || strings.Contains(all, "imagick") {
-			t.Fatalf("distro install must not add third-party repos or imagick:\n%s", all)
+		if strings.Contains(all, "sury") || strings.Contains(all, "ondrej") {
+			t.Fatalf("distro install must not add third-party repos:\n%s", all)
 		}
 		if !strings.Contains(all, "php8.3-fpm") || !strings.Contains(all, "apt-get install -y") {
 			t.Fatalf("missing install command:\n%s", all)
@@ -99,4 +99,26 @@ func TestDistroBackportsFix(t *testing.T) {
 	if distroBackportsFix("8.3") {
 		t.Error("missing changelog must not clear the advisory")
 	}
+}
+
+// #132: a version installed from the panel gets the initial setup's extra
+// extensions, but only those the configured archives offer.
+func TestInstallInfoAddsAvailableExtraExtensions(t *testing.T) {
+	cand := func(p string) string {
+		if p == "php8.5-redis" {
+			return ""
+		}
+		return "1"
+	}
+	withApt("ubuntu", "noble", cand, func() {
+		all := strings.Join(GetInstallInfo("8.5").Commands, "\n")
+		for _, want := range []string{"php8.5-imagick", "php8.5-apcu", "php8.5-bcmath", "php8.5-soap", "php8.5-igbinary"} {
+			if !strings.Contains(all, want) {
+				t.Errorf("install lacks %s:\n%s", want, all)
+			}
+		}
+		if strings.Contains(all, "php8.5-redis") {
+			t.Errorf("an extension the archive lacks must be left out:\n%s", all)
+		}
+	})
 }
