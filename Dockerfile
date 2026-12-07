@@ -27,7 +27,11 @@ FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec4
 # libcap: grants CAP_NET_BIND_SERVICE to the binary so the non-root user can
 #         bind privileged ports (80/443). CGO_ENABLED=0 produces a static
 #         binary that ignores setuid, so the capability must live on the file.
+# busybox 1.37.0-r32: CVE-2026-140044.
 RUN apk add --no-cache --upgrade \
+    "busybox>=1.37.0-r32" \
+    "busybox-binsh>=1.37.0-r32" \
+    "ssl_client>=1.37.0-r32" \
     "ca-certificates>=20260909-r0" \
     "libcap>=2.78-r0" \
     "tzdata>=2026e-r0" \

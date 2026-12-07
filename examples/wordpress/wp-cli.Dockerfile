@@ -9,6 +9,7 @@ FROM wordpress:cli-php8.3@sha256:94017f46151918dc886c2d6b3a072ce7912f9a935eb1625
 #   mariadb-client 11.8.9-r0      CVE-2026-101679
 #   musl 1.2.6-r2                 CVE-2026-107891
 #   zlib 1.3.2-r0                 CVE-2026-85091
+#   busybox 1.37.0-r31            CVE-2026-140044
 USER root
 RUN apk add --no-cache --upgrade \
     "c-ares>=1.34.8-r0" \
@@ -27,5 +28,8 @@ RUN apk add --no-cache --upgrade \
     "musl>=1.2.6-r3" \
     "musl-utils>=1.2.6-r3" \
     "zlib>=1.3.2-r1" \
-    "util-linux>=2.42.3-r1"
+    "util-linux>=2.42.3-r1" \
+    "busybox>=1.37.0-r32" \
+    "busybox-binsh>=1.37.0-r32" \
+    "ssl_client>=1.37.0-r32"
 USER www-data

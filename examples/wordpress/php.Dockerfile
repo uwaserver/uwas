@@ -36,4 +36,7 @@ RUN apk add --no-cache --upgrade \
     "musl>=1.2.6-r3" \
     "musl-utils>=1.2.6-r3" \
     "zlib>=1.3.2-r1" \
-    "util-linux>=2.42.3-r1"
+    "util-linux>=2.42.3-r1" \
+    "busybox>=1.37.0-r32" \
+    "busybox-binsh>=1.37.0-r32" \
+    "ssl_client>=1.37.0-r32"
