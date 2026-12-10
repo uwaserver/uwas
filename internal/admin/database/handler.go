@@ -862,6 +862,10 @@ func (h *Handler) ExploreColumns(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, columns)
 }
 
+// runExplorerQuery runs the read console's statement keeping the header line,
+// which ExploreQuery reports as the column names (test seam).
+var runExplorerQuery = dbpkg.RunSQLWithColumnNames
+
 // limitClauseRe matches a real LIMIT clause token rather than the substring
 // LIMIT inside an identifier ("limited_at", "rate_limit").
 var limitClauseRe = regexp.MustCompile(`\bLIMIT\b`)
@@ -970,7 +974,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fullSQL := fmt.Sprintf("USE %s;\n%s", dbpkg.BacktickID(db), clean)
-	out, err := dbpkg.RunSQL(fullSQL)
+	out, err := runExplorerQuery(fullSQL)
 	if err != nil {
 		h.deps.LogError("db explorer query failed", "db", db, "error", err)
 		jsonError(w, "query execution failed", http.StatusBadRequest)

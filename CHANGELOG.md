@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DB Explorer: query results show the real column names and every row. The client ran with `--skip-column-names`, so the first row was shown as the header and dropped.
 - Web terminal: output is rendered by a terminal emulator (xterm.js), so colours, prompts and window titles display instead of raw escape codes, keys (arrows, Tab, Ctrl+C) go straight to the shell, full-screen programs such as nano, less and htop work, and the PTY is sized to the window instead of a fixed 120x40 (#155).
 - File manager: symlinks to directories inside the site root (e.g. a deploy's `current -> releases/5`) are listed as directories and can be browsed, instead of opening in the editor with "cannot read directory" (F71100).
 - File manager: saving a file from the editor no longer destroys it when the write fails partway (e.g. disk full); the content is written to a staged file that keeps the old owner and mode and replaces the original only once complete (F71101).

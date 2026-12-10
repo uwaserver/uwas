@@ -2,6 +2,8 @@ package database
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -36,5 +38,25 @@ func TestExploreQueryRefusesClientCommands(t *testing.T) {
 		if got := exploreStatus(t, sql); got == http.StatusForbidden {
 			t.Errorf("%q: refused (403), want it to reach the client", sql)
 		}
+	}
+}
+
+// The query console reports the first output line as the column names, so it
+// must run with the header kept: with RunSQL (--skip-column-names) the first
+// row was shown as the header and dropped from the rows.
+func TestExploreQueryReportsHeaderAndAllRows(t *testing.T) {
+	orig := runExplorerQuery
+	runExplorerQuery = func(string) (string, error) {
+		return "option_id\toption_name\n1\tsiteurl\n2\thome\n", nil
+	}
+	t.Cleanup(func() { runExplorerQuery = orig })
+	body := `{"sql":"SELECT option_id, option_name FROM wp_options"}`
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/database/explore/shop/query", strings.NewReader(body))
+	r.SetPathValue("db", "shop")
+	w := httptest.NewRecorder()
+	New(readonlyTestDeps{}).ExploreQuery(w, r)
+	want := `{"columns":["option_id","option_name"],"count":2,"rows":[["1","siteurl"],["2","home"]]}`
+	if got := strings.TrimSpace(w.Body.String()); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
 	}
 }

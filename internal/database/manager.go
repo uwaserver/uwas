@@ -1061,6 +1061,16 @@ func runMySQL(sql string) (string, error) {
 }
 
 func runMySQLOnHost(sql, host string, port int, password string) (string, error) {
+	return runMySQLClient(sql, host, port, password, false)
+}
+
+// runMySQLClient runs sql through the mysql/mariadb client. columnNames keeps
+// the header line of each result set; every other caller parses bare rows.
+func runMySQLClient(sql, host string, port int, password string, columnNames bool) (string, error) {
+	output := []string{"--batch", "--skip-column-names"}
+	if columnNames {
+		output = output[:1]
+	}
 	// Ensure socket directory exists for native installs
 	if host == "" {
 		for _, dir := range []string{"/run/mysqld", "/var/run/mysqld"} {
@@ -1095,7 +1105,7 @@ func runMySQLOnHost(sql, host string, port int, password string) (string, error)
 
 		// Docker/remote: connect via TCP with password
 		if host != "" && password != "" {
-			args := []string{"-u", "root", "-h", "127.0.0.1", "--batch", "--skip-column-names"}
+			args := append([]string{"-u", "root", "-h", "127.0.0.1"}, output...)
 			if port > 0 {
 				args = append(args, "-P", fmt.Sprintf("%d", port))
 			}
@@ -1108,14 +1118,14 @@ func runMySQLOnHost(sql, host string, port int, password string) (string, error)
 		}
 
 		// Native: direct as root (unix_socket auth)
-		cmd := mysqlClient(bin, "", "-u", "root", "--batch", "--skip-column-names")
+		cmd := mysqlClient(bin, "", append([]string{"-u", "root"}, output...)...)
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			return string(out), nil
 		}
 
 		// Native: without -u root (let socket auth auto-detect user)
-		cmd = mysqlClient(bin, "", "--batch", "--skip-column-names")
+		cmd = mysqlClient(bin, "", output...)
 		out, err = cmd.CombinedOutput()
 		if err == nil {
 			return string(out), nil
@@ -1126,7 +1136,7 @@ func runMySQLOnHost(sql, host string, port int, password string) (string, error)
 			if _, statErr := osStatFn(sock); statErr != nil {
 				continue
 			}
-			cmd = mysqlClient(bin, "", "-u", "root", "--socket="+sock, "--batch", "--skip-column-names")
+			cmd = mysqlClient(bin, "", append([]string{"-u", "root", "--socket=" + sock}, output...)...)
 			out, err = cmd.CombinedOutput()
 			if err == nil {
 				return string(out), nil
@@ -1176,6 +1186,14 @@ func BacktickID(s string) string { return backtick(s) }
 
 // RunSQL executes a SQL statement and returns the output.
 func RunSQL(sql string) (string, error) { return runMySQLFn(sql) }
+
+// RunSQLWithColumnNames is RunSQL with the column-name header line kept, for
+// callers that show arbitrary result sets (the DB Explorer). RunSQL's output
+// has no header, so treating its first line as one lost the first row and
+// showed its values as column names.
+func RunSQLWithColumnNames(sql string) (string, error) { return runMySQLColumnsFn(sql) }
+
+var runMySQLColumnsFn = func(sql string) (string, error) { return runMySQLClient(sql, "", 0, "", true) }
 
 // DatabaseExists reports whether the given schema name exists. Returns
 // (false, nil) for a clean negative result, (false, err) only if the underlying
