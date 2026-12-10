@@ -7,6 +7,9 @@ import TerminalPage from './Terminal';
 const mockRequestPin = vi.fn();
 const mockTerminalWSURL = vi.fn();
 
+vi.mock('@xterm/xterm', () => import('@/test/xterm-mock'));
+vi.mock('@xterm/addon-fit', () => import('@/test/xterm-mock'));
+
 vi.mock('@/lib/api', () => ({
   requestPin: (...args: unknown[]) => mockRequestPin(...args),
   terminalWSURL: (...args: unknown[]) => mockTerminalWSURL(...args),

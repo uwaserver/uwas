@@ -1,18 +1,77 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Terminal as TerminalIcon, X, AlertTriangle } from 'lucide-react';
+import { Terminal as XTerm } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import '@xterm/xterm/css/xterm.css';
 import { terminalWSURL, requestPin } from '@/lib/api';
 
+// The shell runs with TERM=xterm-256color and the server relays raw PTY bytes,
+// so the page needs a real terminal emulator: a <pre> showed colour codes,
+// window titles and bracketed-paste toggles as text, and full-screen programs
+// (nano, less, htop) could not work at all (#155).
 export default function TerminalPage() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
-  const [output, setOutput] = useState('');
   const wsRef = useRef<WebSocket | null>(null);
-  const outputRef = useRef<HTMLPreElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<XTerm | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+
+  const sendResize = useCallback((ws: WebSocket | null, cols: number, rows: number) => {
+    if (ws && ws.readyState === WebSocket.OPEN && cols > 0 && rows > 0) {
+      ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+    }
+  }, []);
+
+  const fit = useCallback(() => {
+    try {
+      fitRef.current?.fit();
+    } catch {
+      // The host has no size yet (hidden tab, first layout pass).
+    }
+  }, []);
+
+  // One emulator for the life of the page; sessions reuse it.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const term = new XTerm({
+      cursorBlink: true,
+      convertEol: false,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      scrollback: 5000,
+      theme: { background: '#0d1117', foreground: '#c9d1d9', cursor: '#58a6ff' },
+    });
+    const fitAddon = new FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(host);
+    termRef.current = term;
+    fitRef.current = fitAddon;
+    term.writeln('Click "Connect" to start a terminal session.');
+
+    const onData = term.onData(data => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+    });
+    const onResize = term.onResize(({ cols, rows }) => sendResize(wsRef.current, cols, rows));
+
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fit()) : null;
+    observer?.observe(host);
+    fit();
+
+    return () => {
+      observer?.disconnect();
+      onData.dispose();
+      onResize.dispose();
+      term.dispose();
+      termRef.current = null;
+      fitRef.current = null;
+    };
+  }, [fit, sendResize]);
 
   const connect = useCallback(async () => {
     setError('');
-    setOutput('');
     let pin: string | undefined;
     try {
       pin = await requestPin();
@@ -35,20 +94,24 @@ export default function TerminalPage() {
     // asynchronously after this, so onclose below ignores superseded sockets.
     wsRef.current?.close();
     const ws = new WebSocket(url);
+    ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
 
     ws.onopen = () => {
+      if (wsRef.current !== ws) return;
       setConnected(true);
-      // Send initial resize
-      ws.send(JSON.stringify({ type: 'resize', cols: 120, rows: 40 }));
+      const term = termRef.current;
+      term?.reset();
+      fit();
+      // Tell the PTY the real size of the emulator instead of a fixed 120x40.
+      sendResize(ws, term?.cols ?? 120, term?.rows ?? 40);
+      term?.focus();
     };
 
     ws.onmessage = (e) => {
-      setOutput(prev => {
-        const next = prev + e.data;
-        // Keep last 100KB to prevent memory issues
-        return next.length > 100_000 ? next.slice(-80_000) : next;
-      });
+      if (wsRef.current !== ws) return;
+      const data = e.data;
+      termRef.current?.write(typeof data === 'string' ? data : new Uint8Array(data as ArrayBuffer));
     };
 
     ws.onerror = () => {
@@ -61,50 +124,21 @@ export default function TerminalPage() {
       if (wsRef.current !== ws) return; // superseded socket — it no longer owns the session state
       setConnected(false);
       wsRef.current = null;
+      termRef.current?.write('\r\n\x1b[90m[session closed]\x1b[0m\r\n');
       if (e.code === 1006) setError('Connection lost (abnormal close). The server may have rejected the WebSocket upgrade: check the admin PIN, then any proxy in front of the panel.');
       else if (e.code !== 1000 && e.code !== 1005) setError(`Connection closed: code ${e.code} ${e.reason || ''}`);
     };
-  }, []);
+  }, [fit, sendResize]);
 
   const disconnect = () => {
     wsRef.current?.close();
     setConnected(false);
   };
 
-  // Auto-scroll to bottom
-  useEffect(() => {
-    if (outputRef.current) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight;
-    }
-  }, [output]);
-
   // Cleanup on unmount
   useEffect(() => {
     return () => { wsRef.current?.close(); };
   }, []);
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      const val = (e.target as HTMLTextAreaElement).value;
-      wsRef.current?.send(val + '\n');
-      (e.target as HTMLTextAreaElement).value = '';
-    } else if (e.ctrlKey && e.key === 'c') {
-      // preventDefault so this doesn't double as a copy. Without it the
-      // browser also runs its native Ctrl+C which is rarely what the user
-      // wants when their goal is to interrupt a running shell process.
-      e.preventDefault();
-      wsRef.current?.send('\x03'); // Ctrl+C
-    } else if (e.ctrlKey && e.key === 'd') {
-      // Firefox binds Ctrl+D to "Bookmark this page". Stop it.
-      e.preventDefault();
-      wsRef.current?.send('\x04'); // Ctrl+D
-    } else if (e.ctrlKey && e.key === 'l') {
-      e.preventDefault();
-      setOutput('');
-      wsRef.current?.send('\x0c'); // Ctrl+L (clear)
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -132,33 +166,13 @@ export default function TerminalPage() {
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-[#0d1117] overflow-hidden">
-        {/* Terminal output */}
-        <pre ref={outputRef}
-          className="h-[60vh] overflow-auto p-4 font-mono text-xs text-green-400 leading-5 whitespace-pre-wrap"
-          onClick={() => inputRef.current?.focus()}>
-          {output || (connected ? 'Connected. Waiting for shell...\n' : 'Click "Connect" to start a terminal session.\n')}
-        </pre>
-
-        {/* Input area */}
-        {connected && (
-          <div className="border-t border-border/50 bg-[#161b22] p-2">
-            <textarea
-              ref={inputRef}
-              onKeyDown={handleKeyDown}
-              rows={1}
-              autoFocus
-              placeholder="Type command and press Enter..."
-              className="w-full resize-none bg-transparent px-2 py-1 font-mono text-xs text-green-300 outline-none placeholder:text-green-800"
-            />
-          </div>
-        )}
+      <div className="rounded-lg border border-border bg-[#0d1117] p-2">
+        <div ref={hostRef} data-testid="terminal-host" className="h-[60vh] w-full" />
       </div>
 
       <p className="text-[10px] text-muted-foreground">
-        Shortcuts: <kbd className="rounded bg-accent px-1">Ctrl+C</kbd> interrupt &middot;
-        <kbd className="rounded bg-accent px-1 ml-1">Ctrl+D</kbd> EOF &middot;
-        <kbd className="rounded bg-accent px-1 ml-1">Ctrl+L</kbd> clear
+        Keys go straight to the shell, so <kbd className="rounded bg-accent px-1">Ctrl+C</kbd> interrupts and
+        full-screen programs (nano, less, htop) work. Copy and paste through the browser&apos;s right-click menu.
       </p>
     </div>
   );

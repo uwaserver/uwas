@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Web terminal: output is rendered by a terminal emulator (xterm.js), so colours, prompts and window titles display instead of raw escape codes, keys (arrows, Tab, Ctrl+C) go straight to the shell, full-screen programs such as nano, less and htop work, and the PTY is sized to the window instead of a fixed 120x40 (#155).
 - File manager: symlinks to directories inside the site root (e.g. a deploy's `current -> releases/5`) are listed as directories and can be browsed, instead of opening in the editor with "cannot read directory" (F71100).
 - File manager: saving a file from the editor no longer destroys it when the write fails partway (e.g. disk full); the content is written to a staged file that keeps the old owner and mode and replaces the original only once complete (F71101).
 - DNS check: when a domain has no A/AAAA record yet (or its CNAME points to a name that does not resolve), the check still reports its CNAME, MX, NS and TXT records, so the DNS page no longer says "No DNS records found" for a domain that has them (F71300).
