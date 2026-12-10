@@ -11,13 +11,17 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  PenLine,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   fetchDatabases,
   fetchDBTables,
   fetchDBColumns,
   runDBQuery,
+  runDBWrite,
   type DBInfo,
+  type DBWriteResult,
 } from '@/lib/api';
 
 interface DBTable {
@@ -67,6 +71,9 @@ export default function DBExplorer() {
   const [columns, setColumns] = useState<DBColumn[]>([]);
   const [query, setQuery] = useState<string>('SELECT * FROM users LIMIT 10');
   const [queryResult, setQueryResult] = useState<QueryResult | null>(null);
+  // Write mode (#183): one data or table statement, behind the PIN.
+  const [mode, setMode] = useState<'read' | 'write'>('read');
+  const [writeResult, setWriteResult] = useState<DBWriteResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
@@ -121,6 +128,7 @@ export default function DBExplorer() {
     setSelectedTable('');
     setColumns([]);
     setQueryResult(null);
+    setWriteResult(null);
     setSuccess('');
     setError('');
     loadTables(db);
@@ -156,14 +164,43 @@ export default function DBExplorer() {
     return () => { cancelled = true; };
   }, [selectDB]);
 
+  const executeWrite = async () => {
+    if (!selectedDB || !query.trim()) return;
+    const seq = ++querySeqRef.current;
+    let wrote = false;
+    try {
+      setLoading(true);
+      setError('');
+      setSuccess('');
+      setQueryResult(null);
+      const result = await runDBWrite(selectedDB, query);
+      if (querySeqRef.current !== seq) return;
+      setWriteResult(result);
+      setSuccess(result.affected >= 0
+        ? `${result.statement}: ${result.affected} row${result.affected === 1 ? '' : 's'} affected.`
+        : `${result.statement} done.`);
+      wrote = true;
+    } catch (err: unknown) {
+      if (querySeqRef.current !== seq) return;
+      setError(errorMessage(err, 'Statement failed'));
+      setWriteResult(null);
+    } finally {
+      if (querySeqRef.current === seq) setLoading(false);
+    }
+    // Tables may have been created, dropped or resized.
+    if (wrote) loadTables(selectedDB);
+  };
+
   const executeQuery = async () => {
     if (!selectedDB || !query.trim()) return;
+    if (mode === 'write') return executeWrite();
 
     const seq = ++querySeqRef.current;
     try {
       setLoading(true);
       setError('');
       setSuccess('');
+      setWriteResult(null);
       const result = await runDBQuery(selectedDB, query);
       if (querySeqRef.current !== seq) return; // database changed meanwhile — do not commit
       setQueryResult(result);
@@ -290,6 +327,35 @@ export default function DBExplorer() {
         <div className="col-span-9 space-y-4">
           {/* Query Editor */}
           <SimpleCard title="SQL Query" icon={<Play className="h-4 w-4" />}>
+            <div className="mb-3 flex items-center gap-1 rounded-lg bg-background p-1 w-fit" role="tablist" aria-label="Explorer mode">
+              <button
+                role="tab"
+                aria-selected={mode === 'read'}
+                onClick={() => setMode('read')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${mode === 'read' ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Read
+              </button>
+              <button
+                role="tab"
+                aria-selected={mode === 'write'}
+                onClick={() => setMode('write')}
+                className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${mode === 'write' ? 'bg-amber-600 text-white shadow' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                <PenLine className="h-3 w-3" /> Write
+              </button>
+            </div>
+            {mode === 'write' && (
+              <div className="mb-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Runs one INSERT, UPDATE, DELETE, REPLACE, TRUNCATE, CREATE/ALTER/DROP/RENAME TABLE, CREATE/DROP INDEX or
+                  OPTIMIZE/REPAIR/ANALYZE/CHECK TABLE statement on <strong>{selectedDB || 'the selected database'}</strong> as the
+                  database administrator, after the admin PIN. Other databases, users, grants and server settings cannot be
+                  changed here. There is no undo: export the database first.
+                </span>
+              </div>
+            )}
             <textarea
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -308,17 +374,35 @@ export default function DBExplorer() {
               <button
                 onClick={executeQuery}
                 disabled={!selectedDB || !query.trim() || loading}
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${mode === 'write' ? 'bg-amber-600 text-white hover:bg-amber-700' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
-                Execute Query
+                {mode === 'write' ? 'Execute Write' : 'Execute Query'}
               </button>
             </div>
           </SimpleCard>
+
+          {writeResult && writeResult.rows.length > 0 && (
+            <SimpleCard title={`${writeResult.statement} output`} icon={<Table2 className="h-4 w-4" />}>
+              <div className="overflow-auto max-h-96">
+                <table className="w-full text-sm">
+                  <tbody>
+                    {writeResult.rows.map((row, rowIdx) => (
+                      <tr key={rowIdx} className="border-b">
+                        {row.map((cell, cellIdx) => (
+                          <td key={cellIdx} className="px-3 py-2 font-mono text-xs">{cell}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </SimpleCard>
+          )}
 
           {/* Results Table */}
           {queryResult && queryResult.count === 0 && (

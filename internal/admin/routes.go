@@ -261,6 +261,7 @@ func (s *Server) registerDatabaseRoutes() {
 	s.mux.HandleFunc("GET /api/v1/database/explore/{db}/tables", s.handleDBExploreTables)
 	s.mux.HandleFunc("GET /api/v1/database/explore/{db}/tables/{table}", s.handleDBExploreColumns)
 	s.mux.HandleFunc("POST /api/v1/database/explore/{db}/query", s.handleDBExploreQuery)
+	s.mux.HandleFunc("POST /api/v1/database/explore/{db}/execute", s.handleDBExploreExecute)
 }
 
 // registerDNSAndCloudflareRoutes covers DNS record CRUD and the full

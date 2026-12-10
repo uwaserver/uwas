@@ -165,6 +165,9 @@ func (s *Server) handleDBExploreColumns(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleDBExploreQuery(w http.ResponseWriter, r *http.Request) {
 	s.dbHandler.ExploreQuery(w, r)
 }
+func (s *Server) handleDBExploreExecute(w http.ResponseWriter, r *http.Request) {
+	s.dbHandler.ExploreExecute(w, r)
+}
 
 // Compile-time check: dbDeps implements database.Deps.
 var _ dbadmin.Deps = (*dbDeps)(nil)

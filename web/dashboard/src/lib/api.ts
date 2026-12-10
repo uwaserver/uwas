@@ -2001,6 +2001,12 @@ export const fetchDBColumns = (db: string, table: string) =>
   api<{ name: string; type: string; nullable: string; key: string; default: string; extra: string }[]>(`/api/v1/database/explore/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}`).then(r => r ?? []);
 export const runDBQuery = (db: string, sql: string, limit?: number) =>
   api<{ columns: string[]; rows: string[][]; count: number }>(`/api/v1/database/explore/${encodeURIComponent(db)}/query`, { method: 'POST', body: JSON.stringify({ sql, limit }) });
+/** Result of one write statement (#183). affected is -1 when the statement reports no row count (OPTIMIZE, DDL). */
+export interface DBWriteResult { statement: string; affected: number; rows: string[][]; }
+// One INSERT/UPDATE/DELETE/REPLACE, TRUNCATE or table/index statement; the
+// server asks for the PIN (api() prompts for it and retries).
+export const runDBWrite = (db: string, sql: string) =>
+  api<DBWriteResult>(`/api/v1/database/explore/${encodeURIComponent(db)}/execute`, { method: 'POST', body: JSON.stringify({ sql }) });
 
 // ── SSL Certificate Upload ──
 
