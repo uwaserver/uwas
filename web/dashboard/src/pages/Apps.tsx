@@ -81,6 +81,8 @@ interface CreateForm {
   docker_container_port: string;
   docker_build_context: string;
   docker_build_dockerfile: string;
+  // One "volume-name:/path/in/container[:ro]" per line (#137).
+  docker_volumes: string;
   // Round-tripped on edit (see formToApp): the apps PUT assigns both
   // unconditionally from the body, so omitting them resets them.
   auto_restart: boolean;
@@ -108,6 +110,7 @@ const blankForm: CreateForm = {
   docker_container_port: '',
   docker_build_context: '',
   docker_build_dockerfile: '',
+  docker_volumes: '',
   auto_restart: false,
   disabled: false,
 };
@@ -350,6 +353,12 @@ export default function Apps() {
       body.docker = {
         image: form.docker_image.trim() || undefined,
         container_port: cport,
+        // Always sent (an empty list clears them on edit): the container is
+        // recreated with --rm on every start, so only volumes keep data.
+        volumes: form.docker_volumes
+          .split('\n')
+          .map(v => v.trim())
+          .filter(Boolean),
       };
       const dockerBuildContext = form.docker_build_context.trim() || (createFromGit ? '.' : '');
       if (dockerBuildContext) {
@@ -415,6 +424,7 @@ export default function Apps() {
         docker_container_port: app.docker?.container_port ? String(app.docker.container_port) : '',
         docker_build_context: app.docker?.build?.context ?? '',
         docker_build_dockerfile: app.docker?.build?.dockerfile ?? '',
+        docker_volumes: (app.docker?.volumes ?? []).join('\n'),
         auto_restart: app.auto_restart ?? false,
         disabled: app.disabled ?? false,
       });
@@ -1172,6 +1182,22 @@ export default function Apps() {
                       placeholder="Dockerfile"
                       className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                     />
+                  </label>
+                  <label className="space-y-1 md:col-span-2">
+                    <span className="text-xs text-muted-foreground">Volumes (persistent data)</span>
+                    <textarea
+                      value={form.docker_volumes}
+                      onChange={e => setForm(f => ({ ...f, docker_volumes: e.target.value }))}
+                      placeholder={`${form.name || 'myapp'}-data:/data`}
+                      rows={3}
+                      className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
+                    />
+                    <span className="block text-xs text-muted-foreground">
+                      One per line: <code>volume-name:/path/in/container</code>, add <code>:ro</code> for read-only.
+                      The container is recreated on every start, restart and deploy, so anything written outside a
+                      volume is lost. Volumes are Docker named volumes and survive until removed with{' '}
+                      <code>docker volume rm</code>; host paths cannot be mounted.
+                    </span>
                   </label>
                 </div>
               )}

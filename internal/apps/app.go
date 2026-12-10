@@ -12,6 +12,7 @@ package apps
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -377,6 +378,40 @@ func ValidateVolumes(volumes []string) error {
 		// start with "." anyway.
 		if strings.HasPrefix(host, ".") {
 			return fmt.Errorf("docker volume %q: host path %q is a relative host path; only named volumes are permitted", vol, host)
+		}
+		if err := validateNamedVolumeShape(vol); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dockerVolumeName is the character set docker itself accepts for a named
+// volume ([a-zA-Z0-9][a-zA-Z0-9_.-]*).
+var dockerVolumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+var dockerVolumeOptions = map[string]bool{"ro": true, "rw": true, "z": true, "Z": true, "nocopy": true}
+
+// validateNamedVolumeShape checks the "name:/container/path[:opts]" form the
+// dashboard asks for (#137). Without it a typo such as "data" (no container
+// path) is saved and only fails inside `docker run`, or silently becomes an
+// anonymous volume that --rm deletes with the container.
+func validateNamedVolumeShape(vol string) error {
+	parts := strings.Split(vol, ":")
+	if len(parts) < 2 || len(parts) > 3 {
+		return fmt.Errorf("docker volume %q: use volume-name:/path/in/container[:ro]", vol)
+	}
+	if !dockerVolumeName.MatchString(parts[0]) {
+		return fmt.Errorf("docker volume %q: volume name %q may only contain letters, digits, '_', '.' and '-', and must start with a letter or digit", vol, parts[0])
+	}
+	if !strings.HasPrefix(parts[1], "/") || strings.Contains(parts[1], "..") {
+		return fmt.Errorf("docker volume %q: container path %q must be absolute", vol, parts[1])
+	}
+	if len(parts) == 3 {
+		for _, opt := range strings.Split(parts[2], ",") {
+			if !dockerVolumeOptions[opt] {
+				return fmt.Errorf("docker volume %q: unknown mount option %q (allowed: ro, rw, z, Z, nocopy)", vol, opt)
+			}
 		}
 	}
 	return nil

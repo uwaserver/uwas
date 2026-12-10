@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SFTP accounts: sites whose roots sit directly in the same directory (e.g. `/var/www/a.com` and `/var/www/b.com`, or apps under `/var/lib/uwas/apps`) no longer share one home and `authorized_keys`, where a key one tenant added could log in as the other site's account. Creating an account or adding a key for a directory that is already another account's home is now refused with 400; the default `<web_root>/<host>/public_html` layout is unaffected (F71200).
 - SFTP accounts: re-creating a site's account after its root moved now moves the account's home too, so SSH keys revoked or added through the dashboard take effect (sshd kept reading the old home's keys) (F71201).
 
+### Added
+
+- Applications: Docker apps get a Volumes field (`volume-name:/path/in/container[:ro]`, one per line). The container is recreated on every start, so data outside a volume was lost; the form now says so. Malformed entries (no container path, relative container path, unknown option, invalid volume name) are refused when saved instead of failing in `docker run` (#137).
+
 ### Fixed
 
 - File manager: symlinks to directories inside the site root (e.g. a deploy's `current -> releases/5`) are listed as directories and can be browsed, instead of opening in the editor with "cannot read directory" (F71100).
