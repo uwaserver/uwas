@@ -740,6 +740,32 @@ export const restoreBackup = (name: string, provider: string) =>
   api<{ status: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }) });
 export const deleteBackup = (name: string, provider?: string) =>
   api<{ status: string }>(`/api/v1/backups/${encodeURIComponent(name)}?provider=${provider || 'local'}`, { method: 'DELETE' });
+// One site's web root, domain config and (for WordPress) database (#125).
+export const backupDomain = (domain: string, provider?: string) =>
+  api<BackupInfo>('/api/v1/backups/domain', { method: 'POST', body: JSON.stringify({ domain, provider: provider || 'local' }), timeoutMs: 5 * 60_000 });
+// downloadBackup fetches an archive (the server asks for the PIN: archives hold
+// API keys, TLS private keys and databases) and returns it as a Blob.
+export async function downloadBackup(name: string, provider?: string): Promise<Blob> {
+  const url = `${BASE}/api/v1/backups/${encodeURIComponent(name)}/download?provider=${encodeURIComponent(provider || 'local')}`;
+  const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest', ...getAuthHeaders() };
+  if (pinCode) headers['X-Pin-Code'] = pinCode;
+  let res = await fetch(url, { headers });
+  await checkAuthFailure(res);
+  if (res.status === 403 && pinPromptCallback) {
+    const err = await res.clone().json().catch(() => ({ error: '' }));
+    if (err.error === 'pin_required' || err.error === 'invalid_pin') {
+      const pin = await new Promise<string>((resolve, reject) => { pinPromptCallback!(resolve, reject); });
+      headers['X-Pin-Code'] = pin;
+      res = await fetch(url, { headers });
+      await checkAuthFailure(res);
+    }
+  }
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(b.error || res.statusText);
+  }
+  return res.blob();
+}
 export const fetchBackupSchedule = () => api<BackupSchedule>('/api/v1/backups/schedule');
 export const updateBackupSchedule = (schedule: Partial<BackupSchedule>) =>
   api<{ status: string }>('/api/v1/backups/schedule', { method: 'PUT', body: JSON.stringify(schedule) });

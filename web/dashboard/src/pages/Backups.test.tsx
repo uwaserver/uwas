@@ -20,6 +20,9 @@ vi.mock('@/lib/api', () => ({
   fetchBackupSchedule: (...args: unknown[]) => mockFetchBackupSchedule(...args),
   updateBackupSchedule: (...args: unknown[]) => mockUpdateBackupSchedule(...args),
   fetchFeatures: (...args: unknown[]) => mockFetchFeatures(...args),
+  fetchDomains: () => Promise.resolve([]),
+  backupDomain: vi.fn(),
+  downloadBackup: vi.fn(),
 }));
 
 // Drain the async load chain inside act.
@@ -28,7 +31,8 @@ const settle = () => act(async () => {
 });
 
 function intervalSelect(): HTMLSelectElement {
-  return screen.getByRole('combobox') as HTMLSelectElement;
+  // The site-backup domain picker is the other combobox on the page.
+  return screen.getAllByRole('combobox').find(el => el.getAttribute('aria-label') !== 'Site to back up') as HTMLSelectElement;
 }
 
 describe('Backups schedule form', () => {

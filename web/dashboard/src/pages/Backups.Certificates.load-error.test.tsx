@@ -11,6 +11,7 @@ import Certificates from './Certificates';
 const api = vi.hoisted(() => ({
   fetchBackups: vi.fn(), createBackup: vi.fn(), restoreBackup: vi.fn(), deleteBackup: vi.fn(),
   fetchBackupSchedule: vi.fn(), updateBackupSchedule: vi.fn(), fetchFeatures: vi.fn(),
+  fetchDomains: vi.fn().mockResolvedValue([]), backupDomain: vi.fn(), downloadBackup: vi.fn(),
   fetchCerts: vi.fn(), renewCert: vi.fn(), uploadCert: vi.fn(),
 }));
 vi.mock('@/lib/api', () => api);
@@ -22,6 +23,7 @@ describe('list load failures', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.fetchFeatures.mockResolvedValue({});
+    api.fetchDomains.mockResolvedValue([]);
   });
 
   it('Backups: error without the empty message', async () => {

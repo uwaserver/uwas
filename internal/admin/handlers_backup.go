@@ -99,6 +99,9 @@ func (s *Server) handleBackupDomain(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	backupHandler.Restore(w, r)
 }
+func (s *Server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
+	backupHandler.Download(w, r)
+}
 func (s *Server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
 	backupHandler.Delete(w, r)
 }

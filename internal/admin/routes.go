@@ -409,6 +409,7 @@ func (s *Server) registerObservabilityRoutes() {
 	s.mux.HandleFunc("POST /api/v1/backups", s.handleBackupCreate)
 	s.mux.HandleFunc("POST /api/v1/backups/restore", s.handleBackupRestore)
 	s.mux.HandleFunc("POST /api/v1/backups/domain", s.handleBackupDomain)
+	s.mux.HandleFunc("GET /api/v1/backups/{name}/download", s.handleBackupDownload)
 	s.mux.HandleFunc("DELETE /api/v1/backups/{name}", s.handleBackupDelete)
 	s.mux.HandleFunc("GET /api/v1/backups/schedule", s.handleBackupScheduleGet)
 	s.mux.HandleFunc("PUT /api/v1/backups/schedule", s.handleBackupSchedulePut)

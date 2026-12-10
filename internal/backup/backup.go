@@ -789,6 +789,35 @@ func (m *BackupManager) ListBackups() []BackupInfo {
 	return all
 }
 
+// OpenBackup opens a stored archive for download (#125). The caller closes the
+// reader; ctx bounds remote transfers (S3/SFTP) to the client's request.
+func (m *BackupManager) OpenBackup(ctx context.Context, name, provider string) (io.ReadCloser, error) {
+	p := m.provider(provider)
+	if p == nil {
+		return nil, requestErrorf("unknown backup provider %q", provider)
+	}
+	if err := safeBackupFilename(name); err != nil {
+		return nil, requestErrorf("%v", err)
+	}
+	rc, err := p.Download(ctx, name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %w", ErrNotFound, err)
+		}
+		return nil, err
+	}
+	// The local provider hands back the file itself: anything but a regular
+	// file (a directory created by hand in the backup dir) would fail only
+	// after the 200 and the attachment headers have gone out.
+	if f, ok := rc.(*os.File); ok {
+		if fi, statErr := f.Stat(); statErr != nil || !fi.Mode().IsRegular() {
+			f.Close()
+			return nil, fmt.Errorf("%w: %s is not a backup archive", ErrNotFound, name)
+		}
+	}
+	return rc, nil
+}
+
 // DeleteBackup deletes a backup by name from the specified provider.
 func (m *BackupManager) DeleteBackup(name, provider string) error {
 	p := m.provider(provider)

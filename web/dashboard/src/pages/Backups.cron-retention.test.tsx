@@ -17,6 +17,9 @@ vi.mock('@/lib/api', () => ({
   fetchBackupSchedule: (...args: unknown[]) => mockFetchBackupSchedule(...args),
   updateBackupSchedule: vi.fn(),
   fetchFeatures: vi.fn().mockResolvedValue({}),
+  fetchDomains: vi.fn().mockResolvedValue([]),
+  backupDomain: vi.fn(),
+  downloadBackup: vi.fn(),
 }));
 
 const settle = () => act(async () => {

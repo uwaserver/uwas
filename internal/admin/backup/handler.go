@@ -360,6 +360,51 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, map[string]string{"status": "deleted", "name": name})
 }
 
+// Download streams a stored archive to the client (#125). Archives carry the
+// UWAS config (API keys), TLS private keys and site databases, so it asks for
+// the PIN like Restore and Delete; the path ends in /download, so the
+// no-credentials guard also refuses it as a cross-site sub-resource GET.
+func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
+	if !h.deps.RequireAdmin(w, r) || !h.deps.RequirePin(w, r) {
+		return
+	}
+	mgr := h.deps.BackupManager()
+	if mgr == nil {
+		jsonError(w, "backup not enabled", http.StatusNotImplemented)
+		return
+	}
+	name := r.PathValue("name")
+	provider := r.URL.Query().Get("provider")
+	if provider == "" {
+		provider = "local"
+	}
+	rc, err := mgr.OpenBackup(r.Context(), name, provider)
+	if err != nil {
+		h.deps.RecordAudit(r, "backup.download", "name: "+name+", error: "+err.Error(), false)
+		jsonError(w, err.Error(), errStatus(err))
+		return
+	}
+	defer rc.Close()
+	h.deps.RecordAudit(r, "backup.download", "name: "+name, true)
+	w.Header().Set("Content-Type", "application/gzip")
+	// name passed safeBackupFilename ([A-Za-z0-9._-] only), so it needs no
+	// quoting beyond the surrounding quotes.
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
+	w.Header().Set("Cache-Control", "no-store")
+	if f, ok := rc.(interface{ Stat() (os.FileInfo, error) }); ok {
+		if fi, err := f.Stat(); err == nil {
+			w.Header().Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+		}
+	}
+	// A site archive can take longer than the admin server's WriteTimeout to
+	// send; lift the deadline for this response like the log streams do.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	// A copy error after the headers went out can only mean the client left
+	// or the remote provider stalled; the truncated body is all that can be
+	// reported, and Content-Length (when known) lets the client notice it.
+	_, _ = io.Copy(w, rc)
+}
+
 // ScheduleGet returns the current backup schedule configuration.
 func (h *Handler) ScheduleGet(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {

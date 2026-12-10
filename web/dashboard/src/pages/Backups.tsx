@@ -13,6 +13,8 @@ import {
   Shield,
   AlertTriangle,
   X,
+  Download,
+  Globe,
 } from 'lucide-react';
 import {
   fetchBackups,
@@ -22,6 +24,9 @@ import {
   fetchBackupSchedule,
   updateBackupSchedule,
   fetchFeatures,
+  fetchDomains,
+  backupDomain,
+  downloadBackup,
   type BackupInfo,
   type BackupSchedule,
   type FeatureStatus,
@@ -209,6 +214,12 @@ export default function Backups() {
   const [createProvider, setCreateProvider] = useState<Provider>('local');
   const [creating, setCreating] = useState(false);
 
+  // Site backup (#125): one domain's files, config and database.
+  const [siteHosts, setSiteHosts] = useState<string[]>([]);
+  const [siteHost, setSiteHost] = useState('');
+  const [siteBackingUp, setSiteBackingUp] = useState(false);
+  const [downloading, setDownloading] = useState<string | null>(null);
+
   // Restore modal state
   const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -227,6 +238,17 @@ export default function Backups() {
   const [intervalError, setIntervalError] = useState('');
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [featureStatus, setFeatureStatus] = useState<FeatureStatus | null>(null);
+
+  useEffect(() => {
+    fetchDomains()
+      .then(ds => {
+        // Only domains with a web root have files to archive.
+        const hosts = (ds ?? []).filter(d => d.root).map(d => d.host).sort();
+        setSiteHosts(hosts);
+        setSiteHost(prev => prev || hosts[0] || '');
+      })
+      .catch(() => addDebugLog({ level: 'warn', scope: 'backups', message: 'Failed to fetch domains' }));
+  }, []);
 
   useEffect(() => {
     fetchFeatures()
@@ -307,6 +329,44 @@ export default function Backups() {
       showStatus({ ok: false, message: (e as Error).message });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleDownload = async (b: BackupInfo) => {
+    setDownloading(b.name);
+    setStatus(null);
+    try {
+      const blob = await downloadBackup(b.name, b.provider);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = b.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      showStatus({ ok: false, message: 'Download failed: ' + (e as Error).message });
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const handleSiteBackup = async () => {
+    if (!siteHost) return;
+    setSiteBackingUp(true);
+    setStatus(null);
+    try {
+      const backup = await backupDomain(siteHost, createProvider);
+      setStatus({
+        ok: true,
+        message: `Site backup created: ${backup.name} (${formatSize(backup.size)}). Use Download in the list to save it.`,
+      });
+      await load(false);
+    } catch (e) {
+      showStatus({ ok: false, message: (e as Error).message });
+    } finally {
+      setSiteBackingUp(false);
     }
   };
 
@@ -490,6 +550,42 @@ export default function Backups() {
           Retention: the newest {schedule?.keep && schedule.keep > 0 ? schedule.keep : 7} full backups are kept
           (Keep Last N, below). A new backup removes the oldest one past that limit.
         </p>
+
+        <div className="mt-5 border-t border-border pt-4">
+          <div className="mb-3 flex items-center gap-2">
+            <Globe size={16} className="text-blue-400" />
+            <h3 className="text-sm font-semibold text-card-foreground">Back up a site</h3>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="flex-1">
+              <span className="mb-2 block text-xs font-medium uppercase text-muted-foreground">Domain</span>
+              <select
+                aria-label="Site to back up"
+                value={siteHost}
+                onChange={e => setSiteHost(e.target.value)}
+                disabled={siteHosts.length === 0}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+              >
+                {siteHosts.length === 0 && <option value="">No domains with a web root</option>}
+                {siteHosts.map(h => <option key={h} value={h}>{h}</option>)}
+              </select>
+            </label>
+            <button
+              onClick={handleSiteBackup}
+              disabled={siteBackingUp || !siteHost}
+              className="flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              {siteBackingUp ? <RefreshCw size={16} className="animate-spin" /> : <Archive size={16} />}
+              {siteBackingUp ? 'Backing Up Site...' : 'Back Up Site'}
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Archives the site&apos;s web root (under <code>site/</code>), its domain config (<code>config/</code>) and,
+            for WordPress, a dump of the database named in <code>wp-config.php</code> (<code>database/</code>),
+            to the provider selected above. Download it from the list below; site backups are not restored
+            through the Restore button.
+          </p>
+        </div>
       </div>
 
       {/* Section 3: Backup List */}
@@ -525,18 +621,22 @@ export default function Backups() {
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <button
+                        onClick={() => handleDownload(b)}
+                        disabled={downloading !== null}
+                        className="flex items-center gap-1 rounded-md bg-blue-600/15 px-2.5 py-1.5 text-xs font-medium text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-50"
+                        title="Download this backup"
+                      >
+                        {downloading === b.name ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} Download
+                      </button>
+                      {!b.name.startsWith('uwas-domain-') && (
+                      <button
                         onClick={() => setRestoreTarget(b)}
                         className="flex items-center gap-1 rounded-md bg-amber-600/15 px-2.5 py-1.5 text-xs font-medium text-amber-400 transition hover:bg-amber-600/25"
                         title="Restore this backup"
                       >
                         <RotateCcw size={12} /> Restore
                       </button>
-                      {/* Download button removed: there is no
-                          /api/v1/backups/{name}/download endpoint on the
-                          server. The button had no onClick handler so
-                          clicking it did nothing. Restore + delete are
-                          enough for v0.1.x; download can come back when
-                          the backend supports it. */}
+                      )}
                       <button
                         onClick={() => setDeleteTarget(b)}
                         className="flex items-center gap-1 rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/25"
