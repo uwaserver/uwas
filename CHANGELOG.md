@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Go 1.26.12 (GO-2026-7051 IDNA CPU use and GO-2026-7052 ReverseProxy trailer CPU use in `net/http`, both reachable through the gRPC proxy); release images build with Go 1.27.5 and the MariaDB image's `gosu` with Go 1.26.12. `quic-go` 0.66.0, `golang.org/x/net` 0.65.0, `golang.org/x/crypto` 0.61.0, `golang.org/x/sync` 0.25.0, `brotli` 1.3.0 (supersedes Dependabot #101, #114).
+- Docker images: current `alpine:3.24` base (#111); `sqlite-libs` 3.54.1-r0 floor (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379) in the PHP and WordPress example images; Ubuntu glibc 2.39-0ubuntu8.13 (CVE-2026-136270) in the MariaDB image.
+- Dashboard and docs site dependencies brought to their latest in-range versions (React 19.3, Vite 8.4, ESLint 10.16, …) and GitHub Actions pins updated (supersedes Dependabot #146, #148, #149).
 - SFTP accounts: sites whose roots sit directly in the same directory (e.g. `/var/www/a.com` and `/var/www/b.com`, or apps under `/var/lib/uwas/apps`) no longer share one home and `authorized_keys`, where a key one tenant added could log in as the other site's account. Creating an account or adding a key for a directory that is already another account's home is now refused with 400; the default `<web_root>/<host>/public_html` layout is unaffected (F71200).
 - SFTP accounts: re-creating a site's account after its root moved now moves the account's home too, so SSH keys revoked or added through the dashboard take effect (sshd kept reading the old home's keys) (F71201).
 

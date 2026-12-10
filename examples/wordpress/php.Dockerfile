@@ -8,6 +8,7 @@ FROM wordpress:php8.3-fpm-alpine@sha256:d0d4f306d3bc343f5429356e085d0bde8fbd048e
 #   libxml2 2.13.9-r2        CVE-2026-86144
 #   musl 1.2.6-r2            CVE-2026-107891
 #   zlib 1.3.2-r0            CVE-2026-85091
+#   sqlite-libs 3.53.4-r0    CVE-2026-119373, CVE-2026-119374, CVE-2026-119379
 # The imagemagick sub-packages are listed together because apk refuses a
 # partial upgrade across a shared origin.
 #
@@ -39,4 +40,5 @@ RUN apk add --no-cache --upgrade \
     "util-linux>=2.42.3-r1" \
     "busybox>=1.37.0-r32" \
     "busybox-binsh>=1.37.0-r32" \
-    "ssl_client>=1.37.0-r32"
+    "ssl_client>=1.37.0-r32" \
+    "sqlite-libs>=3.54.1-r0"

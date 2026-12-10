@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.27.3-alpine3.24@sha256:f2c872bcee949b7be9c490efd02b48a8a2fbf947cdf533f1c58525ec9d8170fd AS builder
+FROM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 AS builder
 
 RUN apk add --no-cache "git>=2.54.0-r0"
 
@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 go build \
     -o /uwas ./cmd/uwas
 
 # Runtime stage
-FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 # ca-certificates: TLS verification for ACME, webhook delivery, DNS providers
 # tzdata: correct timestamps in logs across deployments

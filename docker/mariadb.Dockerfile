@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.26.10-alpine3.24@sha256:9ce231b28998b32e116927c61aa5c406183061d4f3f2d61b292c88e7f6bdf7ca AS gosu-builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:f473c015711368d851c672cbbffac9492ca04923772cac4ca142e41a1c18f183 AS gosu-builder
 
 ARG TARGETARCH
 ARG TARGETOS
@@ -12,7 +12,8 @@ RUN CGO_ENABLED=0 GOARCH=$TARGETARCH GOOS=$TARGETOS \
 FROM mariadb:11@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
 
 # The base image ships openssl 3.0.13-0ubuntu3.11; Trivy flags
-# CVE-2026-84782 (HIGH), and apt 2.8.3 CVE-2026-109518 (HIGH). Pull the
+# CVE-2026-84782 (HIGH), apt 2.8.3 CVE-2026-109518 (HIGH), and glibc
+# 2.39-0ubuntu8.7 CVE-2026-136270 (HIGH). Pull the
 # security-pocket fixes while keeping the digest-pinned MariaDB layers for
 # everything else.
 RUN apt-get update \
@@ -21,6 +22,8 @@ RUN apt-get update \
         openssl=3.0.13-0ubuntu3.18 \
         apt=2.8.4ubuntu0.1 \
         libapt-pkg6.0t64=2.8.4ubuntu0.1 \
+        libc6=2.39-0ubuntu8.13 \
+        libc-bin=2.39-0ubuntu8.13 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=gosu-builder --chmod=0755 /go/bin/gosu /usr/local/bin/gosu

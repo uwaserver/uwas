@@ -10,6 +10,7 @@ FROM wordpress:cli-php8.3@sha256:94017f46151918dc886c2d6b3a072ce7912f9a935eb1625
 #   musl 1.2.6-r2                 CVE-2026-107891
 #   zlib 1.3.2-r0                 CVE-2026-85091
 #   busybox 1.37.0-r31            CVE-2026-140044
+#   sqlite-libs 3.53.4-r0         CVE-2026-119373, CVE-2026-119374, CVE-2026-119379
 USER root
 RUN apk add --no-cache --upgrade \
     "c-ares>=1.34.8-r0" \
@@ -31,5 +32,6 @@ RUN apk add --no-cache --upgrade \
     "util-linux>=2.42.3-r1" \
     "busybox>=1.37.0-r32" \
     "busybox-binsh>=1.37.0-r32" \
-    "ssl_client>=1.37.0-r32"
+    "ssl_client>=1.37.0-r32" \
+    "sqlite-libs>=3.54.1-r0"
 USER www-data
