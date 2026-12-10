@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{E as t}from"./vendor-charts-2Cr8PfW6.js";var n=e(t(),1);function r(e){(0,n.useEffect)(()=>{e()},[e])}export{r as t};
