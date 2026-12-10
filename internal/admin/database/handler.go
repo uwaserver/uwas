@@ -908,6 +908,16 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "multi-statement queries not allowed", http.StatusForbidden)
 		return
 	}
+	// The client runs "\! cmd" as a shell command (see sqlscan.go): refuse a
+	// backslash anywhere outside a string literal.
+	if _, err := scanSQL(clean); err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, errClientCommand) {
+			code = http.StatusForbidden
+		}
+		jsonError(w, err.Error(), code)
+		return
+	}
 	if strings.Contains(clean, "\n") {
 		jsonError(w, "newlines in SQL statement not allowed", http.StatusBadRequest)
 		return
