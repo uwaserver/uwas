@@ -375,7 +375,9 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 		}
 
 		// Import
-		importCmd := execCommandFn(bin, "-u", "root", req.DBName)
+		// --binary-mode: the dump comes from the remote host, and the client
+		// would otherwise run "\! cmd" / "system cmd" lines in it as root.
+		importCmd := execCommandFn(bin, "--binary-mode", "-u", "root", req.DBName)
 		dump, err := os.Open(dumpFile)
 		if err != nil {
 			log.WriteString(fmt.Sprintf("import error: cannot open dump %s: %s\n", dumpFile, err))

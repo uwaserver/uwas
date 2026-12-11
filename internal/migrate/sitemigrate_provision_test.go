@@ -30,7 +30,7 @@ func siteMigrateIsCreateUser(args []string) bool {
 }
 
 func siteMigrateIsImport(args []string) bool {
-	return len(args) == 3 && args[0] == "-u" && args[1] == "root"
+	return len(args) == 4 && args[0] == "--binary-mode" && args[1] == "-u" && args[2] == "root"
 }
 
 func fakeSiteMigrateExec(failCreateUser, failGrant bool, seen *siteMigrateCalls) func(string, ...string) *exec.Cmd {

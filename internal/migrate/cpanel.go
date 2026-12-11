@@ -366,7 +366,9 @@ func importCPanelDatabases(result *CPanelResult) {
 			result.Errors = append(result.Errors, "database "+db.Name+" not imported: "+err.Error())
 			continue
 		}
-		cmd := execCommandFn(bin, "-u", "root", db.Name)
+		// --binary-mode: the archive is someone else's; "\! cmd" lines in a
+		// dump would otherwise run as root.
+		cmd := execCommandFn(bin, "--binary-mode", "-u", "root", db.Name)
 		cmd.Stdin = dump
 		out, err = cmd.CombinedOutput()
 		dump.Close()

@@ -46,9 +46,9 @@ func installCPanelDBFake(t *testing.T, tables map[string]string) *cpanelDBFake {
 		case strings.Contains(joined, "CREATE DATABASE"):
 			f.created = append(f.created, joined)
 			return exec.Command("sh", "-c", "exit 0")
-		case len(args) == 3 && args[0] == "-u" && args[1] == "root":
-			out := filepath.Join(dumpDir, args[2])
-			f.imported[args[2]] = out
+		case len(args) == 4 && args[0] == "--binary-mode" && args[1] == "-u" && args[2] == "root":
+			out := filepath.Join(dumpDir, args[3])
+			f.imported[args[3]] = out
 			return exec.Command("sh", "-c", "cat > '"+out+"'")
 		}
 		return exec.Command("sh", "-c", "exit 0")

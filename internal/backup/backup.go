@@ -1349,7 +1349,9 @@ func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
 		log.Warn("backup restore: mysql not found, skipping DB import")
 		return nil
 	}
-	cmd := exec.Command(mysqlBin, mysqlConnectArgs()...)
+	// --binary-mode: a dump line "\! cmd" or "system cmd" would otherwise run
+	// cmd as root, so a tampered archive in remote storage became a shell.
+	cmd := exec.Command(mysqlBin, append([]string{"--binary-mode"}, mysqlConnectArgs()...)...)
 	cmd.Env = mysqlConnectEnv()
 	// bytes.NewReader: a dump can be gigabytes; string(data) copied it whole (F2410).
 	cmd.Stdin = bytes.NewReader(data)

@@ -66,8 +66,8 @@ func (s *existingDBServer) install(t *testing.T) {
 			s.created++
 		case strings.Contains(joined, "GRANT ALL"):
 			s.granted++
-		case len(args) == 3 && args[0] == "-u" && args[1] == "root":
-			s.imported = append(s.imported, args[2])
+		case len(args) == 4 && args[0] == "--binary-mode" && args[1] == "-u" && args[2] == "root":
+			s.imported = append(s.imported, args[3])
 			return exec.Command("sh", "-c", "cat >/dev/null")
 		}
 		return exec.Command("sh", "-c", "exit 0")

@@ -295,7 +295,7 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 		}
 		log.WriteString(fmt.Sprintf("Dump: %d bytes\n", len(dump)))
 
-		importCmd := execCommandFn(bin, "-u", "root", dstDB)
+		importCmd := execCommandFn(bin, "--binary-mode", "-u", "root", dstDB) // client commands off, as for every dump import
 		importCmd.Stdin = strings.NewReader(string(dump))
 		if out, err := importCmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("import to %s: %w — %s", dstDB, err, string(out))

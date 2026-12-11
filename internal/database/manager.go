@@ -970,7 +970,10 @@ func ImportDatabase(name string, sqlData []byte) error {
 		if err != nil {
 			continue
 		}
-		cmd := execCommandFn(bin, "-u", "root", name)
+		// --binary-mode: the dump is uploaded data, and the client would
+		// otherwise run its own commands in it ("\! cmd", "system cmd") as
+		// root. DELIMITER still works, so dumps with routines import as before.
+		cmd := execCommandFn(bin, "--binary-mode", "-u", "root", name)
 		cmd.Stdin = bytes.NewReader(sqlData) // no string(sqlData) copy (F2410)
 		out, err := cmd.CombinedOutput()
 		if err == nil {
@@ -983,7 +986,7 @@ func ImportDatabase(name string, sqlData []byte) error {
 			return fmt.Errorf("%s import failed: %w — %s", client, err, strings.TrimSpace(string(out)))
 		}
 		// Try without -u root (let socket auth auto-detect user)
-		cmd = execCommandFn(bin, name)
+		cmd = execCommandFn(bin, "--binary-mode", name)
 		cmd.Stdin = bytes.NewReader(sqlData) // no string(sqlData) copy (F2410)
 		out, err = cmd.CombinedOutput()
 		if err == nil {

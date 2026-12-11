@@ -531,8 +531,9 @@ func DockerDBImport(containerName, dbName, sql string) error {
 		return err
 	}
 	cmd := dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
-		fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
+		fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
 			dbArg, dbArg))
+	// --binary-mode: client commands in the dump ("\! cmd") stay inert.
 	cmd.Stdin = strings.NewReader(sql)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
