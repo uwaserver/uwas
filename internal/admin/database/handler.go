@@ -864,7 +864,7 @@ func (h *Handler) ExploreColumns(w http.ResponseWriter, r *http.Request) {
 
 // runExplorerQuery runs the read console's statement keeping the header line,
 // which ExploreQuery reports as the column names (test seam).
-var runExplorerQuery = dbpkg.RunSQLWithColumnNames
+var runExplorerQuery = func(sql string) (string, error) { return dbpkg.RunExplorerSQL(sql, true) }
 
 // limitClauseRe matches a real LIMIT clause token rather than the substring
 // LIMIT inside an identifier ("limited_at", "rate_limit").

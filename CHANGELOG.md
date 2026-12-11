@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- DB Explorer: a query containing a mysql client backslash command (`SELECT 1 \! id`, `\T file`, `\. file`) is refused. The explorer feeds SQL to the mysql/mariadb client, which ran `\!` as a shell command as the UWAS process, so any admin could run commands as root without the PIN the web terminal asks for.
+- DB Explorer: a query containing a mysql client backslash command (`SELECT 1 \! id`, `\T file`, `\. file`) is refused. The explorer feeds SQL to the mysql/mariadb client, which ran `\!` as a shell command as the UWAS process, so any admin could run commands as root without the PIN the web terminal asks for. The explorer now also runs the client with `--binary-mode`, which turns those commands off even where the server's `NO_BACKSLASH_ESCAPES` mode ends a string literal earlier than the check expects.
 - Go 1.26.12 (GO-2026-7051 IDNA CPU use and GO-2026-7052 ReverseProxy trailer CPU use in `net/http`, both reachable through the gRPC proxy); release images build with Go 1.27.5 and the MariaDB image's `gosu` with Go 1.26.12. `quic-go` 0.66.0, `golang.org/x/net` 0.65.0, `golang.org/x/crypto` 0.61.0, `golang.org/x/sync` 0.25.0, `brotli` 1.3.0 (supersedes Dependabot #101, #114).
 - Docker images: current `alpine:3.24` base (#111); `sqlite-libs` 3.54.1-r0 floor (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379) in the PHP and WordPress example images; Ubuntu glibc 2.39-0ubuntu8.13 (CVE-2026-136270) in the MariaDB image.
 - Dashboard and docs site dependencies brought to their latest in-range versions (React 19.3, Vite 8.4, ESLint 10.16, …) and GitHub Actions pins updated (supersedes Dependabot #146, #148, #149).
@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- DB Explorer write mode: run one INSERT, UPDATE, DELETE, REPLACE, TRUNCATE, CREATE/ALTER/DROP/RENAME TABLE, CREATE/DROP INDEX or OPTIMIZE/REPAIR/ANALYZE/CHECK TABLE statement on the selected database and see the affected-row count (`POST /api/v1/database/explore/{db}/execute`, admin + PIN, audit-logged). It cannot reach other databases, system schemas, users, grants, server settings or the file system. Inline table editing is not included (#183).
+- DB Explorer write mode: run one INSERT, UPDATE, DELETE, REPLACE, TRUNCATE, CREATE/ALTER/DROP/RENAME TABLE, CREATE/DROP INDEX or OPTIMIZE/REPAIR/ANALYZE/CHECK TABLE statement on the selected database and see the affected-row count (`POST /api/v1/database/explore/{db}/execute`, admin + PIN, audit-logged). It cannot reach other databases, system schemas, users, grants, server settings or the file system; backslashes are refused (write a quote as `''`). Inline table editing is not included (#183).
 - Backups: back up a single site (web root, domain config and, for WordPress, its database) from the Backups page, and download any backup archive (`GET /api/v1/backups/{name}/download`, admin + PIN, streamed). Site backups no longer show a Restore button that the server refuses (#125).
 - Applications: Docker apps get a Volumes field (`volume-name:/path/in/container[:ro]`, one per line). The container is recreated on every start, so data outside a volume was lost; the form now says so. Malformed entries (no container path, relative container path, unknown option, invalid volume name) are refused when saved instead of failing in `docker run`; apps already stored with such an entry still load (#137).
 

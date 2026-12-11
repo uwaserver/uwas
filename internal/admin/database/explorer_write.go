@@ -12,7 +12,7 @@ import (
 )
 
 // runExplorerSQL is the client call behind the write console (test seam).
-var runExplorerSQL = dbpkg.RunSQL
+var runExplorerSQL = func(sql string) (string, error) { return dbpkg.RunExplorerSQL(sql, false) }
 
 // rowCountMarker tags the ROW_COUNT() line appended after the statement, so the
 // affected-row count can be told apart from rows the statement itself printed
@@ -37,6 +37,13 @@ var writeForbidden = map[string]bool{
 // or a table/index operation (users, grants, SET, USE, databases, routines,
 // triggers, events, views), and anything listed in writeForbidden.
 func checkWriteStatement(sql string) (*sqlScan, string, error) {
+	// Where a string literal ends depends on the server's sql_mode: under
+	// NO_BACKSLASH_ESCAPES a backslash is a literal character, so 'a\' closes
+	// where the scanner sees an escaped quote, and the database check below
+	// would be reading a different statement from the one the server runs.
+	if strings.IndexByte(sql, '\\') >= 0 {
+		return nil, "", errors.New("backslashes are not allowed in write statements (their meaning depends on the server's sql_mode); write a quote as '' and use CHAR(10) for a newline")
+	}
 	sc, err := scanSQL(sql)
 	if err != nil {
 		return nil, "", err
@@ -123,7 +130,15 @@ func crossDatabaseRef(sc *sqlScan, db string, databases []string) string {
 	}
 	for i := 0; i+2 < len(sc.toks); i++ {
 		t := sc.toks[i]
-		if (t.kind != tokWord && t.kind != tokIdent) || sc.toks[i+1].kind != tokPunct || sc.toks[i+1].text != "." {
+		if sc.toks[i+1].kind != tokPunct || sc.toks[i+1].text != "." {
+			continue
+		}
+		switch {
+		case t.kind == tokWord || t.kind == tokIdent:
+		case t.kind == tokString && strings.HasPrefix(t.text, `"`):
+			// Under ANSI_QUOTES "name" is an identifier: "mysql"."user".
+			t.text = strings.ReplaceAll(strings.Trim(t.text, `"`), `""`, `"`)
+		default:
 			continue
 		}
 		if i > 0 && sc.toks[i-1].kind == tokPunct && sc.toks[i-1].text == "." {

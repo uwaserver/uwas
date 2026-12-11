@@ -55,6 +55,8 @@ func TestCheckWriteStatement(t *testing.T) {
 		"CREATE TABLE t (a INT) DATA DIRECTORY = '/tmp'",
 		"CREATE TABLE f (a INT) ENGINE=FEDERATED CONNECTION='mysql://u@h/db/t'",
 		"FLUSH PRIVILEGES",
+		"INSERT INTO t SELECT 'x\\' FROM blog.wp_users WHERE '1'",
+		"UPDATE t SET a = 'it\\'s'",
 		"",
 	}
 	for _, sql := range refused {

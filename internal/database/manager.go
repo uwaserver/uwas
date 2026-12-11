@@ -1061,15 +1061,30 @@ func runMySQL(sql string) (string, error) {
 }
 
 func runMySQLOnHost(sql, host string, port int, password string) (string, error) {
-	return runMySQLClient(sql, host, port, password, false)
+	return runMySQLClient(sql, host, port, password, clientOpts{})
 }
 
-// runMySQLClient runs sql through the mysql/mariadb client. columnNames keeps
-// the header line of each result set; every other caller parses bare rows.
-func runMySQLClient(sql, host string, port int, password string, columnNames bool) (string, error) {
-	output := []string{"--batch", "--skip-column-names"}
-	if columnNames {
-		output = output[:1]
+// clientOpts adjusts the mysql/mariadb client invocation.
+type clientOpts struct {
+	// columnNames keeps the header line of each result set; every other
+	// caller parses bare rows.
+	columnNames bool
+	// binaryMode (--binary-mode) turns off the client's own commands in
+	// non-interactive mode: "\! cmd" (shell), "\T file" (tee), "\. file"
+	// (source). For SQL typed by an operator, where those would otherwise run
+	// as the UWAS process, e.g. a backslash the server's NO_BACKSLASH_ESCAPES
+	// mode reads as a literal ends the string early and leaves "\!" outside.
+	binaryMode bool
+}
+
+// runMySQLClient runs sql through the mysql/mariadb client.
+func runMySQLClient(sql, host string, port int, password string, o clientOpts) (string, error) {
+	output := []string{"--batch"}
+	if !o.columnNames {
+		output = append(output, "--skip-column-names")
+	}
+	if o.binaryMode {
+		output = append(output, "--binary-mode")
 	}
 	// Ensure socket directory exists for native installs
 	if host == "" {
@@ -1187,13 +1202,17 @@ func BacktickID(s string) string { return backtick(s) }
 // RunSQL executes a SQL statement and returns the output.
 func RunSQL(sql string) (string, error) { return runMySQLFn(sql) }
 
-// RunSQLWithColumnNames is RunSQL with the column-name header line kept, for
-// callers that show arbitrary result sets (the DB Explorer). RunSQL's output
-// has no header, so treating its first line as one lost the first row and
-// showed its values as column names.
-func RunSQLWithColumnNames(sql string) (string, error) { return runMySQLColumnsFn(sql) }
+// RunExplorerSQL runs SQL typed into the DB Explorer: like RunSQL, but with
+// the client's own commands disabled (--binary-mode) and, when columnNames is
+// set, the header line kept for consoles that show arbitrary result sets
+// (RunSQL's output has none, so the explorer took the first row for it).
+func RunExplorerSQL(sql string, columnNames bool) (string, error) {
+	return runMySQLExplorerFn(sql, columnNames)
+}
 
-var runMySQLColumnsFn = func(sql string) (string, error) { return runMySQLClient(sql, "", 0, "", true) }
+var runMySQLExplorerFn = func(sql string, columnNames bool) (string, error) {
+	return runMySQLClient(sql, "", 0, "", clientOpts{columnNames: columnNames, binaryMode: true})
+}
 
 // DatabaseExists reports whether the given schema name exists. Returns
 // (false, nil) for a clean negative result, (false, err) only if the underlying
