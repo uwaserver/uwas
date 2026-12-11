@@ -120,8 +120,16 @@ jobs:
           docker logs uwas-race-mysql
           exit 1
 
+      # The runner image ships a MySQL client (with mysql-server). Install one
+      # only when it is missing: upgrading it in place drags mysql-server
+      # along, and its postinst failed on 2026-12-11 (8.4.13.1).
       - name: Install mysql client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client
+        run: |
+          if command -v mysql >/dev/null; then
+            mysql --version
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client
+          fi
 
       - name: Race detector
         run: |
