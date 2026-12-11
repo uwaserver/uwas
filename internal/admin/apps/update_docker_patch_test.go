@@ -51,3 +51,20 @@ func TestUpdateDockerPatchWithoutRuntime(t *testing.T) {
 		}
 	})
 }
+
+// #137: a malformed volume typed into the dashboard is refused on save; an
+// app already stored with one keeps loading (see apps.ValidateVolumeShapes).
+func TestUpdateRefusesMalformedVolume(t *testing.T) {
+	mgr := apps.NewManager(apps.NewStore(t.TempDir()), nil)
+	if err := mgr.Register(&apps.App{Name: "dk", Runtime: apps.RuntimeDocker, Disabled: true,
+		Docker: apps.DockerSpec{Image: "img:1", ContainerPort: 80}}); err != nil {
+		t.Fatal(err)
+	}
+	h := New(&updInvalidDeps{mgr: mgr})
+	if code := updInvalidPut(h, "dk", `{"disabled":true,"docker":{"volumes":["data"]}}`); code != http.StatusBadRequest {
+		t.Fatalf("code=%d want 400", code)
+	}
+	if def, _ := mgr.Store().Get("dk"); def == nil || len(def.Docker.Volumes) != 0 {
+		t.Fatalf("stored %+v", def)
+	}
+}

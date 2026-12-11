@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - DB Explorer write mode: run one INSERT, UPDATE, DELETE, REPLACE, TRUNCATE, CREATE/ALTER/DROP/RENAME TABLE, CREATE/DROP INDEX or OPTIMIZE/REPAIR/ANALYZE/CHECK TABLE statement on the selected database and see the affected-row count (`POST /api/v1/database/explore/{db}/execute`, admin + PIN, audit-logged). It cannot reach other databases, system schemas, users, grants, server settings or the file system. Inline table editing is not included (#183).
 - Backups: back up a single site (web root, domain config and, for WordPress, its database) from the Backups page, and download any backup archive (`GET /api/v1/backups/{name}/download`, admin + PIN, streamed). Site backups no longer show a Restore button that the server refuses (#125).
-- Applications: Docker apps get a Volumes field (`volume-name:/path/in/container[:ro]`, one per line). The container is recreated on every start, so data outside a volume was lost; the form now says so. Malformed entries (no container path, relative container path, unknown option, invalid volume name) are refused when saved instead of failing in `docker run` (#137).
+- Applications: Docker apps get a Volumes field (`volume-name:/path/in/container[:ro]`, one per line). The container is recreated on every start, so data outside a volume was lost; the form now says so. Malformed entries (no container path, relative container path, unknown option, invalid volume name) are refused when saved instead of failing in `docker run`; apps already stored with such an entry still load (#137).
 
 ### Fixed
 

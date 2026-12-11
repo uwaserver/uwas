@@ -17,8 +17,8 @@ func TestValidateVolumesRequiresNamedVolumeShape(t *testing.T) {
 		"-v:/data",            // option-looking name
 	}
 	for _, v := range bad {
-		if err := ValidateVolumes([]string{v}); err == nil {
-			t.Errorf("ValidateVolumes accepted %q", v)
+		if err := ValidateVolumeShapes([]string{v}); err == nil {
+			t.Errorf("ValidateVolumeShapes accepted %q", v)
 		}
 	}
 	good := []string{
@@ -27,10 +27,24 @@ func TestValidateVolumesRequiresNamedVolumeShape(t *testing.T) {
 		"app_1.cache:/var/cache/app:ro",
 		"db:/var/lib/db:rw",
 		"xy:/srv:ro,nocopy",
+		"cache:/var/cache:cached",
 	}
 	for _, v := range good {
-		if err := ValidateVolumes([]string{v}); err != nil {
-			t.Errorf("ValidateVolumes rejected %q: %v", v, err)
+		if err := ValidateVolumeShapes([]string{v}); err != nil {
+			t.Errorf("ValidateVolumeShapes rejected %q: %v", v, err)
 		}
+	}
+}
+
+// An app saved before the shape check must still load: Store.Load skips apps
+// that fail Validate, so the shape check is not part of it.
+func TestValidateKeepsLegacyVolumeEntries(t *testing.T) {
+	a := &App{Name: "legacy", Runtime: RuntimeDocker, Docker: DockerSpec{Image: "img", ContainerPort: 80, Volumes: []string{"data"}}}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("Validate refused a stored legacy volume: %v", err)
+	}
+	a.Docker.Volumes = []string{"/etc:/data"}
+	if err := a.Validate(); err == nil {
+		t.Fatal("Validate accepted a host mount")
 	}
 }

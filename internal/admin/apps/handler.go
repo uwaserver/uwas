@@ -271,6 +271,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := apps.ValidateVolumeShapes(a.Docker.Volumes); err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err := validateAppEnvMap(a.Env); err != nil {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
@@ -444,6 +448,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			existing.Docker.ContainerPort = patch.Docker.ContainerPort
 		}
 		if patch.Docker.Volumes != nil {
+			if err := apps.ValidateVolumeShapes(patch.Docker.Volumes); err != nil {
+				jsonError(w, err.Error(), http.StatusBadRequest)
+				return
+			}
 			existing.Docker.Volumes = patch.Docker.Volumes
 		}
 		if patch.Docker.ExtraArgs != nil {

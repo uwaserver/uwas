@@ -379,6 +379,19 @@ func ValidateVolumes(volumes []string) error {
 		if strings.HasPrefix(host, ".") {
 			return fmt.Errorf("docker volume %q: host path %q is a relative host path; only named volumes are permitted", vol, host)
 		}
+	}
+	return nil
+}
+
+// ValidateVolumeShapes checks volumes typed into the dashboard or API (#137).
+// It runs when an app is created or its volumes are changed, not from
+// Validate: Store.Load skips apps that fail Validate, and an app saved
+// before this check (e.g. with a ":cached" option) must not vanish.
+func ValidateVolumeShapes(volumes []string) error {
+	for _, vol := range volumes {
+		if vol == "" {
+			continue
+		}
 		if err := validateNamedVolumeShape(vol); err != nil {
 			return err
 		}
@@ -390,7 +403,12 @@ func ValidateVolumes(volumes []string) error {
 // volume ([a-zA-Z0-9][a-zA-Z0-9_.-]*).
 var dockerVolumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
-var dockerVolumeOptions = map[string]bool{"ro": true, "rw": true, "z": true, "Z": true, "nocopy": true}
+// Mount options docker accepts on a named volume ("cached", "delegated" and
+// "consistent" are macOS hints that Linux ignores but accepts).
+var dockerVolumeOptions = map[string]bool{
+	"ro": true, "rw": true, "z": true, "Z": true, "nocopy": true,
+	"cached": true, "delegated": true, "consistent": true,
+}
 
 // validateNamedVolumeShape checks the "name:/container/path[:opts]" form the
 // dashboard asks for (#137). Without it a typo such as "data" (no container
@@ -410,7 +428,7 @@ func validateNamedVolumeShape(vol string) error {
 	if len(parts) == 3 {
 		for _, opt := range strings.Split(parts[2], ",") {
 			if !dockerVolumeOptions[opt] {
-				return fmt.Errorf("docker volume %q: unknown mount option %q (allowed: ro, rw, z, Z, nocopy)", vol, opt)
+				return fmt.Errorf("docker volume %q: unknown mount option %q (allowed: ro, rw, z, Z, nocopy, cached, delegated, consistent)", vol, opt)
 			}
 		}
 	}
