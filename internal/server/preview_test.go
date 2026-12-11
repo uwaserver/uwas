@@ -185,3 +185,32 @@ func TestWebsitePreviewServesDomainSite(t *testing.T) {
 		t.Errorf("unknown preview name: %d", rec.Code)
 	}
 }
+
+// A domain that requires a client certificate is never served through a
+// preview link: the request arrives without TLS and clientCertRefusal
+// answers 403 for "require" (the admin API also refuses to create one).
+func TestWebsitePreviewKeepsClientCertRequirement(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "index.html"), []byte("SECRET"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{
+		Global: config.GlobalConfig{WorkerCount: "1", LogLevel: "error", LogFormat: "text"},
+		Domains: []config.Domain{{Host: "mtls.example.com", Root: root, Type: "static",
+			SSL: config.SSLConfig{Mode: "off", ClientCA: "/nonexistent/ca.pem", ClientAuth: "require"}}},
+	}
+	s := New(cfg, logger.New("error", "text"))
+	t.Cleanup(func() { s.cancel() })
+	e, err := s.previews.Create("mtls.example.com", "203-0-113-7.sslip.io", "80", "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Host = e.Host
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+	s.handleHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "SECRET") {
+		t.Errorf("mTLS domain through preview: %d %q", rec.Code, rec.Body.String())
+	}
+}

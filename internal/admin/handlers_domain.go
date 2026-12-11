@@ -176,9 +176,11 @@ func (s *Server) handleDomains(w http.ResponseWriter, r *http.Request)   { s.dom
 func (s *Server) handleAddDomain(w http.ResponseWriter, r *http.Request) { s.domainHandler.Add(w, r) }
 func (s *Server) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	s.domainHandler.Delete(w, r)
+	s.dropPreviewsIfGone(r.PathValue("host"))
 }
 func (s *Server) handleUpdateDomain(w http.ResponseWriter, r *http.Request) {
 	s.domainHandler.Update(w, r)
+	s.dropPreviewsIfGone(r.PathValue("host")) // a rename leaves the old name
 }
 func (s *Server) handleDomainDetail(w http.ResponseWriter, r *http.Request) {
 	s.domainHandler.Detail(w, r)

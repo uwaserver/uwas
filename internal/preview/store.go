@@ -184,6 +184,26 @@ func (s *Store) Get(token string) (Entry, bool) {
 	return Entry{}, false
 }
 
+// RemoveDomain deletes every link for domain (any spelling), for a domain
+// that was deleted or renamed: a domain added again under the same name,
+// possibly for someone else, must not inherit the old links.
+func (s *Store) RemoveDomain(domain string) (int, error) {
+	key := normalizeHost(domain)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for h, e := range s.entries {
+		if normalizeHost(e.Domain) == key {
+			delete(s.entries, h)
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.saveLocked()
+}
+
 // Revoke deletes the link with token.
 func (s *Store) Revoke(token string) (bool, error) {
 	s.mu.Lock()

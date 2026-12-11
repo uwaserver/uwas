@@ -95,6 +95,9 @@ func TestResponseWriterRewritesTextAndHeaders(t *testing.T) {
 	if c := rec.Header().Get("Set-Cookie"); c != "s=1" {
 		t.Errorf("Set-Cookie %q", c)
 	}
+	if rec.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Errorf("Referrer-Policy %q", rec.Header().Get("Referrer-Policy"))
+	}
 	if rec.Header().Get("Strict-Transport-Security") != "" || rec.Header().Get("X-Robots-Tag") == "" {
 		t.Errorf("HSTS %q robots %q", rec.Header().Get("Strict-Transport-Security"), rec.Header().Get("X-Robots-Tag"))
 	}
@@ -257,5 +260,20 @@ func TestSSLIPBase(t *testing.T) {
 		if got := SSLIPBase(in); got != want {
 			t.Errorf("SSLIPBase(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestStoreRemoveDomain(t *testing.T) {
+	s := NewStore()
+	a, _ := s.Create("shop.example.com", "x.sslip.io", "", "", time.Hour)
+	b, _ := s.Create("other.example.com", "x.sslip.io", "", "", time.Hour)
+	if n, err := s.RemoveDomain("SHOP.example.com."); err != nil || n != 1 {
+		t.Fatalf("removed %d, %v", n, err)
+	}
+	if _, ok := s.Get(a.Token); ok {
+		t.Error("link kept")
+	}
+	if _, ok := s.Get(b.Token); !ok {
+		t.Error("other domain's link removed")
 	}
 }

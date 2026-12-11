@@ -60,6 +60,28 @@ func previewUser(r *http.Request) string {
 	return "admin"
 }
 
+// dropPreviewsIfGone removes the preview links of host once no configured
+// domain has that name any more (deleted or renamed).
+func (s *Server) dropPreviewsIfGone(host string) {
+	if s.previews == nil {
+		return
+	}
+	host = domainutil.NormalizeDomainHostname(host)
+	s.configMu.RLock()
+	for i := range s.config.Domains {
+		if domainutil.NormalizeDomainHostname(s.config.Domains[i].Host) == host {
+			s.configMu.RUnlock()
+			return
+		}
+	}
+	s.configMu.RUnlock()
+	if n, err := s.previews.RemoveDomain(host); err != nil {
+		s.logger.Error("preview links of a removed domain not deleted", "domain", host, "error", err)
+	} else if n > 0 {
+		s.logger.Info("preview links of a removed domain deleted", "domain", host, "count", n)
+	}
+}
+
 // handlePreviewCreate is POST /api/v1/domains/{host}/preview with
 // {"hours": 24, "base_domain": ""}.
 func (s *Server) handlePreviewCreate(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +117,7 @@ func (s *Server) handlePreviewCreate(w http.ResponseWriter, r *http.Request) {
 
 	s.configMu.RLock()
 	httpListen := s.config.Global.HTTPListen
-	var found, wildcard, redirect, cfOnly bool
+	var found, wildcard, redirect, cfOnly, mtls bool
 	for i := range s.config.Domains {
 		d := &s.config.Domains[i]
 		if domainutil.NormalizeDomainHostname(d.Host) == host {
@@ -104,6 +126,7 @@ func (s *Server) handlePreviewCreate(w http.ResponseWriter, r *http.Request) {
 			wildcard = strings.HasPrefix(d.Host, "*.")
 			redirect = d.Type == "redirect"
 			cfOnly = d.Security.CloudflareOnly
+			mtls = d.SSL.ClientCA != "" && d.SSL.ClientAuth == "require"
 			break
 		}
 	}
@@ -121,8 +144,18 @@ func (s *Server) handlePreviewCreate(w http.ResponseWriter, r *http.Request) {
 	case cfOnly:
 		jsonError(w, "this domain only accepts requests through Cloudflare, so a direct preview link cannot reach it", http.StatusBadRequest)
 		return
+	case mtls:
+		jsonError(w, "this domain requires a client certificate, which a plain-HTTP preview link cannot carry", http.StatusBadRequest)
+		return
 	case strings.TrimSpace(httpListen) == "":
 		jsonError(w, "previews are served on the HTTP listener, which is not enabled (global.http_listen)", http.StatusBadRequest)
+		return
+	}
+	// The base domain decides which DNS name serves the site: a reseller
+	// naming another customer's domain (with wildcard DNS here) would publish
+	// their site under it and share its cookies. Only an admin picks one.
+	if (strings.TrimSpace(req.BaseDomain) != "" || req.Port != 0) && !s.isAdmin(r) {
+		jsonError(w, "only an admin can set base_domain or port", http.StatusForbidden)
 		return
 	}
 	port := "80"

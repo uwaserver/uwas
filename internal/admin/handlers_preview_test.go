@@ -23,6 +23,7 @@ func newPreviewEnv(t *testing.T, httpListen string) *Server {
 			{Host: "*.wild.example.com", Type: "static", Root: t.TempDir()},
 			{Host: "go.example.com", Type: "redirect"},
 			{Host: "cf.example.com", Type: "static", Root: t.TempDir(), Security: config.SecurityConfig{CloudflareOnly: true}},
+			{Host: "mtls.example.com", Type: "static", Root: t.TempDir(), SSL: config.SSLConfig{ClientCA: "/etc/ca.pem", ClientAuth: "require"}},
 		},
 	})
 	s.authMgr = newMockAuthManager()
@@ -98,6 +99,7 @@ func TestPreviewLinkRefusals(t *testing.T) {
 		{"*.wild.example.com", `{}`, http.StatusBadRequest},
 		{"go.example.com", `{}`, http.StatusBadRequest},
 		{"cf.example.com", `{}`, http.StatusBadRequest},
+		{"mtls.example.com", `{}`, http.StatusBadRequest},
 		{"shop.example.com", `{"hours":169}`, http.StatusBadRequest},
 		{"shop.example.com", `{"hours":-1}`, http.StatusBadRequest},
 		{"shop.example.com", `{"base_domain":"bad domain/x"}`, http.StatusBadRequest},
@@ -164,6 +166,15 @@ func TestPreviewLinkOwnership(t *testing.T) {
 	if _, st := s.previews.Lookup("p-" + foreign.Token + ".203-0-113-7.sslip.io"); st != preview.Active {
 		t.Errorf("foreign link revoked: %v", st)
 	}
+	// Only an admin chooses the DNS name a site is published under: a
+	// reseller naming another customer's domain (wildcard DNS here) would
+	// serve their site under it and share its cookies.
+	for _, body := range []string{`{"base_domain":"other.example.com"}`, `{"base_domain":"preview.example.net"}`, `{"port":8080}`} {
+		if rec = previewDo(s, http.MethodPost, "/api/v1/domains/shop.example.com/preview", body, auth.RoleReseller, "shop.example.com"); rec.Code != http.StatusForbidden {
+			t.Errorf("reseller %s: %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+
 	// Spellings of the host resolve to the same domain.
 	if rec = previewDo(s, http.MethodPost, "/api/v1/domains/SHOP.example.com./preview", `{}`, auth.RoleReseller, "shop.example.com"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"domain":"shop.example.com"`) {
 		t.Errorf("host spelling: %d %s", rec.Code, rec.Body.String())
@@ -171,5 +182,32 @@ func TestPreviewLinkOwnership(t *testing.T) {
 	// A read-only user cannot create one.
 	if rec = previewDo(s, http.MethodPost, "/api/v1/domains/shop.example.com/preview", `{}`, auth.RoleUser, "shop.example.com"); rec.Code != http.StatusForbidden {
 		t.Errorf("user role create: %d", rec.Code)
+	}
+}
+
+// Links die with their domain: a domain added again under the same name,
+// perhaps for another customer, must not inherit them.
+func TestPreviewLinksDroppedWithDomain(t *testing.T) {
+	s := newPreviewEnv(t, ":80")
+	s.configPath = filepath.Join(t.TempDir(), "uwas.yaml")
+	if err := s.persistConfig(); err != nil {
+		t.Fatal(err)
+	}
+	var keep, gone previewView
+	_ = json.Unmarshal(previewDo(s, http.MethodPost, "/api/v1/domains/other.example.com/preview", `{}`, auth.RoleAdmin).Body.Bytes(), &keep)
+	_ = json.Unmarshal(previewDo(s, http.MethodPost, "/api/v1/domains/shop.example.com/preview", `{}`, auth.RoleAdmin).Body.Bytes(), &gone)
+	if rec := previewDo(s, http.MethodDelete, "/api/v1/domains/shop.example.com?confirm=true", "", auth.RoleAdmin); rec.Code != http.StatusOK {
+		t.Fatalf("delete domain: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, ok := s.previews.Get(gone.Token); ok {
+		t.Error("link of the deleted domain survived")
+	}
+	if _, ok := s.previews.Get(keep.Token); !ok {
+		t.Error("link of another domain was dropped")
+	}
+	// Control: a failed delete (unknown domain) drops nothing.
+	previewDo(s, http.MethodDelete, "/api/v1/domains/nope.example.com?confirm=true", "", auth.RoleAdmin)
+	if _, ok := s.previews.Get(keep.Token); !ok {
+		t.Error("unrelated delete dropped a link")
 	}
 }

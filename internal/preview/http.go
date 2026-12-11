@@ -215,6 +215,9 @@ func (p *ResponseWriter) fixHeaders() {
 	h.Del("Strict-Transport-Security")
 	h.Del("Alt-Svc") // no certificate for the preview name
 	h.Set("X-Robots-Tag", "noindex, nofollow")
+	// The token is in the hostname: keep it out of the Referer sent to the
+	// third-party assets and links a site has.
+	h.Set("Referrer-Policy", "same-origin")
 }
 
 // Flush passes through unless the body is being buffered for rewriting.
