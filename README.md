@@ -191,6 +191,7 @@ One binary. Zero hassle.
 - **Database Management** — MySQL/MariaDB + Docker containers (MariaDB/MySQL/PostgreSQL)
 - **Site Migration** — SSH wizard: rsync files + dump/import database
 - **Clone/Staging** — One-click domain clone with DB duplication
+- **Website Preview** — Temporary link (`p-<token>.<ip>.sslip.io` or your own wildcard domain) that serves a site, wp-admin included, before its DNS points to the server; links, redirects and cookies are rewritten to the preview name, and links expire or can be revoked
 - **Backup/Restore** — Local, S3, SFTP providers with scheduling + webhook notifications
 - **Cron Jobs** — Per-domain cron management with execution monitoring and failure alerts
 

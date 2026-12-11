@@ -3,6 +3,7 @@ import { HealthStatus } from '@/components/HealthStatus';
 import { healthTitle, healthWord } from '@/lib/health';
 import { Link as RouterLink } from 'react-router';
 import PinModal from '@/components/PinModal';
+import DomainPreviewCard from '@/components/DomainPreviewCard';
 import { setPinCode, clearPinCode, bulkImportDomains } from '@/lib/api';
 import {
   X, Plus, Trash2, CheckCircle, XCircle, ChevronDown, ChevronRight,
@@ -1871,6 +1872,8 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
           </div>
         )}
       </div>
+
+      {detail.type !== 'redirect' && !detail.host.startsWith('*.') && <DomainPreviewCard host={detail.host} />}
 
       {/* Info cards grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

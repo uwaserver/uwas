@@ -591,7 +591,7 @@ func (s *Server) htaccessAccessReq(root, target string, isDir bool, r *http.Requ
 		Proto:      r.Proto,
 		Host:       r.Host,
 		Header:     r.Header,
-		HTTPS:      r.TLS != nil,
+		HTTPS:      requestIsHTTPS(r),
 	})
 }
 

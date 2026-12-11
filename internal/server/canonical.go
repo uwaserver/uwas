@@ -53,7 +53,7 @@ func canonicalRedirectLocation(domain *config.Domain, r *http.Request) string {
 		return ""
 	}
 	scheme := "http"
-	if r.TLS != nil {
+	if requestIsHTTPS(r) {
 		scheme = "https"
 	}
 	if _, port, err := net.SplitHostPort(r.Host); err == nil &&

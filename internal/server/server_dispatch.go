@@ -24,6 +24,7 @@ import (
 	"github.com/uwaserver/uwas/internal/middleware"
 	"github.com/uwaserver/uwas/internal/pathmatch"
 	"github.com/uwaserver/uwas/internal/pathsafe"
+	"github.com/uwaserver/uwas/internal/preview"
 	"github.com/uwaserver/uwas/internal/router"
 )
 
@@ -187,7 +188,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		ctx.Response.Header().Set("Alt-Svc", altSvc)
 	}
 
-	if r.TLS != nil {
+	if requestIsHTTPS(r) {
 		ctx.IsHTTPS = true
 	}
 
@@ -823,7 +824,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// domain; its answers are not cached, because the key carries the raw Host
 	// and every invented name would store another copy of that site's pages,
 	// evicting the real tenants' entries (F60301).
-	cacheEnabled := s.cache != nil && domain.Cache.Enabled && hostConfigured && !cache.ShouldBypass(r)
+	// A preview request (#124) carries the real Host but was built with no
+	// Accept-Encoding and, for an HTTPS site, a stand-in HTTPS flag: it must
+	// neither read nor fill the real site's cache.
+	cacheEnabled := s.cache != nil && domain.Cache.Enabled && hostConfigured && !cache.ShouldBypass(r) && !preview.InRequest(r.Context())
 	if cacheEnabled && domain.Type == "php" {
 		// Only cache requests for known static file extensions on PHP domains.
 		ext := strings.ToLower(filepath.Ext(r.URL.Path))

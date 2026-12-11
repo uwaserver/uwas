@@ -511,6 +511,25 @@ export const fetchCacheStats = () => api<CacheStatsData>('/api/v1/cache/stats');
 export const fetchLogs = () => api<LogEntry[]>('/api/v1/logs').then(r => r ?? []);
 export const addDomain = (domain: Record<string, unknown>) => api<DomainData>('/api/v1/domains', { method: 'POST', body: JSON.stringify(domain) });
 export const updateDomain = (host: string, domain: Record<string, unknown>) => api<DomainData>(`/api/v1/domains/${encodeURIComponent(host)}`, { method: 'PUT', body: JSON.stringify(domain) });
+/** A website preview link (#124): the domain's site on a temporary hostname. */
+export interface PreviewLink {
+  token: string;
+  domain: string;
+  url: string;
+  created_by?: string;
+  created: string;
+  expires: string;
+}
+export const fetchPreviewLinks = (domain: string) =>
+  api<PreviewLink[]>(`/api/v1/domains/${encodeURIComponent(domain)}/previews`).then(r => r ?? []);
+export const createPreviewLink = (domain: string, hours: number, baseDomain = '') =>
+  api<PreviewLink>(`/api/v1/domains/${encodeURIComponent(domain)}/preview`, {
+    method: 'POST',
+    body: JSON.stringify(baseDomain ? { hours, base_domain: baseDomain } : { hours }),
+  });
+export const revokePreviewLink = (domain: string, token: string) =>
+  api<{ status: string }>(`/api/v1/domains/${encodeURIComponent(domain)}/previews/${encodeURIComponent(token)}`, { method: 'DELETE' });
+
 export const deleteDomain = (host: string, cleanup = false) => {
   const params = new URLSearchParams();
   params.set('confirm', 'true');

@@ -45,6 +45,7 @@ import (
 	"github.com/uwaserver/uwas/internal/middleware"
 	"github.com/uwaserver/uwas/internal/monitor"
 	"github.com/uwaserver/uwas/internal/phpmanager"
+	"github.com/uwaserver/uwas/internal/preview"
 	"github.com/uwaserver/uwas/internal/respond"
 	"github.com/uwaserver/uwas/internal/router"
 	uwastls "github.com/uwaserver/uwas/internal/tls"
@@ -105,6 +106,7 @@ type Server struct {
 	mcpSrv        *mcp.Server
 	tlsMgr        *uwastls.Manager
 	unknownHT     *router.UnknownHostTracker
+	previews      *preview.Store
 	securityStats *middleware.SecurityStats
 	cfRunner      *cfintegration.Runner
 

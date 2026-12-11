@@ -27,6 +27,9 @@ const apiMocks = vi.hoisted(() => ({
   setPinCode: vi.fn(),
   clearPinCode: vi.fn(),
   bulkImportDomains: vi.fn(),
+  fetchPreviewLinks: vi.fn(),
+  createPreviewLink: vi.fn(),
+  revokePreviewLink: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => apiMocks);
@@ -92,6 +95,7 @@ describe('Domains PHP detail card shows the configured limits', () => {
     apiMocks.fetchApps.mockResolvedValue([]);
     apiMocks.fetchServerIPs.mockResolvedValue({ ips: [], public_ip: '' });
     apiMocks.fetchDomainHealth.mockResolvedValue([]);
+    apiMocks.fetchPreviewLinks.mockResolvedValue([]);
   });
 
   it('shows the Go duration timeout and the byte-count upload limit', async () => {

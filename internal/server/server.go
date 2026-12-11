@@ -57,6 +57,7 @@ import (
 	"github.com/uwaserver/uwas/internal/notify"
 	"github.com/uwaserver/uwas/internal/pathmatch"
 	"github.com/uwaserver/uwas/internal/phpmanager"
+	"github.com/uwaserver/uwas/internal/preview"
 	"github.com/uwaserver/uwas/internal/rewrite"
 	"github.com/uwaserver/uwas/internal/rlimit"
 	"github.com/uwaserver/uwas/internal/router"
@@ -141,6 +142,7 @@ type Server struct {
 	proxyCanaries   map[string]*proxyhandler.CanaryRouter
 
 	unknownHosts *router.UnknownHostTracker
+	previews     *preview.Store // website preview links (#124)
 
 	// revalidating marks cache keys with a background refresh in flight, so a
 	// stale entry on a busy URL triggers one origin request rather than one
@@ -358,6 +360,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		proxyBreakers:   make(map[string]*proxyhandler.CircuitBreaker),
 		proxyCanaries:   make(map[string]*proxyhandler.CanaryRouter),
 		unknownHosts:    router.NewUnknownHostTracker(),
+		previews:        preview.NewStore(),
 		securityStats:   middleware.NewSecurityStats(),
 		cloudflareIPs:   cfintegration.NewIPSet(),
 		htaccessCache:   make(map[string]*htaccessCacheEntry),
@@ -425,6 +428,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 	if s.admin != nil {
 		s.admin.SetTLSManager(s.tlsMgr)
 		s.admin.SetUnknownHostTracker(s.unknownHosts)
+		s.admin.SetPreviewStore(s.previews)
 		s.admin.SetSecurityStats(s.securityStats)
 		s.admin.SetOnDomainChange(func() {
 			defer func() {
@@ -876,6 +880,9 @@ func (s *Server) SetConfigPath(path string) {
 	// Persist blocked unknown domains alongside config
 	blockedPath := filepath.Join(filepath.Dir(path), "blocked-hosts.txt")
 	s.unknownHosts.SetPersistPath(blockedPath)
+	if err := s.previews.SetPath(filepath.Join(filepath.Dir(path), "previews.json")); err != nil {
+		s.logger.Error("website preview links not loaded", "error", err)
+	}
 
 	if s.admin != nil {
 		s.admin.SetConfigPath(path)
@@ -1407,6 +1414,12 @@ func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// ACME challenges must pass through (for cert issuance).
 	if s.tlsMgr.HandleHTTPChallenge(w, r) {
+		return
+	}
+
+	// Website preview links (#124) are not configured hosts; they are served
+	// for their domain here, on plain HTTP only (no certificate for the name).
+	if s.servePreviewHost(w, r) {
 		return
 	}
 

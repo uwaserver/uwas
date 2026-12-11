@@ -66,6 +66,11 @@ func (s *Server) registerDomainRoutes() {
 	s.mux.HandleFunc("GET /api/v1/config/domains/{host}/raw", s.handleDomainRawGet)
 	s.mux.HandleFunc("PUT /api/v1/config/domains/{host}/raw", s.handleDomainRawPut)
 
+	// Website preview links (#124).
+	s.mux.HandleFunc("POST /api/v1/domains/{host}/preview", s.handlePreviewCreate)
+	s.mux.HandleFunc("GET /api/v1/domains/{host}/previews", s.handlePreviewList)
+	s.mux.HandleFunc("DELETE /api/v1/domains/{host}/previews/{token}", s.handlePreviewRevoke)
+
 	// Unknown-host tracker (lives logically with domains).
 	s.mux.HandleFunc("GET /api/v1/unknown-domains", s.handleUnknownDomainsList)
 	s.mux.HandleFunc("POST /api/v1/unknown-domains/{host}/redirect", s.handleUnknownDomainsAlias)
