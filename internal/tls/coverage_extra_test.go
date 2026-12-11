@@ -263,9 +263,33 @@ func TestGetCertificateUsesHelloContext(t *testing.T) {
 
 	// Drive a real TLS handshake so hello.Context() is non-nil, exercising the
 	// `helloCtx != nil` branch of GetCertificate. ClientHelloInfo.Context() is
-	// only populated by the stdlib during an actual handshake.
-	clientConn, serverConn := net.Pipe()
+	// only populated by the stdlib during an actual handshake. A loopback TCP
+	// pair, not net.Pipe: net.Pipe has no buffering, and from Go 1.26.12 the
+	// TLS 1.3 client and server both write at the same point of the handshake,
+	// which deadlocks on an unbuffered pipe (never on a real socket).
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, aerr := ln.Accept()
+		if aerr != nil {
+			accepted <- nil
+			return
+		}
+		accepted <- c
+	}()
+	clientConn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer clientConn.Close()
+	serverConn := <-accepted
+	if serverConn == nil {
+		t.Fatal("accept failed")
+	}
 	defer serverConn.Close()
 
 	srvCfg := m.TLSConfig()
