@@ -119,8 +119,13 @@ func (m *Manager) AssignDomain(domain, version string) (*DomainPHP, error) {
 		return nil, fmt.Errorf("domain %s already has a PHP assignment", domain)
 	}
 
-	// Try system php-fpm socket first (best performance, shared workers)
-	addr := m.detectSystemFPMSocket(version)
+	// Try system php-fpm socket first (best performance, shared workers),
+	// unless the domain asked for a worker of its own: per-domain ini
+	// settings only reach PHP there (#127).
+	addr := ""
+	if !m.dedicated[domain] {
+		addr = m.detectSystemFPMSocket(version)
+	}
 	if addr == "" {
 		// Fallback to per-domain TCP port (for php-cgi), never one already held
 		// by another domain, a shared pool or any other process on the machine.
@@ -135,6 +140,7 @@ func (m *Manager) AssignDomain(domain, version string) (*DomainPHP, error) {
 		version:         version,
 		listenAddr:      addr,
 		configOverrides: make(map[string]string),
+		ownWorker:       !strings.HasPrefix(addr, "unix:"),
 	}
 	m.domainMap[domain] = inst
 
@@ -244,10 +250,8 @@ func (m *Manager) UnassignDomain(domain string) {
 	if inst.proc != nil && inst.proc.cmd != nil && inst.proc.cmd.Process != nil {
 		_ = killProcessGroup(inst.proc.cmd)
 	}
-	// Clean up temp ini file.
-	if inst.tmpINI != "" {
-		os.Remove(inst.tmpINI)
-	}
+	// Clean up temp ini and pool files.
+	removeWorkerFiles(inst.tmpINI, inst.tmpPoolConf)
 
 	m.logger.Info("unassigned PHP from domain", "domain", domain)
 }
@@ -308,11 +312,20 @@ func (m *Manager) StartDomain(domain string) error {
 		inst.listenAddr = moved
 	}
 
+	// php-fpm has no -b: an install whose binary is php-fpm (no php-cgi
+	// beside it) gets a master of its own with a generated one-pool config.
+	// It used to be started as "php-fpm -b addr", which php-fpm rejects, so
+	// such a domain never served PHP.
+	fpmMaster := phpInst.SAPI == "fpm-fcgi"
+
 	// Build command args.
-	args := []string{"-b", inst.listenAddr}
+	var args []string
+	if !fpmMaster {
+		args = []string{"-b", inst.listenAddr}
+	}
 
 	// Create per-domain temp ini if there are overrides or a base config.
-	tmpINI, err := m.buildDomainINI(domain, phpInst, inst.configOverrides)
+	tmpINI, err := m.buildDomainINIFor(domain, phpInst, inst.configOverrides, !fpmMaster)
 	if err != nil {
 		m.domainMu.Unlock()
 		return fmt.Errorf("build domain ini: %w", err)
@@ -321,10 +334,25 @@ func (m *Manager) StartDomain(domain string) error {
 		args = append([]string{"-c", tmpINI}, args...)
 		inst.tmpINI = tmpINI
 	}
+	if fpmMaster {
+		poolConf, perr := writeDomainFPMPool(domain, inst.listenAddr)
+		if perr != nil {
+			inst.tmpINI = ""
+			m.domainMu.Unlock()
+			removeWorkerFiles(tmpINI)
+			return fmt.Errorf("php-fpm pool for domain %s: %w", domain, perr)
+		}
+		inst.tmpPoolConf = poolConf
+		args = append(args, "--fpm-config", poolConf, "--nodaemonize")
+	}
 
 	cmd := m.execCommand(phpInst.Binary, args...)
-	// Tenant PHP must not run as UWAS's own (root) identity (F42700).
-	applyWorkerIdentity(cmd, ident)
+	// Tenant PHP must not run as UWAS's own (root) identity (F42700). A
+	// php-fpm master drops its workers to the pool's user itself (and must
+	// stay root to do it), the way the shared daemon does.
+	if !fpmMaster {
+		applyWorkerIdentity(cmd, ident)
+	}
 	// Spawn worker children for parallel request handling
 	cmd.Env = phpWorkerEnv(
 		"PHP_FCGI_CHILDREN=8",
@@ -338,10 +366,10 @@ func (m *Manager) StartDomain(domain string) error {
 	cmd.WaitDelay = workerPipeWaitDelay
 
 	if err := cmd.Start(); err != nil {
+		poolConf := inst.tmpPoolConf
+		inst.tmpINI, inst.tmpPoolConf = "", ""
 		m.domainMu.Unlock()
-		if tmpINI != "" {
-			os.Remove(tmpINI)
-		}
+		removeWorkerFiles(tmpINI, poolConf)
 		return fmt.Errorf("start php-cgi for domain %s: %w", domain, err)
 	}
 
@@ -443,10 +471,8 @@ func (m *Manager) StartDomain(domain string) error {
 		if shouldRestart {
 			restartGen = di.stopGen
 			di.proc = nil
-			if di.tmpINI != "" {
-				os.Remove(di.tmpINI)
-				di.tmpINI = ""
-			}
+			removeWorkerFiles(di.tmpINI, di.tmpPoolConf)
+			di.tmpINI, di.tmpPoolConf = "", ""
 			// Reset the counter if the last restart was long enough ago, so a
 			// stable process that crashes once weeks later isn't penalized.
 			now := time.Now()
@@ -526,8 +552,8 @@ func (m *Manager) StopDomain(domain string) error {
 
 	proc := inst.proc
 	inst.proc = nil
-	tmpINI := inst.tmpINI
-	inst.tmpINI = ""
+	tmpINI, poolConf := inst.tmpINI, inst.tmpPoolConf
+	inst.tmpINI, inst.tmpPoolConf = "", ""
 	hadCgroup := inst.cgroupPath != ""
 	inst.cgroupPath = ""
 	m.domainMu.Unlock()
@@ -552,9 +578,7 @@ func (m *Manager) StopDomain(domain string) error {
 		return fmt.Errorf("kill php-cgi for domain %s: %w", domain, err)
 	}
 
-	if tmpINI != "" {
-		os.Remove(tmpINI)
-	}
+	removeWorkerFiles(tmpINI, poolConf)
 
 	m.logger.Info("stopped PHP-CGI for domain", "domain", domain)
 	return nil
@@ -929,6 +953,15 @@ func (m *Manager) AutoStartAll() error {
 // and adds per-domain overrides. Returns the path to the temp file, or ""
 // if no customization is needed.
 func (m *Manager) buildDomainINI(domain string, inst PHPInstall, overrides map[string]string) (string, error) {
+	return m.buildDomainINIFor(domain, inst, overrides, true)
+}
+
+// buildDomainINIFor is buildDomainINI; workerReads says the file is read by
+// a process running as the web account (php-cgi), which then gets it. A
+// php-fpm master reads it as root: there the file stays UWAS's, or PHP run
+// by any site as the web account could write extension= into a file root
+// loads at the next start.
+func (m *Manager) buildDomainINIFor(domain string, inst PHPInstall, overrides map[string]string, workerReads bool) (string, error) {
 	if inst.ConfigFile == "" && len(overrides) == 0 {
 		return "", nil
 	}
@@ -942,7 +975,7 @@ func (m *Manager) buildDomainINI(domain string, inst PHPInstall, overrides map[s
 	if err != nil {
 		return "", err
 	}
-	if ident != nil {
+	if ident != nil && workerReads {
 		// The worker reads this file after dropping to the web account. A file
 		// it cannot read is skipped with a warning and PHP starts with its
 		// defaults, without the sandbox directives, so failing here is the
@@ -1134,6 +1167,8 @@ func (m *Manager) domainPHPFromInstance(inst *domainInstance) *DomainPHP {
 	for k, v := range inst.configOverrides {
 		dp.ConfigOverrides[k] = v
 	}
+	dp.Dedicated = inst.ownWorker
+	dp.DedicatedRequested = m.dedicated[inst.domain]
 	if inst.proc != nil {
 		if inst.proc.cmd != nil && inst.proc.cmd.Process != nil {
 			dp.Running = true
@@ -1148,4 +1183,47 @@ func (m *Manager) domainPHPFromInstance(inst *domainInstance) *DomainPHP {
 		dp.PID = -1
 	}
 	return dp
+}
+
+// writeDomainFPMPool writes the php-fpm config of a domain's own master: one
+// pool listening on addr, spawning workers on demand so an idle site costs
+// only its master. When UWAS is root the workers run as the web account
+// (fpmPoolUser), as in the shared daemon.
+func writeDomainFPMPool(domain, addr string) (string, error) {
+	if !validListenAddr(addr) {
+		return "", fmt.Errorf("invalid listen address %q", addr)
+	}
+	identity := ""
+	if u, ok := fpmPoolUser(); ok {
+		identity = fmt.Sprintf("user = %s\ngroup = %s\n", u, u)
+	}
+	// stderr is logged at error level: keep php-fpm's start-up notices out.
+	conf := fmt.Sprintf(`[global]
+error_log = /dev/stderr
+log_level = warning
+daemonize = no
+
+[uwas]
+%slisten = %s
+pm = ondemand
+pm.max_children = 8
+pm.process_idle_timeout = 30s
+pm.max_requests = 500
+catch_workers_output = yes
+`, identity, addr)
+	f, err := osCreateTempHook("", fmt.Sprintf("uwas-fpm-%s-*.conf", domain))
+	if err != nil {
+		return "", err
+	}
+	name := f.Name()
+	if _, err := f.WriteString(conf); err != nil {
+		f.Close()
+		os.Remove(name)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(name)
+		return "", err
+	}
+	return name, nil
 }

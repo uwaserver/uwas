@@ -153,6 +153,7 @@ func (s *Server) registerPHPRoutes() {
 	s.mux.HandleFunc("GET /api/v1/php/domains", s.handlePHPDomainsList)
 	s.mux.HandleFunc("POST /api/v1/php/domains", s.handlePHPDomainAssign)
 	s.mux.HandleFunc("POST /api/v1/php/domains/{domain}/version", s.handlePHPDomainChangeVersion)
+	s.mux.HandleFunc("POST /api/v1/php/domains/{domain}/pool", s.handlePHPDomainChangePool)
 	s.mux.HandleFunc("DELETE /api/v1/php/domains/{domain}", s.handlePHPDomainUnassign)
 	s.mux.HandleFunc("POST /api/v1/php/domains/{domain}/start", s.handlePHPDomainStart)
 	s.mux.HandleFunc("POST /api/v1/php/domains/{domain}/stop", s.handlePHPDomainStop)

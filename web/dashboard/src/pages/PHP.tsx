@@ -28,6 +28,7 @@ import {
   assignDomainPHP,
   unassignDomainPHP,
   changeDomainPHPVersion,
+  changeDomainPHPPool,
   startDomainPHP,
   stopDomainPHP,
   fetchDomainPHPConfig,
@@ -367,6 +368,17 @@ export default function PHP() {
     try {
       const res = await changeDomainPHPVersion(domain, version);
       setStatus({ ok: true, message: `${domain} now runs PHP ${res.version}` });
+      await loadAll();
+    } catch (e) {
+      setStatus({ ok: false, message: (e as Error).message });
+    }
+  };
+
+  const handleChangePool = async (domain: string, pool: 'dedicated' | 'shared') => {
+    setStatus(null);
+    try {
+      await changeDomainPHPPool(domain, pool);
+      setStatus({ ok: true, message: pool === 'dedicated' ? `${domain} now has its own PHP worker` : `${domain} now uses the shared PHP pool` });
       await loadAll();
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
@@ -925,6 +937,7 @@ export default function PHP() {
                         onStop={() => void handleStopDomain(inst.domain)}
                         onRemove={() => void handleRemoveDomain(inst.domain)}
                         onChangeVersion={v => void handleChangeVersion(inst.domain, v)}
+                        onChangePool={pool => void handleChangePool(inst.domain, pool)}
                         onToggleConfig={() => void handleToggleConfig(inst.domain)}
                         onConfigEdit={(key, val) => handleConfigEdit(inst.domain, key, val)}
                         onSaveConfig={() => void handleSaveConfig(inst.domain)}
@@ -1099,6 +1112,7 @@ interface InstanceRowProps {
   onStop: () => void;
   onRemove: () => void;
   onChangeVersion: (version: string) => void;
+  onChangePool: (pool: 'dedicated' | 'shared') => void;
   onToggleConfig: () => void;
   onConfigEdit: (key: string, value: string) => void;
   onSaveConfig: () => void;
@@ -1114,6 +1128,7 @@ function InstanceRow({
   onStop,
   onRemove,
   onChangeVersion,
+  onChangePool,
   onToggleConfig,
   onConfigEdit,
   onSaveConfig,
@@ -1238,6 +1253,33 @@ function InstanceRow({
               <p className="text-xs text-muted-foreground">Loading configuration...</p>
             ) : (
               <div className="space-y-4">
+                {/* Pool: overrides only reach a worker of the domain's own (#127) */}
+                {inst.dedicated ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span>This domain has its own PHP worker; these settings apply to it alone.</span>
+                    {inst.dedicated_requested && (
+                      <button
+                        onClick={() => onChangePool('shared')}
+                        className="rounded-md bg-accent px-2 py-1 text-xs text-muted-foreground hover:bg-[#475569]"
+                      >
+                        Use the shared pool
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                    <span>
+                      This domain runs on the shared system php-fpm pool, so these settings do not take effect.
+                      Give it its own PHP worker to apply them.
+                    </span>
+                    <button
+                      onClick={() => onChangePool('dedicated')}
+                      className="rounded-md bg-amber-500/20 px-2 py-1 font-medium text-amber-200 hover:bg-amber-500/30"
+                    >
+                      Use a dedicated pool
+                    </button>
+                  </div>
+                )}
                 {/* Config grid */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                   {CONFIG_KEYS.map(key => (

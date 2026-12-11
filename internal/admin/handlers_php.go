@@ -98,6 +98,24 @@ func (d *phpDeps) SetDomainFPMAddress(domain, addr string) {
 	d.s.configMu.Unlock()
 }
 
+// SetDomainPHPPool stores php.pool for domain and returns the previous
+// value; ok is false (and nothing changes) unless domain is a PHP domain.
+func (d *phpDeps) SetDomainPHPPool(domain, pool string) (old string, ok bool) {
+	d.s.configMu.Lock()
+	defer d.s.configMu.Unlock()
+	for i, dom := range d.s.config.Domains {
+		if sameConfiguredHost(dom.Host, domain) {
+			if dom.Type != "php" {
+				return "", false
+			}
+			old = dom.PHP.Pool
+			d.s.config.Domains[i].PHP.Pool = pool
+			return old, true
+		}
+	}
+	return "", false
+}
+
 // DomainPHPOverrides returns a copy of the php.ini overrides stored in the
 // domain's config.
 func (d *phpDeps) DomainPHPOverrides(domain string) map[string]string {
@@ -284,6 +302,14 @@ func (s *Server) handlePHPDomainChangeVersion(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.phpHandler.DomainChangeVersion(w, r)
+}
+
+func (s *Server) handlePHPDomainChangePool(w http.ResponseWriter, r *http.Request) {
+	if s.phpHandler == nil {
+		jsonError(w, "PHP manager not enabled", http.StatusNotImplemented)
+		return
+	}
+	s.phpHandler.DomainChangePool(w, r)
 }
 
 func (s *Server) handlePHPDomainUnassign(w http.ResponseWriter, r *http.Request) {

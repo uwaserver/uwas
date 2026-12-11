@@ -306,6 +306,25 @@ domains:
       ttl: 1800
 ```
 
+A domain on the shared system php-fpm socket cannot have php.ini settings of
+its own: the pool's workers serve every site, and php-fpm keeps a value one
+request sets for the requests after it. Set `php.pool: dedicated` (or use
+**PHP → Config → Use a dedicated pool**) to give the domain a PHP worker of its
+own, a php-fpm master with one on-demand pool or a php-cgi process, where its
+`config_overrides` apply. A `php.pool` edited in the YAML takes effect when the
+domain's PHP is next assigned or UWAS restarts; the dashboard switch applies at
+once. Upload size is `php.max_upload`, which sets `upload_max_filesize` and
+`post_max_size` together:
+
+```yaml
+    php:
+      pool: dedicated
+      max_upload: 64MB
+      config_overrides:
+        memory_limit: 512M
+        max_input_vars: "5000"
+```
+
 ### Standalone App + Domain Route
 
 Apps live outside the main domain YAML. Create them from the dashboard

@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/uwaserver/uwas/internal/auth"
+	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/phpmanager"
 	"github.com/uwaserver/uwas/internal/respond"
 )
@@ -591,6 +592,146 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 		h.deps.LogWarn("PHP start after version change failed", "domain", domain, "error", err)
 	}
 	h.deps.RecordAudit(r, "php.change_version", domain+": PHP "+old.Version+" → "+dp.Version+" ("+dp.ListenAddr+")", true)
+	jsonResponse(w, dp)
+}
+
+// DomainChangePool is POST /api/v1/php/domains/{domain}/pool
+// {"pool": "dedicated"|"shared"}. A dedicated domain gets a PHP worker of its
+// own (php-cgi, or a php-fpm master with one pool) instead of the detected
+// system php-fpm socket. Its php.ini overrides only take effect there: the
+// shared pool serves every domain, and php-fpm keeps a value one request sets
+// for the requests after it, whatever domain they are for (#127). The
+// assignment is moved in one step, keeping version and overrides; if the new
+// worker cannot be started, the old assignment is restored.
+func (h *Handler) DomainChangePool(w http.ResponseWriter, r *http.Request) {
+	mgr := h.deps.PHPManager()
+	if mgr == nil {
+		jsonError(w, "PHP manager not enabled", http.StatusNotImplemented)
+		return
+	}
+	cfg, ok := h.deps.(interface {
+		SetDomainPHPPool(domain, pool string) (string, bool)
+	})
+	if !ok {
+		jsonError(w, "changing the PHP pool is not supported here", http.StatusNotImplemented)
+		return
+	}
+	domain := r.PathValue("domain")
+	if !h.deps.RequireDomainAccess(w, r, domain, "php.assign") {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+	var req struct {
+		Pool string `json:"pool"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Pool != "shared" && req.Pool != config.PHPPoolDedicated) {
+		jsonError(w, `pool must be "shared" or "dedicated"`, http.StatusBadRequest)
+		return
+	}
+	want := req.Pool == config.PHPPoolDedicated
+	stored := ""
+	if want {
+		stored = config.PHPPoolDedicated
+	}
+	oldPool, found := cfg.SetDomainPHPPool(domain, stored)
+	if !found {
+		jsonError(w, "no PHP domain "+domain, http.StatusNotFound)
+		return
+	}
+	wasDedicated := mgr.DomainPoolDedicated(domain)
+
+	var old *phpmanager.DomainPHP
+	for _, dp := range mgr.GetDomainInstances() {
+		if dp.Domain == domain {
+			d := dp
+			old = &d
+			break
+		}
+	}
+
+	mgr.SetDomainPool(domain, want)
+	if old == nil {
+		// Not assigned: the choice applies when PHP is next assigned.
+		if err := h.deps.PersistConfig(); err != nil {
+			cfg.SetDomainPHPPool(domain, oldPool)
+			mgr.SetDomainPool(domain, wasDedicated)
+			h.deps.RecordAudit(r, "php.change_pool", domain+": "+err.Error(), false)
+			jsonError(w, "failed to persist config", http.StatusInternalServerError)
+			return
+		}
+		h.deps.RecordAudit(r, "php.change_pool", domain+": "+req.Pool+" (not assigned)", true)
+		jsonResponse(w, map[string]string{"domain": domain, "pool": req.Pool, "status": "saved"})
+		return
+	}
+
+	overrides := make(map[string]string, len(old.ConfigOverrides))
+	for k, v := range old.ConfigOverrides {
+		overrides[k] = v
+	}
+	root := h.deps.DomainRoot(domain)
+	assign := func() (*phpmanager.DomainPHP, error) {
+		dp, err := mgr.AssignDomainWithRoot(domain, old.Version, root)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range overrides {
+			if err := mgr.SetDomainConfig(domain, k, v); err != nil {
+				h.deps.LogWarn("PHP override not carried over", "domain", domain, "key", k, "error", err)
+			}
+		}
+		return dp, nil
+	}
+	restoreOld := func() {
+		cfg.SetDomainPHPPool(domain, oldPool)
+		mgr.SetDomainPool(domain, wasDedicated)
+		mgr.UnassignDomain(domain)
+		if _, err := assign(); err == nil {
+			h.deps.SetDomainFPMAddress(domain, old.ListenAddr)
+			if old.Running {
+				_ = mgr.StartDomain(domain)
+			}
+		}
+	}
+	fail := func(status int, msg string) {
+		restoreOld()
+		if err := h.deps.PersistConfig(); err != nil {
+			h.deps.LogWarn("PHP pool rollback not persisted", "domain", domain, "error", err)
+		}
+		h.deps.NotifyDomainChange()
+		h.deps.RecordAudit(r, "php.change_pool", domain+": "+req.Pool+": "+msg, false)
+		jsonError(w, msg, status)
+	}
+
+	mgr.UnassignDomain(domain)
+	dp, err := assign()
+	if err != nil {
+		fail(http.StatusConflict, err.Error())
+		return
+	}
+	// Start before the config points at the new address, so a worker that
+	// cannot run (no php-cgi or php-fpm binary for the version) leaves the
+	// site on its old pool rather than on nothing.
+	if err := mgr.StartDomain(domain); err != nil {
+		fail(http.StatusConflict, "PHP worker could not be started: "+err.Error())
+		return
+	}
+	addr := dp.ListenAddr
+	if a := mgr.RunningAddrForDomain(domain); a != "" {
+		addr = a
+	}
+	h.deps.SetDomainFPMAddress(domain, addr)
+	if err := h.deps.PersistConfig(); err != nil {
+		fail(http.StatusInternalServerError, "failed to persist config")
+		return
+	}
+	h.deps.NotifyDomainChange()
+	h.deps.RecordAudit(r, "php.change_pool", domain+": "+req.Pool+" ("+addr+")", true)
+	for _, cur := range mgr.GetDomainInstances() {
+		if cur.Domain == domain {
+			jsonResponse(w, cur)
+			return
+		}
+	}
 	jsonResponse(w, dp)
 }
 

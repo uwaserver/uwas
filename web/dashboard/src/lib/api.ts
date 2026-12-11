@@ -712,6 +712,10 @@ export interface DomainPHP {
   running: boolean;
   pid: number;
   config_overrides: Record<string, string>;
+  /** The domain has a PHP worker of its own; on a shared system php-fpm socket its overrides do not apply (#127). */
+  dedicated?: boolean;
+  /** php.pool: dedicated is set for the domain. */
+  dedicated_requested?: boolean;
 }
 
 export const fetchDomainPHPInstances = () => api<DomainPHP[]>('/api/v1/php/domains').then(r => r ?? []);
@@ -720,6 +724,9 @@ export const assignDomainPHP = (domain: string, version: string) =>
 /** Move an assigned domain to another PHP version in one step (#134). */
 export const changeDomainPHPVersion = (domain: string, version: string) =>
   api<DomainPHP>(`/api/v1/php/domains/${encodeURIComponent(domain)}/version`, { method: 'POST', body: JSON.stringify({ version }) });
+/** Give a domain a PHP worker of its own, or move it back to the shared system pool (#127). */
+export const changeDomainPHPPool = (domain: string, pool: 'dedicated' | 'shared') =>
+  api<DomainPHP>(`/api/v1/php/domains/${encodeURIComponent(domain)}/pool`, { method: 'POST', body: JSON.stringify({ pool }) });
 export const unassignDomainPHP = (domain: string) =>
   api<{status:string}>(`/api/v1/php/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' });
 export const startDomainPHP = (domain: string) =>

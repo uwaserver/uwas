@@ -1786,8 +1786,14 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 			continue
 		}
 
-		// If domain already has a working FPM address (from config file), register it
-		if d.PHP.FPMAddress != "" && isAddrReachable(d.PHP.FPMAddress) {
+		dedicated := d.PHP.Pool == config.PHPPoolDedicated
+		phpMgr.SetDomainPool(d.Host, dedicated)
+
+		// If domain already has a working FPM address (from config file), register it.
+		// A dedicated-pool domain always gets its own worker: at startup
+		// nothing UWAS started is running yet, so a reachable address is a
+		// shared pool's (#127).
+		if !dedicated && d.PHP.FPMAddress != "" && isAddrReachable(d.PHP.FPMAddress) {
 			// Register in phpMgr so it shows in PHP page domain list
 			phpMgr.RegisterExistingDomain(d.Host, versionForFPMAddress(d.PHP.FPMAddress, status, defaultVer), d.PHP.FPMAddress, d.Root, d.PHP.ConfigOverrides)
 			// The pool belongs to systemd, not to UWAS, so its workers cannot
@@ -1958,6 +1964,8 @@ func (s *Server) applyPHPLimits(domains []config.Domain) {
 		if d.Type != "php" {
 			continue
 		}
+		// php.pool is read at the next assignment of the domain.
+		s.phpMgr.SetDomainPool(d.Host, d.PHP.Pool == config.PHPPoolDedicated)
 		changed, restart := s.phpMgr.UpdateDomainLimits(d.Host, limitsFor(d.Resources))
 		if !changed || !restart {
 			continue

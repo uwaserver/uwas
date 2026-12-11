@@ -75,6 +75,13 @@ type DomainPHP struct {
 	Running         bool              `json:"running"`
 	PID             int               `json:"pid"`
 	ConfigOverrides map[string]string `json:"config_overrides"` // per-domain php.ini overrides
+	// Dedicated is true when the domain has a worker of its own (UWAS-started
+	// php-cgi or php-fpm). On a shared system php-fpm socket it is false, and
+	// ConfigOverrides do not reach PHP: the pool's workers serve every domain,
+	// and php-fpm keeps a value one request sets for the requests after it.
+	Dedicated bool `json:"dedicated"`
+	// DedicatedRequested reports php.pool: dedicated for the domain.
+	DedicatedRequested bool `json:"dedicated_requested"`
 }
 
 // DomainChangeFunc is called when a domain's PHP configuration changes.
@@ -95,6 +102,12 @@ type domainInstance struct {
 	cgroupPath string
 	proc       *processInfo
 	tmpINI     string // path to temp ini file, cleaned up on stop
+	// tmpPoolConf is the php-fpm pool file of a domain whose worker is a
+	// UWAS-started php-fpm master, cleaned up with tmpINI.
+	tmpPoolConf string
+	// ownWorker is true when UWAS starts this domain's worker (it was not
+	// given a system php-fpm socket or an existing address).
+	ownWorker bool
 	// crash-restart tracking: prevent a permanently-broken PHP binary from
 	// looping start→crash→start every 500ms forever.
 	restartCount int
@@ -123,6 +136,8 @@ type Manager struct {
 	// execCommand is the function used to create exec.Cmd objects.
 	// It defaults to exec.Command and can be overridden for testing.
 	execCommand func(name string, arg ...string) *exec.Cmd
+	// dedicated holds the domains with php.pool: dedicated (guarded by domainMu).
+	dedicated map[string]bool
 }
 
 // New creates a new PHP Manager.
@@ -131,6 +146,7 @@ func New(log *logger.Logger) *Manager {
 		logger:      log,
 		execCommand: exec.Command,
 		domainMap:   make(map[string]*domainInstance),
+		dedicated:   make(map[string]bool),
 		nextPort:    9001,
 	}
 }
@@ -186,10 +202,39 @@ func (m *Manager) StopAll() {
 			}
 			inst.proc = nil
 		}
-		if inst.tmpINI != "" {
-			os.Remove(inst.tmpINI)
-			inst.tmpINI = ""
-		}
+		removeWorkerFiles(inst.tmpINI, inst.tmpPoolConf)
+		inst.tmpINI, inst.tmpPoolConf = "", ""
 	}
 	m.domainMu.Unlock()
+}
+
+// removeWorkerFiles deletes the temporary ini and pool files of a domain
+// worker; empty names are skipped.
+func removeWorkerFiles(paths ...string) {
+	for _, p := range paths {
+		if p != "" {
+			os.Remove(p)
+		}
+	}
+}
+
+// SetDomainPool records whether domain wants a worker of its own
+// (php.pool: dedicated) instead of a detected system php-fpm socket. It is
+// read when the domain is next assigned; it survives UnassignDomain, like the
+// domain's config.
+func (m *Manager) SetDomainPool(domain string, dedicated bool) {
+	m.domainMu.Lock()
+	defer m.domainMu.Unlock()
+	if dedicated {
+		m.dedicated[domain] = true
+	} else {
+		delete(m.dedicated, domain)
+	}
+}
+
+// DomainPoolDedicated reports what SetDomainPool last recorded for domain.
+func (m *Manager) DomainPoolDedicated(domain string) bool {
+	m.domainMu.RLock()
+	defer m.domainMu.RUnlock()
+	return m.dedicated[domain]
 }

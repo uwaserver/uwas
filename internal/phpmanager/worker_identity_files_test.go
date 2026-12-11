@@ -123,3 +123,57 @@ func TestRootUWASRefusesToRunPHPWithoutAWebAccount(t *testing.T) {
 		_ = m.StopFPM("8.4")
 	}
 }
+
+// #127: a php-fpm master reads its -c ini as root. Handing that file to the
+// web account, as the php-cgi path does, let PHP run by any site write
+// extension= into a file root loads at the next start. The session and
+// upload directory still goes to the web account, which the workers run as.
+func TestFPMMasterIniStaysRootOwned(t *testing.T) {
+	asWebAccount(t)
+	var calls []chownCall
+	old := osChownHook
+	osChownHook = func(path string, u, g int) error {
+		calls = append(calls, chownCall{path, u, g})
+		return nil
+	}
+	t.Cleanup(func() { osChownHook = old })
+	origStat := osStat
+	osStat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	t.Cleanup(func() { osStat = origStat })
+
+	root := t.TempDir()
+	m := New(testLogger())
+	m.installations = []PHPInstall{{Version: "8.4.19", Binary: "/usr/sbin/php-fpm8.4", SAPI: "fpm-fcgi"}}
+	var args []string
+	m.execCommand = func(_ string, a ...string) *exec.Cmd { args = a; return exec.Command("sleep", "100") }
+	m.SetDomainPool("tenant.test", true)
+	if _, err := m.AssignDomainWithRoot("tenant.test", "8.4", root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetDomainConfig("tenant.test", "memory_limit", "128M"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.StartDomain("tenant.test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.StopDomain("tenant.test") })
+	ini := ""
+	for i, a := range args {
+		if a == "-c" && i+1 < len(args) {
+			ini = args[i+1]
+		}
+	}
+	if ini == "" {
+		t.Fatalf("no -c in %v", args)
+	}
+	var gotTmp bool
+	for _, c := range calls {
+		if c.path == ini {
+			t.Errorf("the ini a root php-fpm master reads was given to the web account (%d:%d)", c.uid, c.gid)
+		}
+		gotTmp = gotTmp || c.path == filepath.Join(root, ".tmp")
+	}
+	if !gotTmp {
+		t.Errorf("the session/upload directory was not given to the web account (calls: %+v)", calls)
+	}
+}

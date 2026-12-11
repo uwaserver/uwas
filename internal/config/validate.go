@@ -468,6 +468,12 @@ func validateDomainShape(prefix string, d *Domain, partial bool, errs *[]string)
 		*errs = append(*errs, fmt.Sprintf("%s: php.max_upload must be between 0 and %d bytes, got %d", prefix, int64(math.MaxInt64-MB), int64(mu)))
 	}
 
+	switch d.PHP.Pool {
+	case "", "shared", PHPPoolDedicated:
+	default:
+		*errs = append(*errs, fmt.Sprintf("%s: php.pool must be \"shared\" or \"dedicated\", got %q", prefix, d.PHP.Pool))
+	}
+
 	// The bandwidth manager enforces only "block" and "throttle" (and treats an
 	// empty action as throttle), so an action spelled any other way, or a
 	// negative limit, was accepted and never enforced (F7801).

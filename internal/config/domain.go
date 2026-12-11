@@ -169,7 +169,15 @@ type PHPConfig struct {
 	Timeout         Duration          `yaml:"timeout,omitempty" json:"timeout,omitempty"`
 	Env             map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
 	ConfigOverrides map[string]string `yaml:"config_overrides,omitempty" json:"config_overrides,omitempty"` // per-domain php.ini overrides (memory_limit, etc.)
+	// Pool is "dedicated" for a PHP worker of the domain's own, which is
+	// where config_overrides take effect; "" or "shared" uses a detected
+	// system php-fpm socket when there is one (#127). Changed through
+	// POST /api/v1/php/domains/{domain}/pool, not a domain update.
+	Pool string `yaml:"pool,omitempty" json:"pool,omitempty"`
 }
+
+// PHPPoolDedicated is the php.pool value for a worker of the domain's own.
+const PHPPoolDedicated = "dedicated"
 
 // AppConfig holds configuration for non-PHP application processes (Node.js, Python, etc.).
 type AppConfig struct {

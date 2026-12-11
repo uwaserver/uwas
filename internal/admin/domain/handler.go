@@ -466,6 +466,7 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 				if v := versionForRequestedFPM(d.PHP.FPMAddress, phpStatus); v != "" {
 					version = v
 				}
+				mgr.SetDomainPool(d.Host, d.PHP.Pool == config.PHPPoolDedicated)
 				if inst, err := mgr.AssignDomainWithRoot(d.Host, version, d.Root); err == nil {
 					d.PHP.FPMAddress = inst.ListenAddr
 					if err := mgr.StartDomain(d.Host); err != nil {
@@ -1097,6 +1098,7 @@ func (h *Handler) movePHPAssignment(oldHost, newHost, root string) string {
 	if old == nil {
 		return ""
 	}
+	mgr.SetDomainPool(newHost, mgr.DomainPoolDedicated(oldHost))
 	inst, err := mgr.AssignDomainWithRoot(newHost, old.Version, root)
 	if err != nil {
 		h.deps.LogWarn("PHP assignment not moved to renamed domain", "from", oldHost, "to", newHost, "error", err)
