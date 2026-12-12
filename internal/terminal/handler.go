@@ -165,83 +165,103 @@ const (
 )
 
 func (c *WSConn) ReadMessage() ([]byte, error) {
-	header := make([]byte, 2)
-	if _, err := io.ReadFull(c.reader, header); err != nil {
-		return nil, err
-	}
+	var assembled []byte
+	fragmenting := false
 
-	opcode := header[0] & 0x0F
-	masked := (header[1] & 0x80) != 0
-	payloadLen := int(header[1] & 0x7F)
-
-	switch payloadLen {
-	case 126:
-		ext := make([]byte, 2)
-		if _, err := io.ReadFull(c.reader, ext); err != nil {
+	for {
+		header := make([]byte, 2)
+		if _, err := io.ReadFull(c.reader, header); err != nil {
 			return nil, err
 		}
-		payloadLen = int(ext[0])<<8 | int(ext[1])
-	case 127:
-		ext := make([]byte, 8)
-		if _, err := io.ReadFull(c.reader, ext); err != nil {
+
+		fin := (header[0] & 0x80) != 0
+		opcode := header[0] & 0x0F
+		masked := (header[1] & 0x80) != 0
+		payloadLen := int(header[1] & 0x7F)
+
+		switch payloadLen {
+		case 126:
+			ext := make([]byte, 2)
+			if _, err := io.ReadFull(c.reader, ext); err != nil {
+				return nil, err
+			}
+			payloadLen = int(ext[0])<<8 | int(ext[1])
+		case 127:
+			ext := make([]byte, 8)
+			if _, err := io.ReadFull(c.reader, ext); err != nil {
+				return nil, err
+			}
+			// RFC 6455 §5.2: the most significant bit of the 64-bit length MUST be
+			// 0. Reject it here. Reading the bytes into a signed int64 turned a
+			// client-set high bit into a NEGATIVE payloadLen, which cannot satisfy
+			// `payloadLen > maxWSPayload` below and so slipped past the 64KB cap —
+			// reaching make([]byte, payloadLen) and panicking the process. That
+			// panic is unrecovered (internal/terminal has no recover) and happens on
+			// the WebSocket→PTY pump goroutine, not the net/http handler goroutine,
+			// so one frame took down the whole server.
+			if ext[0]&0x80 != 0 {
+				return nil, fmt.Errorf("invalid frame: 64-bit length has high bit set")
+			}
+			payloadLen = int(ext[0])<<56 | int(ext[1])<<48 | int(ext[2])<<40 | int(ext[3])<<32 |
+				int(ext[4])<<24 | int(ext[5])<<16 | int(ext[6])<<8 | int(ext[7])
+		}
+
+		if payloadLen > maxWSPayload || len(assembled)+payloadLen > maxWSPayload {
+			return nil, fmt.Errorf("frame too large: %d bytes", len(assembled)+payloadLen)
+		}
+
+		var mask [4]byte
+		if masked {
+			if _, err := io.ReadFull(c.reader, mask[:]); err != nil {
+				return nil, err
+			}
+		}
+
+		payload := make([]byte, payloadLen)
+		if _, err := io.ReadFull(c.reader, payload); err != nil {
 			return nil, err
 		}
-		// RFC 6455 §5.2: the most significant bit of the 64-bit length MUST be
-		// 0. Reject it here. Reading the bytes into a signed int64 turned a
-		// client-set high bit into a NEGATIVE payloadLen, which cannot satisfy
-		// `payloadLen > maxWSPayload` below and so slipped past the 64KB cap —
-		// reaching make([]byte, payloadLen) and panicking the process. That
-		// panic is unrecovered (internal/terminal has no recover) and happens on
-		// the WebSocket→PTY pump goroutine, not the net/http handler goroutine,
-		// so one frame took down the whole server.
-		if ext[0]&0x80 != 0 {
-			return nil, fmt.Errorf("invalid frame: 64-bit length has high bit set")
+		if masked {
+			for i := range payload {
+				payload[i] ^= mask[i%4]
+			}
 		}
-		payloadLen = int(ext[0])<<56 | int(ext[1])<<48 | int(ext[2])<<40 | int(ext[3])<<32 |
-			int(ext[4])<<24 | int(ext[5])<<16 | int(ext[6])<<8 | int(ext[7])
-	}
 
-	if payloadLen > maxWSPayload {
-		return nil, fmt.Errorf("frame too large: %d bytes", payloadLen)
-	}
+		// Control frames are protocol chatter and must never reach the PTY as
+		// terminal input. RFC 6455 §5.5 keeps them out of the data stream and
+		// allows them to be interleaved between data fragments; §5.5.2
+		// additionally requires a Pong in response to every Ping.
+		switch opcode {
+		case opClose:
+			_ = c.writeClose(payload) // echo close frame body (status code)
+			return nil, io.EOF
+		case opPing:
+			// RFC 6455 §5.5.2: the Pong MUST carry the Ping's application data.
+			if err := c.writePong(payload); err != nil {
+				return nil, err
+			}
+			if !fragmenting {
+				return nil, nil
+			}
+			continue
+		case opPong:
+			// An unsolicited/late Pong needs no reply; drop it, never forward it.
+			if !fragmenting {
+				return nil, nil
+			}
+			continue
+		}
 
-	var mask [4]byte
-	if masked {
-		if _, err := io.ReadFull(c.reader, mask[:]); err != nil {
-			return nil, err
+		// RFC 6455 §5.4: reassemble fragmented data messages until FIN=1 (F72719).
+		if !fragmenting && fin {
+			return payload, nil
+		}
+		fragmenting = true
+		assembled = append(assembled, payload...)
+		if fin {
+			return assembled, nil
 		}
 	}
-
-	payload := make([]byte, payloadLen)
-	if _, err := io.ReadFull(c.reader, payload); err != nil {
-		return nil, err
-	}
-	if masked {
-		for i := range payload {
-			payload[i] ^= mask[i%4]
-		}
-	}
-
-	// Control frames are protocol chatter and must never reach the PTY as
-	// terminal input. RFC 6455 §5.5 keeps them out of the data stream; §5.5.2
-	// additionally requires a Pong in response to every Ping.
-	//
-	// Ping and Pong previously fell through to `return payload, nil`, so the
-	// WS->PTY pump wrote their payload straight into the user's interactive
-	// shell, and a client using keepalive pings never got an answer.
-	switch opcode {
-	case opClose:
-		c.writeClose(payload) // echo close frame body (status code)
-		return nil, io.EOF
-	case opPing:
-		// RFC 6455 §5.5.2: the Pong MUST carry the Ping's application data.
-		c.writePong(payload)
-		return nil, nil
-	case opPong:
-		// An unsolicited/late Pong needs no reply; drop it, never forward it.
-		return nil, nil
-	}
-	return payload, nil
 }
 
 // writeClose emits a Close frame (FIN | 0x8) carrying payload.
@@ -275,8 +295,18 @@ func (c *WSConn) writeControl(opcode byte, payload []byte) error {
 	frame = append(frame, byte(len(payload)))
 	frame = append(frame, payload...)
 
+	// Bound the write before acquiring wmu: if WriteText is stalled on a
+	// non-reading client, SetWriteDeadline unblocks it so ReadMessage cannot
+	// deadlock on Close/Ping and leak the session (F72718).
+	dl, hasDL := c.rwc.(interface{ SetWriteDeadline(time.Time) error })
+	if hasDL {
+		_ = dl.SetWriteDeadline(time.Now().Add(closeWriteTimeout))
+	}
 	c.wmu.Lock()
 	_, err := c.writer.Write(frame)
+	if hasDL && opcode != opClose {
+		_ = dl.SetWriteDeadline(time.Time{})
+	}
 	c.wmu.Unlock()
 	return err
 }

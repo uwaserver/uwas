@@ -776,7 +776,7 @@ func (h *Handler) DockerImport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	if err := dbpkg.DockerDBImport(name, db, string(data)); err != nil {
+	if err := dbpkg.DockerDBImport(name, db, data); err != nil {
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}
@@ -913,8 +913,11 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The client runs "\! cmd" as a shell command (see sqlscan.go): refuse a
-	// backslash anywhere outside a string literal.
-	if _, err := scanSQL(clean); err != nil {
+	// backslash anywhere outside a string literal. Keep the scan so the
+	// keyword guards below see normalized tokens rather than raw spacing or
+	// inline block comments (F72701).
+	sc, err := scanSQL(clean)
+	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, errClientCommand) {
 			code = http.StatusForbidden
@@ -922,6 +925,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), code)
 		return
 	}
+	words := sc.upperWords()
 	if strings.Contains(clean, "\n") {
 		jsonError(w, "newlines in SQL statement not allowed", http.StatusBadRequest)
 		return
@@ -941,8 +945,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 	// them applied to it. Reject the form outright; plain EXPLAIN stays allowed.
 	// Compare on whitespace-separated fields rather than a literal prefix, since
 	// MySQL accepts any run of spaces between the keywords ("EXPLAIN  ANALYZE").
-	if fields := strings.Fields(upper); len(fields) >= 2 &&
-		fields[0] == "EXPLAIN" && fields[1] == "ANALYZE" {
+	if len(words) >= 2 && words[0] == "EXPLAIN" && words[1] == "ANALYZE" {
 		jsonError(w, "EXPLAIN ANALYZE is not allowed in explorer (it executes the statement)", http.StatusForbidden)
 		return
 	}
@@ -960,17 +963,26 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		clean = clean + "\nLIMIT " + strconv.Itoa(limit)
 	}
 	if strings.HasPrefix(upper, "SELECT") {
-		if strings.Contains(upper, "INTO OUTFILE") || strings.Contains(upper, "INTO DUMPFILE") {
-			jsonError(w, "INTO OUTFILE/DUMPFILE is not allowed", http.StatusForbidden)
-			return
+		for i := range words {
+			if words[i] == "INTO" && i+1 < len(words) && (words[i+1] == "OUTFILE" || words[i+1] == "DUMPFILE") {
+				jsonError(w, "INTO OUTFILE/DUMPFILE is not allowed", http.StatusForbidden)
+				return
+			}
+			if (words[i] == "FOR" && i+1 < len(words) && words[i+1] == "UPDATE") ||
+				(words[i] == "LOCK" && i+3 < len(words) && words[i+1] == "IN" && words[i+2] == "SHARE" && words[i+3] == "MODE") {
+				jsonError(w, "row locking clauses are not allowed", http.StatusForbidden)
+				return
+			}
+			if words[i] == "LOAD_FILE" {
+				jsonError(w, "LOAD_FILE() is not allowed", http.StatusForbidden)
+				return
+			}
 		}
-		if strings.Contains(upper, "FOR UPDATE") || strings.Contains(upper, "LOCK IN SHARE MODE") {
-			jsonError(w, "row locking clauses are not allowed", http.StatusForbidden)
-			return
-		}
-		if strings.Contains(upper, "LOAD_FILE") {
-			jsonError(w, "LOAD_FILE() is not allowed", http.StatusForbidden)
-			return
+		for _, tok := range sc.toks {
+			if tok.kind == tokIdent && strings.EqualFold(tok.text, "LOAD_FILE") {
+				jsonError(w, "LOAD_FILE() is not allowed", http.StatusForbidden)
+				return
+			}
 		}
 	}
 	fullSQL := fmt.Sprintf("USE %s;\n%s", dbpkg.BacktickID(db), clean)

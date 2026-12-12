@@ -204,6 +204,29 @@ func (s *Store) RemoveDomain(domain string) (int, error) {
 	return n, s.saveLocked()
 }
 
+// RetainDomains deletes every link whose domain is not one of domains (any
+// spelling): the domains a config reload left, so a domain removed from the
+// config file loses its links as a panel delete does (F72200).
+func (s *Store) RetainDomains(domains []string) (int, error) {
+	keep := make(map[string]bool, len(domains))
+	for _, d := range domains {
+		keep[normalizeHost(d)] = true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for h, e := range s.entries {
+		if !keep[normalizeHost(e.Domain)] {
+			delete(s.entries, h)
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.saveLocked()
+}
+
 // Revoke deletes the link with token.
 func (s *Store) Revoke(token string) (bool, error) {
 	s.mu.Lock()

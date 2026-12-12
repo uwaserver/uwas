@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -513,7 +514,7 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 }
 
 // DockerDBImport imports SQL into a database inside a Docker container.
-func DockerDBImport(containerName, dbName, sql string) error {
+func DockerDBImport(containerName, dbName string, sql []byte) error {
 	fullName := containerName
 	if !strings.HasPrefix(fullName, containerPrefix) {
 		fullName = containerPrefix + containerName
@@ -523,7 +524,7 @@ func DockerDBImport(containerName, dbName, sql string) error {
 	// failed mid-import it had already consumed stdin, so mariadb ran on empty
 	// stdin and exited 0, reporting a failed import as success. Stderr is not
 	// discarded so failures stay diagnosable.
-	if err := CheckDumpTarget(dbName, []byte(sql)); err != nil {
+	if err := CheckDumpTarget(dbName, sql); err != nil {
 		return err
 	}
 	dbArg, err := dockerDBNameArg(dbName)
@@ -534,7 +535,7 @@ func DockerDBImport(containerName, dbName, sql string) error {
 		fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
 			dbArg, dbArg))
 	// --binary-mode: client commands in the dump ("\! cmd") stay inert.
-	cmd.Stdin = strings.NewReader(sql)
+	cmd.Stdin = bytes.NewReader(sql) // the upload as is, no string copies (F72302)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("docker import: %w — %s", err, strings.TrimSpace(string(out)))

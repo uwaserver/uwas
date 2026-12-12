@@ -43,7 +43,7 @@ func TestESIFragmentNotSharedAcrossCookies(t *testing.T) {
 	}
 
 	// The fragment must NOT have been cached under the shared key.
-	if cached, _ := engine.GetByKey(esiFragmentKey("example.com", "/widget")); cached != nil {
+	if cached, _ := engine.GetByKey(esiFragmentKeyFor("example.com", "/widget", authedReq, engine.varyKeys)); cached != nil {
 		t.Fatal("fragment rendered with cookies must not enter the shared cache")
 	}
 

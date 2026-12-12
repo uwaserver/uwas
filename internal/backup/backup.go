@@ -501,17 +501,17 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 	tr := tar.NewReader(gr)
 	var totalRead int64
 	for {
-		// Check total size limit before reading next header.
-		if totalRead >= maxTotalSize {
-			return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
-		}
-
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			return fmt.Errorf("read tar: %w", err)
+		}
+		// Reject only if a non-empty entry would push totalRead past the
+		// inclusive maxTotalSize cap (F72711).
+		if totalRead > maxTotalSize {
+			return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
 		}
 
 		// Determine output path from the archive entry name.
@@ -597,11 +597,12 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 			// Import database dump via mysql
 			if hdr.Typeflag != tar.TypeDir {
 				const maxDumpSize = 2 << 30 // 2GB
-				// Read one byte past the limit so an oversized dump is detected and
-				// rejected rather than silently truncated (which would import a
-				// corrupt database and report success). Surface read errors too,
-				// instead of discarding them and importing a partial dump.
-				data, readErr := io.ReadAll(io.LimitReader(tr, maxDumpSize+1))
+				remaining := maxTotalSize - totalRead
+				readLimit := min(maxDumpSize, remaining)
+				// Read one byte past the tighter of maxDumpSize and remaining
+				// total budget so an oversized dump is rejected before import
+				// rather than truncated or exceeding maxTotalSize (F72711).
+				data, readErr := io.ReadAll(io.LimitReader(tr, readLimit+1))
 				if readErr != nil {
 					return fmt.Errorf("read database dump from backup: %w", readErr)
 				}
@@ -609,6 +610,9 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 					return fmt.Errorf("database dump exceeds %d bytes; refusing to import a truncated dump", maxDumpSize)
 				}
 				totalRead += int64(len(data))
+				if totalRead > maxTotalSize {
+					return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
+				}
 				if len(data) > 0 {
 					if err := importDatabaseDump(data, m.logger); err != nil {
 						return fmt.Errorf("restore database: %w", err)
@@ -724,14 +728,12 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 					"path", outPath, "error", err)
 			}
 		}
-		// Read one byte past the per-file limit so an oversized entry is
-		// detected and rejected rather than silently truncated — the same
-		// convention the database-dump branch above uses. Limiting the copy to
-		// exactly maxFileSize and then testing `written >= maxFileSize` made
-		// `written` unable to exceed the limit, so a file of exactly
-		// max_file_size bytes was reported as "exceeds max size limit" and the
-		// restore aborted partway, leaving a half-restored tree.
-		limited := io.LimitReader(tr, maxFileSize+1)
+		// Read one byte past the tighter of maxFileSize and the remaining
+		// maxTotalSize budget so an oversized entry is rejected before
+		// publishing (os.Rename) rather than overwriting live files (F72711).
+		remaining := maxTotalSize - totalRead
+		readLimit := min(maxFileSize, remaining)
+		limited := io.LimitReader(tr, readLimit+1)
 		written, err := io.Copy(f, limited)
 		totalRead += written
 		if err != nil {
@@ -742,11 +744,14 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 			_ = os.Remove(tmp)
 			return fmt.Errorf("close %s: %w", outPath, err)
 		}
-		// Strictly greater: max_file_size is an inclusive maximum, so a file of
-		// exactly that size restores normally.
+		// Strictly greater: max_file_size and max_total_size are inclusive maxima.
 		if written > maxFileSize {
 			_ = os.Remove(tmp)
 			return fmt.Errorf("file %s exceeds max size limit (%d bytes)", hdr.Name, maxFileSize)
+		}
+		if totalRead > maxTotalSize {
+			_ = os.Remove(tmp)
+			return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
 		}
 		if err := os.Rename(tmp, outPath); err != nil {
 			_ = os.Remove(tmp)

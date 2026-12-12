@@ -336,33 +336,27 @@ func FixPermissions(webRoot string) (string, error) {
 		// "Constant WP_TEMP_DIR already defined" on every request.
 		hasFSMethod := strings.Contains(content, "FS_METHOD")
 		hasWPTempDir := strings.Contains(content, "WP_TEMP_DIR")
-		var added string
+		var snippet, added string
 		switch {
 		case !hasFSMethod && !hasWPTempDir:
-			content = strings.Replace(content,
-				"require_once ABSPATH",
-				"define('FS_METHOD', 'direct');\ndefine('WP_TEMP_DIR', __DIR__ . '/.tmp');\n\nrequire_once ABSPATH",
-				1)
+			snippet = "define('FS_METHOD', 'direct');\ndefine('WP_TEMP_DIR', __DIR__ . '/.tmp');\n\n"
 			added = "Added FS_METHOD=direct to WP_TEMP_DIR to wp-config.php"
 		case !hasFSMethod:
-			content = strings.Replace(content,
-				"require_once ABSPATH",
-				"define('FS_METHOD', 'direct');\n\nrequire_once ABSPATH",
-				1)
+			snippet = "define('FS_METHOD', 'direct');\n\n"
 			added = "Added FS_METHOD=direct to wp-config.php"
 		case !hasWPTempDir:
-			content = strings.Replace(content,
-				"require_once ABSPATH",
-				"define('WP_TEMP_DIR', __DIR__ . '/.tmp');\n\nrequire_once ABSPATH",
-				1)
+			snippet = "define('WP_TEMP_DIR', __DIR__ . '/.tmp');\n\n"
 			added = "Added WP_TEMP_DIR to wp-config.php"
 		}
 		if added != "" {
-			if werr := osWriteFileFn(wpConfig, []byte(content), 0600); werr != nil {
-				failed++
-				log.WriteString(fmt.Sprintf("warning: update wp-config.php failed: %v\n", werr))
-			} else {
-				log.WriteString(added + "\n")
+			if idx := findWPSettingsRequire(content); idx >= 0 {
+				content = content[:idx] + snippet + content[idx:]
+				if werr := osWriteFileFn(wpConfig, []byte(content), 0600); werr != nil {
+					failed++
+					log.WriteString(fmt.Sprintf("warning: update wp-config.php failed: %v\n", werr))
+				} else {
+					log.WriteString(added + "\n")
+				}
 			}
 		}
 	}
@@ -420,7 +414,7 @@ func SetDebugMode(webRoot string, enable bool) error {
 
 	if enable {
 		debugBlock := "define('WP_DEBUG', true);\ndefine('WP_DEBUG_LOG', true);\ndefine('WP_DEBUG_DISPLAY', true);\n\n"
-		if idx := strings.Index(content, "require_once ABSPATH"); idx >= 0 {
+		if idx := findWPSettingsRequire(content); idx >= 0 {
 			content = content[:idx] + debugBlock + content[idx:]
 		} else if idx := strings.Index(content, "/* That's all"); idx >= 0 {
 			content = content[:idx] + debugBlock + content[idx:]
@@ -429,12 +423,26 @@ func SetDebugMode(webRoot string, enable bool) error {
 		}
 	} else {
 		debugOff := "define('WP_DEBUG', false);\n\n"
-		if idx := strings.Index(content, "require_once ABSPATH"); idx >= 0 {
+		if idx := findWPSettingsRequire(content); idx >= 0 {
+			content = content[:idx] + debugOff + content[idx:]
+		} else if idx := strings.Index(content, "/* That's all"); idx >= 0 {
 			content = content[:idx] + debugOff + content[idx:]
 		}
 	}
 
 	return osWriteFileFn(configPath, []byte(content), 0600)
+}
+
+var wpSettingsRequireRE = regexp.MustCompile(`require_once\s*\(?\s*ABSPATH`)
+
+// findWPSettingsRequire returns the byte index of `require_once ABSPATH` or
+// legacy `require_once(ABSPATH` in wp-config.php, or -1 if absent (F72717).
+func findWPSettingsRequire(content string) int {
+	loc := wpSettingsRequireRE.FindStringIndex(content)
+	if loc == nil {
+		return -1
+	}
+	return loc[0]
 }
 
 // --- WordPress User Management ---

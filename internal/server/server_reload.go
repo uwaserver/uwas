@@ -177,6 +177,9 @@ func (s *Server) reload() error {
 	// The live config now shares newCfg's Domains array, which admin writers
 	// change in place, so copy what pruneDomainStats needs before unlocking.
 	liveDomains := append([]config.Domain(nil), newCfg.Domains...)
+	// Under the lock, so a preview created meanwhile is either checked against
+	// the new domains or already stored here (F72200, F72201).
+	s.dropRemovedDomainPreviews(liveDomains)
 	unlock()
 
 	// Domains and the api_key (which SFTP passwords derive from) may have

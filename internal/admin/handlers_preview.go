@@ -67,19 +67,57 @@ func (s *Server) dropPreviewsIfGone(host string) {
 		return
 	}
 	host = domainutil.NormalizeDomainHostname(host)
-	s.configMu.RLock()
-	for i := range s.config.Domains {
-		if domainutil.NormalizeDomainHostname(s.config.Domains[i].Host) == host {
-			s.configMu.RUnlock()
-			return
-		}
+	if s.previewDomainConfigured(host) {
+		return
 	}
-	s.configMu.RUnlock()
 	if n, err := s.previews.RemoveDomain(host); err != nil {
 		s.logger.Error("preview links of a removed domain not deleted", "domain", host, "error", err)
 	} else if n > 0 {
 		s.logger.Info("preview links of a removed domain deleted", "domain", host, "count", n)
 	}
+}
+
+// dropPreviewsOfRemovedDomains removes the links of every domain no longer
+// configured, after any domain change: software uninstall and clone rollback
+// remove a domain without going through delete or rename (F72204).
+func (s *Server) dropPreviewsOfRemovedDomains() {
+	if s.previews == nil {
+		return
+	}
+	s.configMu.RLock()
+	hosts := make([]string, len(s.config.Domains))
+	for i := range s.config.Domains {
+		hosts[i] = s.config.Domains[i].Host
+	}
+	s.configMu.RUnlock()
+	if n, err := s.previews.RetainDomains(hosts); err != nil {
+		s.logger.Error("preview links of removed domains not deleted", "error", err)
+	} else if n > 0 {
+		s.logger.Info("preview links of removed domains deleted", "count", n)
+	}
+}
+
+// previewDomainConfigured reports whether a configured domain has the
+// normalized name host.
+func (s *Server) previewDomainConfigured(host string) bool {
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	for i := range s.config.Domains {
+		if domainutil.NormalizeDomainHostname(s.config.Domains[i].Host) == host {
+			return true
+		}
+	}
+	return false
+}
+
+// previewAuditHost is the link's hostname for the audit log with most of the
+// token, the link's credential, masked: the audit log is readable by every
+// admin and kept on disk (F72202, as F10101 does for webhook URLs).
+func previewAuditHost(e preview.Entry) string {
+	if len(e.Token) < 8 {
+		return strings.Replace(e.Host, e.Token, "****", 1)
+	}
+	return strings.Replace(e.Host, e.Token, e.Token[:4]+"****", 1)
 }
 
 // handlePreviewCreate is POST /api/v1/domains/{host}/preview with
@@ -190,7 +228,18 @@ func (s *Server) handlePreviewCreate(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "could not create preview link: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.RecordAuditR(r, "preview.create", "domain: "+host+" host: "+e.Host+" expires: "+e.Expires.Format(time.RFC3339), true)
+	// The domain may have been deleted while this request ran (public IP
+	// detection makes outbound requests); its delete dropped the links it saw,
+	// not this one, which a domain added later under that name would inherit
+	// (F72201). Checked after the link is stored, so a delete that lands later
+	// finds it.
+	if !s.previewDomainConfigured(domainutil.NormalizeDomainHostname(host)) {
+		_, _ = s.previews.Revoke(e.Token)
+		s.RecordAuditR(r, "preview.create", "domain: "+host+" — domain removed meanwhile", false)
+		jsonError(w, "domain not found", http.StatusNotFound)
+		return
+	}
+	s.RecordAuditR(r, "preview.create", "domain: "+host+" host: "+previewAuditHost(e)+" expires: "+e.Expires.Format(time.RFC3339), true)
 	jsonResponse(w, toPreviewView(e))
 }
 
@@ -245,10 +294,10 @@ func (s *Server) handlePreviewRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.previews.Revoke(token); err != nil {
-		s.RecordAuditR(r, "preview.revoke", "domain: "+e.Domain+" host: "+e.Host+" — "+err.Error(), false)
+		s.RecordAuditR(r, "preview.revoke", "domain: "+e.Domain+" host: "+previewAuditHost(e)+" — "+err.Error(), false)
 		jsonError(w, "could not revoke preview link: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.RecordAuditR(r, "preview.revoke", "domain: "+e.Domain+" host: "+e.Host, true)
+	s.RecordAuditR(r, "preview.revoke", "domain: "+e.Domain+" host: "+previewAuditHost(e), true)
 	jsonResponse(w, map[string]string{"status": "revoked"})
 }

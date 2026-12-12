@@ -52,7 +52,7 @@ func OptimizeDatabase(webRoot string) (*DBOptimizeResult, error) {
 			log.WriteString(fmt.Sprintf("%s: list failed: %v\n", label, err))
 			return 0, false
 		}
-		all := strings.Fields(ids)
+		all := parseWPIDList(ids)
 		if len(all) == 0 {
 			return 0, true
 		}
@@ -106,4 +106,42 @@ func OptimizeDatabase(webRoot string) (*DBOptimizeResult, error) {
 		return result, fmt.Errorf("wp-cli could not run: %w", firstErr)
 	}
 	return result, nil
+}
+
+// parseWPIDList extracts positive decimal IDs from `wp ... list --format=ids`
+// output. Only lines whose whitespace-separated tokens are ALL positive
+// integers are accepted, so PHP deprecation/warning lines (e.g.
+// "PHP Deprecated: ... on line 42" returned via stderr fallback or noisy
+// plugins) can never be mistaken for post/comment IDs or CLI flags (F72716).
+func parseWPIDList(out string) []string {
+	var ids []string
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		validLine := true
+		for _, tok := range fields {
+			if !isPositiveDecimalID(tok) {
+				validLine = false
+				break
+			}
+		}
+		if validLine {
+			ids = append(ids, fields...)
+		}
+	}
+	return ids
+}
+
+func isPositiveDecimalID(s string) bool {
+	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

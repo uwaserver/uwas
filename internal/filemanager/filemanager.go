@@ -368,16 +368,41 @@ func SaveUpload(baseDir, relPath string, src io.Reader) (int64, error) {
 			return 0, fmt.Errorf("create directory for upload: %w", err)
 		}
 	}
-	// Finish reading the upload before truncating an existing destination.
+	// Finish reading the upload before touching an existing destination.
 	staged, stagedRel, err := createStaged(root, dir)
 	if err != nil {
 		return 0, err
 	}
-	defer root.Remove(stagedRel)
-	defer staged.Close()
+	committed := false
+	defer func() {
+		if !committed {
+			staged.Close()
+			root.Remove(stagedRel)
+		}
+	}()
 	n, err := io.Copy(staged, src)
 	if err != nil {
 		return n, err
+	}
+	// Replace an existing regular file atomically via Rename (like WriteFile's
+	// replaceRegular) so disk-full/EFBIG never truncates the original (F72715).
+	if old, statErr := root.Lstat(rel); statErr == nil && old.Mode().IsRegular() && canReplaceKeepingOwner(old) {
+		if uid, gid, ok := fileOwner(old); ok && os.Geteuid() == 0 {
+			if err := staged.Chown(uid, gid); err != nil {
+				return 0, err
+			}
+		}
+		if err := staged.Chmod(old.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)); err != nil {
+			return 0, err
+		}
+		if err := staged.Close(); err != nil {
+			return 0, err
+		}
+		if err := root.Rename(stagedRel, rel); err != nil {
+			return 0, err
+		}
+		committed = true
+		return n, nil
 	}
 	if _, err := staged.Seek(0, io.SeekStart); err != nil {
 		return 0, err
@@ -386,8 +411,12 @@ func SaveUpload(baseDir, relPath string, src io.Reader) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	return io.Copy(f, staged)
+	written, copyErr := io.Copy(f, staged)
+	closeErr := f.Close()
+	if copyErr != nil {
+		return written, copyErr
+	}
+	return written, closeErr
 }
 
 // createStaged creates a private temporary file in dir (relative to root).

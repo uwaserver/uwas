@@ -107,7 +107,7 @@ func TestESIFragmentCaching(t *testing.T) {
 	p.Process(body, "test.com", req, nil, 0)
 
 	// Fragment should now be cached
-	cached, status := engine.GetByKey("esi|test.com|/nav")
+	cached, status := engine.GetByKey(esiFragmentKeyFor("test.com", "/nav", req, engine.varyKeys))
 	if cached == nil || status != StatusHit {
 		t.Errorf("fragment not cached, status=%s", status)
 	}

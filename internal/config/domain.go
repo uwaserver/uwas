@@ -174,6 +174,12 @@ type PHPConfig struct {
 	// system php-fpm socket when there is one (#127). Changed through
 	// POST /api/v1/php/domains/{domain}/pool, not a domain update.
 	Pool string `yaml:"pool,omitempty" json:"pool,omitempty"`
+	// Version is the PHP version last assigned to the domain through the
+	// API. A worker UWAS starts listens on a port that says nothing about
+	// its version, so without it the next start put the domain on the first
+	// detected version (F72101). Set by the PHP assign, version and pool
+	// endpoints; an address that names its version (php8.4-fpm.sock) wins.
+	Version string `yaml:"version,omitempty" json:"version,omitempty"`
 }
 
 // PHPPoolDedicated is the php.pool value for a worker of the domain's own.

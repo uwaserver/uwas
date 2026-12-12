@@ -484,13 +484,17 @@ func (m *Manager) Stop(name string) error {
 // traffic to every other app for the whole stop.
 func (m *Manager) stop(p *process) error {
 	m.mu.Lock()
-	if p.runtimeKind == RuntimeDocker {
-		defer m.mu.Unlock()
-		return m.stopLocked(p)
-	}
 	if !p.stopped {
 		p.stopped = true
 		close(p.stopCh)
+	}
+	if p.runtimeKind == RuntimeDocker {
+		id := p.dockerID
+		p.dockerID = ""
+		name := p.name
+		m.mu.Unlock()
+		m.stopDockerContainer(name, id)
+		return nil
 	}
 	cmd := p.cmd
 	m.mu.Unlock()

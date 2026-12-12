@@ -1001,8 +1001,10 @@ func ImportDatabase(name string, sqlData []byte) error {
 
 // dumpTargetRE matches a top-level statement that picks the database a dump
 // writes to: CREATE DATABASE/SCHEMA (with mysqldump's /*!32312 IF NOT EXISTS*/
-// form) or USE, each alone on its line as dump tools write them.
-var dumpTargetRE = regexp.MustCompile("(?im)^[ \t]*(?:CREATE[ \t]+(?:DATABASE|SCHEMA)[ \t]+(?:/\\*![0-9]+[ \t]*)?(?:IF[ \t]+NOT[ \t]+EXISTS[ \t]*)?(?:\\*/[ \t]*)?|USE[ \t]+)`?([A-Za-z0-9_$-]+)`?")
+// form) or USE, each alone on its line as dump tools write them. A quoted
+// name is taken whole (MySQL allows any character but NUL in backticks, so
+// `şirket` or `shop copy` must not be skipped or cut to a prefix) (F72301).
+var dumpTargetRE = regexp.MustCompile("(?im)^[ \t]*(?:CREATE[ \t]+(?:DATABASE|SCHEMA)[ \t]+(?:/\\*![0-9]+[ \t]*)?(?:IF[ \t]+NOT[ \t]+EXISTS[ \t]*)?(?:\\*/[ \t]*)?|USE[ \t]+)(?:`((?:[^`\n]|``)+)`|([A-Za-z0-9_$-]+))")
 
 // CheckDumpTarget refuses a dump that creates or switches to a database other
 // than name. The client runs the dump as root, so phpMyAdmin's default
@@ -1011,7 +1013,13 @@ var dumpTargetRE = regexp.MustCompile("(?im)^[ \t]*(?:CREATE[ \t]+(?:DATABASE|SC
 // empty (#153).
 func CheckDumpTarget(name string, sqlData []byte) error {
 	for _, m := range dumpTargetRE.FindAllSubmatch(sqlData, -1) {
-		if other := string(m[1]); !strings.EqualFold(other, name) {
+		other := string(m[2])
+		if m[1] != nil {
+			other = strings.ReplaceAll(string(m[1]), "``", "`")
+		}
+		// Exact match: with lower_case_table_names=0 (the Linux and Docker
+		// default) New_DB and new_db are two databases (F72300).
+		if other != name {
 			return invalidInputf("this dump targets database %q (it contains CREATE DATABASE or USE %s); remove those lines, or import into %q", other, other, other)
 		}
 	}
@@ -1141,12 +1149,21 @@ func runMySQLClient(sql, host string, port int, password string, o clientOpts) (
 		if err == nil {
 			return string(out), nil
 		}
+		// A SQL statement error means the client connected and executed SQL;
+		// retrying other auth/socket fallbacks would replay the statement and
+		// mask the original error (F72703).
+		if importStatementErrRe.Match(out) {
+			return string(out), fmt.Errorf("%s error: %w — output: %s", client, err, string(out))
+		}
 
 		// Native: without -u root (let socket auth auto-detect user)
 		cmd = mysqlClient(bin, "", output...)
 		out, err = cmd.CombinedOutput()
 		if err == nil {
 			return string(out), nil
+		}
+		if importStatementErrRe.Match(out) {
+			return string(out), fmt.Errorf("%s error: %w — output: %s", client, err, string(out))
 		}
 
 		// Native: via socket explicitly
@@ -1158,6 +1175,9 @@ func runMySQLClient(sql, host string, port int, password string, o clientOpts) (
 			out, err = cmd.CombinedOutput()
 			if err == nil {
 				return string(out), nil
+			}
+			if importStatementErrRe.Match(out) {
+				return string(out), fmt.Errorf("%s error: %w — output: %s", client, err, string(out))
 			}
 		}
 

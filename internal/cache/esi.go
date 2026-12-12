@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,13 +140,17 @@ func (p *ESIProcessor) fetchFragment(host, path string, parentReq *http.Request,
 }
 
 func (p *ESIProcessor) fetchFragmentWithin(host, path string, parentReq *http.Request, tags []string, depth int, budget *esiBudget) ([]byte, error) {
-	key := esiFragmentKey(host, path)
+	var varyKeys []string
+	if p.cache != nil {
+		varyKeys = p.cache.varyKeys
+	}
+	key := esiFragmentKeyFor(host, path, parentReq, varyKeys)
 
-	// The sub-request forwards the parent's Cookie header, so a fragment
-	// rendered for a cookie-carrying request may contain per-user content.
-	// The fragment cache key is cookie-blind — such fragments must neither
-	// be served from nor stored into the shared cache.
-	shareable := parentReq == nil || parentReq.Header.Get("Cookie") == ""
+	// The sub-request forwards the parent's Cookie and Authorization headers,
+	// so a fragment rendered for a credentialed request may contain per-user
+	// content. The fragment cache key is credential-blind — such fragments must
+	// neither be served from nor stored into the shared cache (F72723).
+	shareable := parentReq == nil || (parentReq.Header.Get("Cookie") == "" && parentReq.Header.Get("Authorization") == "")
 
 	// Check cache first
 	if shareable && p.fragmentAllowed(host, path, parentReq) {
@@ -219,6 +224,39 @@ func (p *ESIProcessor) fragmentAllowed(host, path string, parentReq *http.Reques
 
 func esiFragmentKey(host, path string) string {
 	return "esi|" + host + "|" + path
+}
+
+// esiFragmentKeyFor keys an ESI fragment by scheme, normalized host, path, and
+// configured vary headers so cross-scheme and cross-variant requests cannot
+// poison each other (F72724).
+func esiFragmentKeyFor(host, path string, parentReq *http.Request, varyKeys []string) string {
+	scheme := "http"
+	if parentReq != nil && parentReq.TLS != nil {
+		scheme = "https"
+	}
+	var b strings.Builder
+	writePart := func(s string) {
+		b.WriteString(strconv.Itoa(len(s)))
+		b.WriteByte(':')
+		b.WriteString(s)
+	}
+	b.WriteString("esi:")
+	writePart(scheme)
+	writePart(NormalizeHost(host))
+	writePart(path)
+	for _, name := range varyKeys {
+		writePart(name)
+		if parentReq == nil {
+			writePart("")
+			continue
+		}
+		if strings.EqualFold(name, "Accept-Encoding") {
+			writePart(acceptEncodingClass(parentReq.Header.Get(name)))
+			continue
+		}
+		writePart(parentReq.Header.Get(name))
+	}
+	return b.String()
 }
 
 func parseFragmentTTL(headers http.Header) time.Duration {

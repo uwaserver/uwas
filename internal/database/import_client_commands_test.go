@@ -43,7 +43,7 @@ func TestDockerDBImportDisablesClientCommands(t *testing.T) {
 		script = args[len(args)-1]
 		return exec.Command("sh", "-c", "cat >/dev/null")
 	}
-	if err := DockerDBImport("db1", "shop", "CREATE TABLE t (i int);\n"); err != nil {
+	if err := DockerDBImport("db1", "shop", []byte("CREATE TABLE t (i int);\n")); err != nil {
 		t.Fatal(err)
 	}
 	if n := strings.Count(script, "--binary-mode"); n != 2 {

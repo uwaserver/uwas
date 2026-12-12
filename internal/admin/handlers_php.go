@@ -98,6 +98,22 @@ func (d *phpDeps) SetDomainFPMAddress(domain, addr string) {
 	d.s.configMu.Unlock()
 }
 
+// SetDomainPHPVersion stores php.version for domain and returns the previous
+// value; ok is false (and nothing changes) when domain is not configured
+// (F72101).
+func (d *phpDeps) SetDomainPHPVersion(domain, version string) (old string, ok bool) {
+	d.s.configMu.Lock()
+	defer d.s.configMu.Unlock()
+	for i, dom := range d.s.config.Domains {
+		if sameConfiguredHost(dom.Host, domain) {
+			old = dom.PHP.Version
+			d.s.config.Domains[i].PHP.Version = version
+			return old, true
+		}
+	}
+	return "", false
+}
+
 // SetDomainPHPPool stores php.pool for domain and returns the previous
 // value; ok is false (and nothing changes) unless domain is a PHP domain.
 func (d *phpDeps) SetDomainPHPPool(domain, pool string) (old string, ok bool) {

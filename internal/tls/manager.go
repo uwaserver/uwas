@@ -480,15 +480,10 @@ func (m *Manager) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, 
 			}
 		}
 
-		// Rate limit: max 10 on-demand certs per minute.
-		if !m.onDemandAllow() {
-			return nil, fmt.Errorf("on-demand rate limit exceeded for %s", name)
-		}
-
 		obtainCtx, cancel := context.WithTimeout(handshakeCtx, onDemandObtainTimeout)
 		defer cancel()
 
-		cert, err := m.obtainCert(obtainCtx, name, false)
+		cert, err := m.obtainOnDemandCert(obtainCtx, name)
 		if err != nil {
 			m.logger.Error("on-demand cert failed", "domain", name, "error", err)
 			if !errors.Is(err, context.Canceled) { // a dropped handshake is not the CA's verdict
@@ -603,7 +598,11 @@ func (m *Manager) ObtainCerts(ctx context.Context) {
 		}
 		for _, host := range tlsHostsForDomain(d) {
 			if _, ok := m.certs.Load(host); ok {
-				continue
+				// A held-over manual cert from a manual->auto switch still needs
+				// ACME replacement (F72725).
+				if _, isManual := m.manualCerts.Load(host); !isManual {
+					continue
+				}
 			}
 			pending = append(pending, host)
 		}
@@ -629,7 +628,8 @@ func (m *Manager) ObtainCerts(ctx context.Context) {
 		var failed []string
 		for _, host := range pending {
 			m.logger.Info("obtaining certificate", "domain", host)
-			_, err := m.obtainCert(ctx, host, false)
+			_, isManual := m.manualCerts.Load(host)
+			_, err := m.obtainCert(ctx, host, isManual)
 			if err != nil {
 				m.logger.Error("failed to obtain cert", "domain", host, "error", err)
 				failed = append(failed, host)
@@ -784,7 +784,11 @@ type CertStatusInfo struct {
 // startup retry loops pass force=false to coalesce concurrent first-
 // issuance requests onto a single ACME call.
 func (m *Manager) obtainCert(ctx context.Context, host string, force bool) (*tls.Certificate, error) {
-	return m.issueCert(ctx, host, []string{host}, force)
+	return m.issueCertWithRateLimit(ctx, host, []string{host}, force, false)
+}
+
+func (m *Manager) obtainOnDemandCert(ctx context.Context, host string) (*tls.Certificate, error) {
+	return m.issueCertWithRateLimit(ctx, host, []string{host}, false, true)
 }
 
 // issueCert runs one ACME issuance for host through the per-host
@@ -792,6 +796,10 @@ func (m *Manager) obtainCert(ctx context.Context, host string, force bool) (*tls
 // Scheduled renewal goes through here too, so it coalesces with a
 // concurrent Force Renew instead of issuing a second certificate.
 func (m *Manager) issueCert(ctx context.Context, host string, names []string, force bool) (*tls.Certificate, error) {
+	return m.issueCertWithRateLimit(ctx, host, names, force, false)
+}
+
+func (m *Manager) issueCertWithRateLimit(ctx context.Context, host string, names []string, force, rateLimitOnDemand bool) (*tls.Certificate, error) {
 	if m.acme == nil && m.acmeObtainFunc == nil {
 		return nil, fmt.Errorf("ACME client not configured")
 	}
@@ -812,12 +820,12 @@ func (m *Manager) issueCert(ctx context.Context, host string, names []string, fo
 
 	// Use singleflight so only one caller does the actual ACME issuance.
 	// Subsequent callers for the same host block until the first completes.
-	v, err, shared := m.doIssue(ctx, gVal.(*singleflight.Group), host, names, force)
+	v, err, shared := m.doIssue(ctx, gVal.(*singleflight.Group), host, names, force, rateLimitOnDemand)
 	// A forced caller that joined a non-forced flight answered from the
 	// cache got no new certificate; lead a forced flight of its own.
 	if force && err == nil && shared && prev != nil && v == prev {
 		gVal, _ = m.obtainFlight.LoadOrStore(host, &singleflight.Group{})
-		v, err, _ = m.doIssue(ctx, gVal.(*singleflight.Group), host, names, force)
+		v, err, _ = m.doIssue(ctx, gVal.(*singleflight.Group), host, names, force, rateLimitOnDemand)
 	}
 
 	if err != nil {
@@ -831,8 +839,8 @@ func (m *Manager) issueCert(ctx context.Context, host string, names []string, fo
 // sharing it, so the first caller's cancellation (a visitor dropping its
 // handshake, an admin request that ends) must not abort the order for the
 // others (F7600).
-func (m *Manager) doIssue(ctx context.Context, g *singleflight.Group, host string, names []string, force bool) (any, error, bool) {
-	flight := m.issueFlight(ctx, host, names, force)
+func (m *Manager) doIssue(ctx context.Context, g *singleflight.Group, host string, names []string, force, rateLimitOnDemand bool) (any, error, bool) {
+	flight := m.issueFlight(ctx, host, names, force, rateLimitOnDemand)
 	ch := g.DoChan("", func() (any, error) {
 		// The order ends here, whoever is still waiting for it: drop this
 		// group's map entry (and only this group's) now (F15100).
@@ -847,7 +855,7 @@ func (m *Manager) doIssue(ctx context.Context, g *singleflight.Group, host strin
 	}
 }
 
-func (m *Manager) issueFlight(ctx context.Context, host string, names []string, force bool) func() (any, error) {
+func (m *Manager) issueFlight(ctx context.Context, host string, names []string, force, rateLimitOnDemand bool) func() (any, error) {
 	return func() (res any, err error) {
 		// DoChan runs this on its own goroutine, where a panic would end the
 		// process instead of the one handshake or request that led the flight.
@@ -869,6 +877,12 @@ func (m *Manager) issueFlight(ctx context.Context, host string, names []string, 
 			}
 		}
 
+		// Rate-limit on-demand issuance once per coalesced flight, not once per
+		// concurrent handshake (F72726).
+		if rateLimitOnDemand && !m.onDemandAllow() {
+			return nil, fmt.Errorf("on-demand rate limit exceeded for %s", host)
+		}
+
 		var cert *tls.Certificate
 		var certPEM, keyPEM []byte
 		if m.acmeObtainFunc != nil {
@@ -885,6 +899,7 @@ func (m *Manager) issueFlight(ctx context.Context, host string, names []string, 
 
 		// Store in memory
 		m.certs.Store(host, cert)
+		m.manualCerts.Delete(host)
 
 		// Persist to disk
 		if err := m.storage.Save(host, cert, keyPEM, certPEM); err != nil {

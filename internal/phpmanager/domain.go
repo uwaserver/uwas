@@ -974,7 +974,8 @@ func (m *Manager) buildDomainINI(domain string, inst PHPInstall, overrides map[s
 // by any site as the web account could write extension= into a file root
 // loads at the next start.
 func (m *Manager) buildDomainINIFor(domain string, inst PHPInstall, overrides map[string]string, workerReads bool) (string, error) {
-	if inst.ConfigFile == "" && len(overrides) == 0 {
+	// Caller holds m.domainMu; tracked domains must always receive the sandbox INI (F72707).
+	if inst.ConfigFile == "" && len(overrides) == 0 && m.domainMap[domain] == nil {
 		return "", nil
 	}
 

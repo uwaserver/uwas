@@ -172,7 +172,11 @@ func (p *ResponseWriter) Write(b []byte) (int, error) {
 
 // Finish writes a buffered response.
 func (p *ResponseWriter) Finish() {
-	if !p.started || !p.buffering {
+	if !p.started {
+		p.fixHeaders()
+		return
+	}
+	if !p.buffering {
 		return
 	}
 	p.buffering = false
@@ -207,9 +211,14 @@ func (p *ResponseWriter) fixHeaders() {
 			h.Add("Set-Cookie", fixSetCookie(v))
 		}
 	}
+	// Every policy: a response can carry several (UWAS's security_headers
+	// one plus the application's), and each is enforced (F72601).
 	for _, k := range []string{"Content-Security-Policy", "Content-Security-Policy-Report-Only"} {
-		if v := h.Get(k); v != "" {
-			h.Set(k, fixCSP(v, p.rw))
+		if vs := h.Values(k); len(vs) > 0 {
+			h.Del(k)
+			for _, v := range vs {
+				h.Add(k, fixCSP(v, p.rw))
+			}
 		}
 	}
 	h.Del("Strict-Transport-Security")

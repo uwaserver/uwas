@@ -52,6 +52,9 @@ const maxS3ListBytes = 16 << 20
 func (p *S3Provider) Name() string { return "s3" }
 
 func (p *S3Provider) Upload(ctx context.Context, filename string, data io.Reader) error {
+	if err := safeBackupFilename(filename); err != nil {
+		return fmt.Errorf("s3 upload: %w", err)
+	}
 	url := p.objectURL(filename)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, data)
 	if err != nil {

@@ -12,6 +12,11 @@ func TestCheckDumpTarget(t *testing.T) {
 		"CREATE DATABASE IF NOT EXISTS `old_name` DEFAULT CHARACTER SET utf8mb4;\nUSE `old_name`;\nCREATE TABLE t (id int);",
 		"CREATE DATABASE /*!32312 IF NOT EXISTS*/ `old_name` /*!40100 DEFAULT CHARACTER SET utf8mb4 */;",
 		"-- header\nuse other;\n",
+		// F72300: another database on a case-sensitive server.
+		"CREATE DATABASE IF NOT EXISTS `New_DB`;\nUSE `New_DB`;",
+		// F72301: quoted names outside [A-Za-z0-9_$-] were skipped or cut.
+		"CREATE DATABASE `şirket` /*!40100 DEFAULT CHARACTER SET utf8mb4 */;\nUSE `şirket`;",
+		"USE `new_db copy`;",
 	}
 	for _, sql := range refused {
 		if err := CheckDumpTarget("new_db", []byte(sql)); err == nil || !errors.Is(err, ErrInvalidInput) {

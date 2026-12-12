@@ -423,7 +423,7 @@ func (r *sshReadCloser) Close() error {
 var safeBackupFilenameRe = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
 func safeBackupFilename(name string) error {
-	if name == "" || strings.Contains(name, "..") || strings.ContainsAny(name, "/\\") {
+	if name == "" || name == "." || strings.Contains(name, "..") || strings.ContainsAny(name, "/\\") {
 		return errors.New("invalid backup filename")
 	}
 	if !safeBackupFilenameRe.MatchString(name) {

@@ -870,7 +870,7 @@ func TestDockerDBImport_Success(t *testing.T) {
 	saveDockerHook(t)
 	dockerExecCommandFn = fakeDockerCmd("", 0)
 
-	if err := DockerDBImport("web", "appdb", "CREATE TABLE t(id INT);"); err != nil {
+	if err := DockerDBImport("web", "appdb", []byte("CREATE TABLE t(id INT);")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -886,7 +886,7 @@ func TestDockerDBImport_AlreadyPrefixed(t *testing.T) {
 		return fakeDockerCmd("", 0)(name, args...)
 	}
 
-	if err := DockerDBImport("uwas-db-web", "appdb", "data"); err != nil {
+	if err := DockerDBImport("uwas-db-web", "appdb", []byte("data")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if fullName != "uwas-db-web" {
@@ -898,7 +898,7 @@ func TestDockerDBImport_Error(t *testing.T) {
 	saveDockerHook(t)
 	dockerExecCommandFn = fakeDockerCmd("import boom", 1)
 
-	err := DockerDBImport("web", "appdb", "data")
+	err := DockerDBImport("web", "appdb", []byte("data"))
 	if err == nil || !strings.Contains(err.Error(), "docker import") {
 		t.Fatalf("expected docker import error, got %v", err)
 	}
@@ -944,7 +944,7 @@ func TestDockerDBImport_SingleClientNoFallbackChain(t *testing.T) {
 		return fakeDockerCmd("", 0)(name, args...)
 	}
 
-	if err := DockerDBImport("web", "appdb", "CREATE TABLE t(id INT);"); err != nil {
+	if err := DockerDBImport("web", "appdb", []byte("CREATE TABLE t(id INT);")); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	script := captured[len(captured)-1]

@@ -277,3 +277,48 @@ func TestStoreRemoveDomain(t *testing.T) {
 		t.Error("other domain's link removed")
 	}
 }
+
+// F72600: an explicit port on a real-origin URL is part of the origin. The
+// scheme defaults and the preview's own port (a published :18080) map to the
+// preview without the port being repeated; another port is another service
+// on that host and is left alone.
+func TestToPreviewRealOriginPorts(t *testing.T) {
+	rw := NewRewriter([]string{"www.example.com", "example.com"}, "www.example.com", false, ph+":18080")
+	cases := map[string]string{
+		`href="http://www.example.com:18080/wp-login.php"`:   `href="http://` + ph + `:18080/wp-login.php"`,
+		`href="https://example.com:443/"`:                    `href="http://` + ph + `:18080/"`,
+		`src="//www.example.com:80/a.js"`:                    `src="//` + ph + `:18080/a.js"`,
+		`{"u":"http:\/\/www.example.com:18080\/x"}`:          `{"u":"http:\/\/` + ph + `:18080\/x"}`,
+		`?r=http%3A%2F%2Fwww.example.com%3A18080%2Fwp-admin`: `?r=http%3A%2F%2F` + ph + `:18080%2Fwp-admin`,
+		`href="http://www.example.com:8025/mail"`:            `href="http://www.example.com:8025/mail"`,
+		`Visit http://www.example.com: it works`:             `Visit http://` + ph + `:18080: it works`,
+	}
+	for in, want := range cases {
+		if got := string(rw.ToPreview([]byte(in))); got != want {
+			t.Errorf("ToPreview(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// F72601: every Content-Security-Policy header survives (UWAS's
+// security_headers one plus one the application adds); only the directives
+// that push to HTTPS go.
+func TestResponseWriterKeepsEveryCSP(t *testing.T) {
+	rec := httptest.NewRecorder()
+	pw := NewResponseWriter(rec, testRewriter(), http.MethodGet)
+	pw.Header().Add("Content-Security-Policy", "default-src 'self'; upgrade-insecure-requests")
+	pw.Header().Add("Content-Security-Policy", "frame-ancestors 'none'")
+	pw.Header().Add("Content-Security-Policy-Report-Only", "img-src https://www.example.com")
+	pw.Header().Add("Content-Security-Policy-Report-Only", "script-src 'self'; block-all-mixed-content")
+	pw.Header().Set("Content-Type", "text/html")
+	pw.WriteHeader(http.StatusOK)
+	_, _ = pw.Write([]byte("<p>hi</p>"))
+	pw.Finish()
+	h := rec.Result().Header
+	if got := h.Values("Content-Security-Policy"); len(got) != 2 || got[0] != "default-src 'self'" || got[1] != "frame-ancestors 'none'" {
+		t.Errorf("CSP %q", got)
+	}
+	if got := h.Values("Content-Security-Policy-Report-Only"); len(got) != 2 || got[0] != "img-src http://"+ph || got[1] != "script-src 'self'" {
+		t.Errorf("CSP-Report-Only %q", got)
+	}
+}

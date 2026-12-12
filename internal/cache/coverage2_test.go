@@ -531,7 +531,7 @@ func TestESIFetchDefaultTTL(t *testing.T) {
 		t.Fatalf("got %q, want FRAG", out)
 	}
 	// Fragment cached with the default TTL (~60s, fresh).
-	cached, status := engine.GetByKey(esiFragmentKey("h", "/noheader"))
+	cached, status := engine.GetByKey(esiFragmentKeyFor("h", "/noheader", req, engine.varyKeys))
 	if cached == nil || status != StatusHit {
 		t.Fatalf("expected cached fragment, status=%q", status)
 	}
@@ -692,7 +692,8 @@ func TestESIFetchFragmentCachedRecursive(t *testing.T) {
 	p := NewESIProcessor(engine, fetcher, nil, 5)
 
 	// Pre-seed the outer fragment in cache with a body that contains ESI.
-	outerKey := esiFragmentKey("h", "/outer")
+	req := httptest.NewRequest("GET", "/", nil)
+	outerKey := esiFragmentKeyFor("h", "/outer", req, engine.varyKeys)
 	engine.SetByKey(outerKey, &CachedResponse{
 		StatusCode: 200,
 		Headers:    http.Header{},
@@ -702,7 +703,6 @@ func TestESIFetchFragmentCachedRecursive(t *testing.T) {
 	})
 
 	body := []byte(`<!--esi <esi:include src="/outer" /> -->`)
-	req := httptest.NewRequest("GET", "/", nil)
 	out, err := p.Process(body, "h", req, nil, 0)
 	if err != nil {
 		t.Fatal(err)

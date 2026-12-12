@@ -429,8 +429,16 @@ func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder)
 
 	for key, val := range replacements {
 		// Match: define('DB_NAME', 'anything'); in single- or double-quoted form,
-		// with optional whitespace inside the parentheses.
-		loc := regexp.MustCompile(`define\(\s*['"]` + key + `['"]\s*,\s*`).FindStringIndex(content)
+		// with optional whitespace inside the parentheses. Skip matches inside
+		// PHP comments so a commented-out define never shadows the active one (F72722).
+		re := regexp.MustCompile(`define\(\s*['"]` + key + `['"]\s*,\s*`)
+		var loc []int
+		for _, cand := range re.FindAllStringIndex(content, -1) {
+			if !isInsidePHPComment(content, cand[0]) {
+				loc = cand
+				break
+			}
+		}
 		if loc == nil {
 			continue
 		}
@@ -487,4 +495,53 @@ func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder)
 	}
 	log.WriteString("wp-config.php updated with local DB credentials\n")
 	return nil
+}
+
+// isInsidePHPComment reports whether byte offset pos in src lies inside a PHP
+// line comment (// or #) or block comment (/* ... */), while respecting
+// single- and double-quoted PHP string literals (F72722).
+func isInsidePHPComment(src string, pos int) bool {
+	for i := 0; i < pos && i < len(src); {
+		switch src[i] {
+		case '\'', '"':
+			q := src[i]
+			i++
+			for i < len(src) {
+				if src[i] == '\\' {
+					i += 2
+					continue
+				}
+				if src[i] == q {
+					i++
+					break
+				}
+				i++
+			}
+		case '#':
+			nl := strings.IndexByte(src[i:], '\n')
+			if nl < 0 || i+nl >= pos {
+				return true
+			}
+			i += nl + 1
+		case '/':
+			if i+1 < len(src) && src[i+1] == '/' {
+				nl := strings.IndexByte(src[i:], '\n')
+				if nl < 0 || i+nl >= pos {
+					return true
+				}
+				i += nl + 1
+			} else if i+1 < len(src) && src[i+1] == '*' {
+				end := strings.Index(src[i+2:], "*/")
+				if end < 0 || i+2+end+2 > pos {
+					return true
+				}
+				i += 2 + end + 2
+			} else {
+				i++
+			}
+		default:
+			i++
+		}
+	}
+	return false
 }

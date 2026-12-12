@@ -895,7 +895,9 @@ func (m *Manager) updateUser(username string, updates *User, keepAdmin bool) err
 	if !exists {
 		return ErrUserNotFound
 	}
-	if keepAdmin && updates.EnabledSet && !updates.Enabled && user.Role == RoleAdmin && user.Enabled &&
+	disabling := updates.EnabledSet && !updates.Enabled
+	demoting := updates.Role != "" && isValidRole(updates.Role) && updates.Role != RoleAdmin
+	if keepAdmin && (disabling || demoting) && user.Role == RoleAdmin && user.Enabled &&
 		!m.otherEnabledAdminLocked(user) {
 		return ErrLastAdmin
 	}
@@ -1086,12 +1088,17 @@ func (m *Manager) VerifyPassword(username, password string) error {
 	m.mu.RLock()
 	user, exists := m.users[username]
 	var hash string
+	var enabled bool
 	if exists {
 		hash = user.Password
+		enabled = user.Enabled
 	}
 	m.mu.RUnlock()
 	if !exists {
 		return errors.New("user not found")
+	}
+	if !enabled {
+		return errors.New("account disabled")
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
@@ -1121,12 +1128,17 @@ func (m *Manager) ChangePassword(username, currentPassword, newPassword string) 
 	m.mu.RLock()
 	user, exists := m.users[username]
 	var oldHash string
+	var enabled bool
 	if exists {
 		oldHash = user.Password
+		enabled = user.Enabled
 	}
 	m.mu.RUnlock()
 	if !exists {
 		return errors.New("user not found")
+	}
+	if !enabled {
+		return errors.New("account disabled")
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(oldHash), []byte(currentPassword)); err != nil {
@@ -1142,10 +1154,13 @@ func (m *Manager) ChangePassword(username, currentPassword, newPassword string) 
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// The user may have been deleted or had the password changed while bcrypt
-	// ran without m.mu; do not overwrite that with a change authorised against
-	// the old hash.
-	if current, ok := m.users[username]; !ok || current != user || current.Password != oldHash {
+	// The user may have been deleted, disabled, or had the password changed
+	// while bcrypt ran without m.mu; do not overwrite that with a change
+	// authorised against the old hash (F72709).
+	if current, ok := m.users[username]; !ok || current != user || !current.Enabled || current.Password != oldHash {
+		if current, ok := m.users[username]; ok && current == user && !current.Enabled {
+			return errors.New("account disabled")
+		}
 		return errors.New("invalid current password")
 	}
 	user.Password = string(hash)

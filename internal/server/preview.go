@@ -92,6 +92,25 @@ func previewAuthority(entry preview.Entry, reqHost string) string {
 	return entry.Host
 }
 
+// dropRemovedDomainPreviews deletes the preview links of domains that are no
+// longer configured (F72200): the panel's delete and rename drop them, but a
+// domain removed from the config file and reloaded kept them, and the same
+// name added again, perhaps for another customer, was served on the old link.
+func (s *Server) dropRemovedDomainPreviews(domains []config.Domain) {
+	if s.previews == nil {
+		return
+	}
+	hosts := make([]string, len(domains))
+	for i := range domains {
+		hosts[i] = domains[i].Host
+	}
+	if n, err := s.previews.RetainDomains(hosts); err != nil {
+		s.logger.Error("preview links of removed domains not deleted", "error", err)
+	} else if n > 0 {
+		s.logger.Info("preview links of removed domains deleted", "count", n)
+	}
+}
+
 func previewGone(w http.ResponseWriter, msg string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/plain; charset=utf-8")

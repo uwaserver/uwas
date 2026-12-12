@@ -201,9 +201,10 @@ func TestESIProcessBadInnerRef(t *testing.T) {
 // with recursive processing when the cached fragment contains ESI markers.
 func TestESIFetchFragmentCacheHitRecursive(t *testing.T) {
 	engine := &Engine{memory: NewMemoryCache(1 << 20)}
+	req := httptest.NewRequest("GET", "/", nil)
 	// Pre-cache a fragment that contains nested ESI
 	nestedContent := []byte(`<!--esi <esi:include src="/inner" /> -->`)
-	engine.SetByKey("esi|example.com|/page", &CachedResponse{
+	engine.SetByKey(esiFragmentKeyFor("example.com", "/page", req, engine.varyKeys), &CachedResponse{
 		StatusCode: 200,
 		Headers:    http.Header{"Cache-Control": {"max-age=300"}},
 		Body:       nestedContent,
@@ -213,7 +214,7 @@ func TestESIFetchFragmentCacheHitRecursive(t *testing.T) {
 
 	// Also cache the inner fragment
 	innerContent := []byte(`inner content`)
-	engine.SetByKey("esi|example.com|/inner", &CachedResponse{
+	engine.SetByKey(esiFragmentKeyFor("example.com", "/inner", req, engine.varyKeys), &CachedResponse{
 		StatusCode: 200,
 		Headers:    http.Header{"Cache-Control": {"max-age=300"}},
 		Body:       innerContent,
@@ -223,7 +224,6 @@ func TestESIFetchFragmentCacheHitRecursive(t *testing.T) {
 
 	fetcher := &mockFetcher{fragments: nil}
 	p := NewESIProcessor(engine, fetcher, nil, 10)
-	req := httptest.NewRequest("GET", "/", nil)
 
 	// The fetchFragment should find the cached /page, see it has ESI markers,
 	// and recursively process them.

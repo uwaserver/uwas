@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -260,9 +261,20 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 			continue
 		}
 
+		// Refuse to overwrite an existing non-empty target schema (matching
+		// migrateDBReal and importCPanelDatabases, F72720).
+		if n, err := migrateRootCount(bin, fmt.Sprintf(
+			"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='%s'", sqlString(dstDB))); err != nil {
+			return fmt.Errorf("check target database %q: %w", dstDB, err)
+		} else if count, perr := strconv.Atoi(n); perr == nil && count > 0 {
+			return fmt.Errorf("target database %q already has tables and is not overwritten", dstDB)
+		}
+
 		// Create target database
-		execCommandFn(bin, "-u", "root", "-e",
-			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(dstDB))).Run()
+		if err := execCommandFn(bin, "-u", "root", "-e",
+			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(dstDB))).Run(); err != nil {
+			return fmt.Errorf("create database %q: %w", dstDB, err)
+		}
 
 		// Create user if provided
 		if user != "" && pass != "" {

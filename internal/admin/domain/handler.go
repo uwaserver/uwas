@@ -443,38 +443,7 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 
 	// PHP auto-assign
 	if d.Type == "php" {
-		mgr := h.deps.PHPManager()
-		if mgr != nil {
-			phpStatus := mgr.Status()
-			if len(phpStatus) == 0 {
-				_ = mgr.Detect()
-				phpStatus = mgr.Status()
-			}
-			if len(phpStatus) > 0 {
-				version := phpStatus[0].Version
-				for _, st := range phpStatus {
-					if strings.Contains(st.SAPI, "fpm") && st.Running {
-						version = st.Version
-						break
-					}
-				}
-				// The FPM address picked in Add Domain names an engine: assign
-				// that one. It was overwritten with the first running FPM, so a
-				// site meant for 8.5 landed on 8.4 (#140). An address that is no
-				// detected engine (the templates' 127.0.0.1:9000 placeholder)
-				// keeps the automatic choice.
-				if v := versionForRequestedFPM(d.PHP.FPMAddress, phpStatus); v != "" {
-					version = v
-				}
-				mgr.SetDomainPool(d.Host, d.PHP.Pool == config.PHPPoolDedicated)
-				if inst, err := mgr.AssignDomainWithRoot(d.Host, version, d.Root); err == nil {
-					d.PHP.FPMAddress = inst.ListenAddr
-					if err := mgr.StartDomain(d.Host); err != nil {
-						h.deps.LogWarn("PHP auto-start failed", "domain", d.Host, "error", err)
-					}
-				}
-			}
-		}
+		h.assignPHP(&d)
 	}
 
 	if d.Type == "app" {
@@ -926,11 +895,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	cfg := h.deps.ConfigPtr()
 	found := false
 	var replaced []string
-	var oldHost string
+	var oldHost, oldType string
 	updateIndex := findDomainIndex(cfg.Domains, host)
 	for i, existing := range cfg.Domains {
 		if i == updateIndex {
 			oldHost = existing.Host
+			oldType = existing.Type
 			merged := config.MergeDomain(existing, d, patchFields, replaceMode)
 			domainutil.NormalizeDomainHostnames(&merged)
 			// Redirect domains cannot have aliases
@@ -1053,6 +1023,26 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The edit form can change the type. A domain made php gets a worker as
+	// Add gives one; one that is no longer php loses its worker as Delete
+	// drops it (F51100). Both were left to the next start (F72501, F72502).
+	if d.Type == "php" && oldType != "php" {
+		if h.assignPHP(&d) {
+			h.deps.LockConfig()
+			cfg := h.deps.ConfigPtr()
+			if i := findDomainIndex(cfg.Domains, d.Host); i >= 0 && cfg.Domains[i].Host == d.Host {
+				cfg.Domains[i].PHP.FPMAddress = d.PHP.FPMAddress
+				cfg.Domains[i].PHP.Version = d.PHP.Version
+			}
+			h.deps.UnlockConfig()
+		}
+	} else if oldType == "php" && d.Type != "php" {
+		if mgr := h.deps.PHPManager(); mgr != nil {
+			_ = mgr.StopDomain(oldHost)
+			mgr.UnassignDomain(oldHost)
+		}
+	}
+
 	perr := h.notifyChange()
 	// The domain is now saved under its new host; the file under the old one
 	// would bring the old site back at the next start (F64100). It goes only
@@ -1077,6 +1067,52 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResponse(w, d)
+}
+
+// assignPHP gives the php domain d a worker and sets d.PHP.FPMAddress and
+// d.PHP.Version (F72101) to it. It reports false when none was assigned.
+func (h *Handler) assignPHP(d *config.Domain) bool {
+	mgr := h.deps.PHPManager()
+	if mgr == nil {
+		return false
+	}
+	phpStatus := mgr.Status()
+	if len(phpStatus) == 0 {
+		_ = mgr.Detect()
+		phpStatus = mgr.Status()
+	}
+	if len(phpStatus) == 0 {
+		return false
+	}
+	version := phpStatus[0].Version
+	for _, st := range phpStatus {
+		if strings.Contains(st.SAPI, "fpm") && st.Running {
+			version = st.Version
+			break
+		}
+	}
+	// The FPM address picked in Add Domain names an engine: assign
+	// that one. It was overwritten with the first running FPM, so a
+	// site meant for 8.5 landed on 8.4 (#140). An address that is no
+	// detected engine (the templates' 127.0.0.1:9000 placeholder)
+	// keeps the automatic choice.
+	if v := versionForRequestedFPM(d.PHP.FPMAddress, phpStatus); v != "" {
+		version = v
+	}
+	mgr.SetDomainPool(d.Host, d.PHP.Pool == config.PHPPoolDedicated)
+	inst, err := mgr.AssignDomainWithRoot(d.Host, version, d.Root)
+	if err != nil {
+		return false
+	}
+	d.PHP.FPMAddress = inst.ListenAddr
+	// A worker UWAS starts listens on a port that names no version; without
+	// php.version the next start put the site on the first detected one
+	// (F72500).
+	d.PHP.Version = version
+	if err := mgr.StartDomain(d.Host); err != nil {
+		h.deps.LogWarn("PHP auto-start failed", "domain", d.Host, "error", err)
+	}
+	return true
 }
 
 // movePHPAssignment re-keys a renamed domain's PHP assignment from oldHost to

@@ -540,9 +540,18 @@ func (m *Manager) stopDockerLocked(p *process) error {
 	if p.dockerID == "" {
 		return nil
 	}
-	cname := containerName(p.name)
 	id := p.dockerID
 	p.dockerID = ""
+	m.stopDockerContainer(p.name, id)
+	return nil
+}
+
+// stopDockerContainer runs `docker stop` without requiring m.mu (F72730).
+func (m *Manager) stopDockerContainer(name, id string) {
+	if id == "" {
+		return
+	}
+	cname := containerName(name)
 
 	// Use the name (stable) rather than the id (could already be
 	// gone from a daemon-side gc) — both work but the name is what
@@ -553,12 +562,11 @@ func (m *Manager) stopDockerLocked(p *process) error {
 	if err := cmd.Run(); err != nil {
 		if m.logger != nil {
 			m.logger.Warn("apps: docker stop failed",
-				"app", p.name, "id", id, "error", err, "stderr", strings.TrimSpace(stderr.String()))
+				"app", name, "id", id, "error", err, "stderr", strings.TrimSpace(stderr.String()))
 		}
 		// Don't return the error — the container may have already
 		// exited and we want Stop() to be idempotent.
 	} else if m.logger != nil {
-		m.logger.Info("apps: docker container stopped", "app", p.name, "container", cname)
+		m.logger.Info("apps: docker container stopped", "app", name, "container", cname)
 	}
-	return nil
 }

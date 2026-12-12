@@ -1369,6 +1369,7 @@ func (s *Server) notifyDomainChangeErr() error {
 	if s.onDomainChange != nil {
 		s.onDomainChange()
 	}
+	s.dropPreviewsOfRemovedDomains()
 	// Persist config to disk so changes survive restart.
 	if err := s.persistConfig(); err != nil {
 		s.logger.Error("failed to persist config after domain change", "error", err)

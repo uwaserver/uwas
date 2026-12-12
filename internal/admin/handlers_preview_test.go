@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/uwaserver/uwas/internal/auth"
 	"github.com/uwaserver/uwas/internal/config"
@@ -209,5 +210,66 @@ func TestPreviewLinksDroppedWithDomain(t *testing.T) {
 	previewDo(s, http.MethodDelete, "/api/v1/domains/nope.example.com?confirm=true", "", auth.RoleAdmin)
 	if _, ok := s.previews.Get(keep.Token); !ok {
 		t.Error("unrelated delete dropped a link")
+	}
+}
+
+// F72201: a domain deleted while a create request for it is still running
+// (public IP detection makes outbound requests) must not be left with a link
+// that a domain added later under the same name would inherit.
+func TestPreviewCreateRacingDomainDelete(t *testing.T) {
+	s := newPreviewEnv(t, ":80")
+	s.configPath = filepath.Join(t.TempDir(), "uwas.yaml")
+	if err := s.persistConfig(); err != nil {
+		t.Fatal(err)
+	}
+	old := previewPublicIP
+	previewPublicIP = func() string {
+		previewPublicIP = old
+		if rec := previewDo(s, http.MethodDelete, "/api/v1/domains/shop.example.com?confirm=true", "", auth.RoleAdmin); rec.Code != http.StatusOK {
+			t.Fatalf("delete domain: %d %s", rec.Code, rec.Body.String())
+		}
+		return old()
+	}
+	if rec := previewDo(s, http.MethodPost, "/api/v1/domains/shop.example.com/preview", `{}`, auth.RoleAdmin); rec.Code != http.StatusNotFound {
+		t.Errorf("create for a domain deleted meanwhile: %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	for _, e := range s.previews.List() {
+		if e.Domain == "shop.example.com" {
+			t.Errorf("link stored for the deleted domain: %+v", e)
+		}
+	}
+	// The next create, with the domain still there, works.
+	if rec := previewDo(s, http.MethodPost, "/api/v1/domains/other.example.com/preview", `{}`, auth.RoleAdmin); rec.Code != http.StatusOK {
+		t.Errorf("create after the race: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// F72204: a domain removed by a panel path other than delete/rename (software
+// uninstall, clone rollback) loses its preview links too, so the same name
+// added again is not served on an old link.
+func TestPreviewLinksDroppedOnSoftwareDetach(t *testing.T) {
+	s := newPreviewEnv(t, "0.0.0.0:8080")
+	s.configMu.Lock()
+	s.config.Domains = append(s.config.Domains, config.Domain{
+		Host: "app.example.com", Type: "proxy",
+		Proxy: config.ProxyConfig{Upstreams: []config.Upstream{{Address: "http://127.0.0.1:9123"}}},
+	})
+	s.configMu.Unlock()
+	app, err := s.previews.Create("app.example.com", "203-0-113-7.sslip.io", "8080", "admin", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.previews.Create("other.example.com", "203-0-113-7.sslip.io", "8080", "admin", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s.detachSoftwareDomain("app.example.com", 9123)
+
+	if _, ok := s.previews.Get(app.Token); ok {
+		t.Error("link of the domain the uninstall removed survived")
+	}
+	if _, ok := s.previews.Get(other.Token); !ok {
+		t.Error("link of a domain still configured was dropped")
 	}
 }

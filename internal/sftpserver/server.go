@@ -320,6 +320,10 @@ func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, perms *
 			continue
 		}
 		req.Reply(true, nil)
+		// Drain any subsequent channel requests (keepalive, window-change,
+		// etc.) so x/crypto/ssh mux.loop() cannot block on ch.incomingRequests
+		// and deadlock Server.Shutdown() (F72713).
+		go ssh.DiscardRequests(reqs)
 
 		root := perms.Extensions["root"]
 		readOnly := perms.Extensions["read_only"] == "true"
@@ -472,8 +476,10 @@ func (s *Server) serveSFTPChecked(ch ssh.Channel, root string, readOnly bool, va
 			sess.sendVersion()
 		case sshFXPRealPath:
 			sess.handleRealPath(id, payload)
-		case sshFXPStat, sshFXPLStat:
-			sess.handleStat(id, payload)
+		case sshFXPStat:
+			sess.handleStat(id, payload, true)
+		case sshFXPLStat:
+			sess.handleStat(id, payload, false)
 		case sshFXPFStat:
 			sess.handleFStat(id, payload)
 		case sshFXPOpenDir:
@@ -854,19 +860,35 @@ func resolveDotDot(p string) (string, bool) {
 	return "/" + strings.Join(parts, "/"), true
 }
 
-func (sess *sftpSession) handleStat(id uint32, payload []byte) {
+func (sess *sftpSession) handleStat(id uint32, payload []byte, follow bool) {
 	path, _ := readString(payload)
 	safe := sess.safePath(path)
+	if !follow && safe == "" {
+		// LSTAT inspects the link entry itself (matching handleRemove/handleRename),
+		// so dangling or outside-pointing symlinks inside the chroot are stat-able (F72714).
+		safe = sess.symlinkEntry(path)
+	}
 	if safe == "" {
 		sess.sendStatus(id, sshFXPermissionDenied, "access denied")
 		return
 	}
-	rh, rel, err := sess.containedFollow(safe)
-	if err != nil {
-		sess.sendStatus(id, sshFXNoSuchFile, "not found")
-		return
+	var (
+		rh   *os.Root
+		rel  string
+		err  error
+		info os.FileInfo
+	)
+	if follow {
+		rh, rel, err = sess.containedFollow(safe)
+		if err == nil {
+			info, err = rh.Stat(rel)
+		}
+	} else {
+		rh, rel, err = sess.containedAt(safe, false)
+		if err == nil {
+			info, err = rh.Lstat(rel)
+		}
 	}
-	info, err := rh.Stat(rel)
 	if err != nil {
 		sess.sendStatus(id, sshFXNoSuchFile, "not found")
 		return

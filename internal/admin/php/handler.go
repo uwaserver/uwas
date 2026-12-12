@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/uwaserver/uwas/internal/auth"
 	"github.com/uwaserver/uwas/internal/config"
@@ -63,6 +64,11 @@ type TaskInfo struct {
 // Handler holds PHP admin API handlers.
 type Handler struct {
 	deps Deps
+	// poolMu runs one pool change at a time. A change stores php.pool, sets
+	// the manager's pool flag and then moves the worker; a second change
+	// running in between left the config on one pool and the domain on the
+	// other (F72100).
+	poolMu sync.Mutex
 }
 
 // New creates a PHP Handler.
@@ -71,6 +77,18 @@ func New(deps Deps) *Handler {
 }
 
 // ── Helpers ──
+
+// setDomainVersion stores php.version for domain, so the next start assigns
+// the same version (F72101). It returns the previous value; ok is false when
+// the server cannot store it or does not know the domain.
+func (h *Handler) setDomainVersion(domain, version string) (old string, ok bool) {
+	if v, can := h.deps.(interface {
+		SetDomainPHPVersion(domain, version string) (string, bool)
+	}); can {
+		return v.SetDomainPHPVersion(domain, version)
+	}
+	return "", false
+}
 
 func jsonResponse(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -495,6 +513,7 @@ func (h *Handler) DomainAssign(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	h.setDomainVersion(req.Domain, dp.Version)
 	h.deps.SetDomainFPMAddress(req.Domain, dp.ListenAddr)
 	if err := h.deps.PersistConfig(); err != nil {
 		h.deps.LogWarn("PHP assign persist failed", "domain", req.Domain, "error", err)
@@ -580,9 +599,13 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusConflict)
 		return
 	}
+	prevVersion, versionSet := h.setDomainVersion(domain, dp.Version)
 	h.deps.SetDomainFPMAddress(domain, dp.ListenAddr)
 	if err := h.deps.PersistConfig(); err != nil {
 		restoreOld()
+		if versionSet {
+			h.setDomainVersion(domain, prevVersion)
+		}
 		h.deps.RecordAudit(r, "php.change_version", domain+": "+err.Error(), false)
 		jsonError(w, "failed to persist config", http.StatusInternalServerError)
 		return
@@ -628,6 +651,8 @@ func (h *Handler) DomainChangePool(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, `pool must be "shared" or "dedicated"`, http.StatusBadRequest)
 		return
 	}
+	h.poolMu.Lock()
+	defer h.poolMu.Unlock()
 	want := req.Pool == config.PHPPoolDedicated
 	stored := ""
 	if want {
@@ -681,7 +706,13 @@ func (h *Handler) DomainChangePool(w http.ResponseWriter, r *http.Request) {
 		}
 		return dp, nil
 	}
+	// The address of a worker of the domain's own names no version: store
+	// it, or the next start moves the domain to the default one (F72101).
+	prevVersion, versionSet := h.setDomainVersion(domain, old.Version)
 	restoreOld := func() {
+		if versionSet {
+			h.setDomainVersion(domain, prevVersion)
+		}
 		cfg.SetDomainPHPPool(domain, oldPool)
 		mgr.SetDomainPool(domain, wasDedicated)
 		mgr.UnassignDomain(domain)

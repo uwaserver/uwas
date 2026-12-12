@@ -97,6 +97,7 @@ type Server struct {
 	// globalRL is the swappable global.rate_limit stage of the chain.
 	globalRL *globalRateLimit
 	httpSrv  *http.Server
+	httpsMu  sync.Mutex // guards dynamic HTTPS startup and shutdown access to httpsSrv (F72706)
 	httpsSrv *http.Server
 	h3srv    *http3.Server
 	ctx      context.Context
@@ -499,16 +500,16 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 			s.pruneDomainStats(domains)
 
 			// Start HTTPS listener dynamically if a new SSL domain was added
-			// and HTTPS isn't running yet.
-			if s.httpsSrv == nil {
-				for _, d := range domains {
-					if d.SSL.Mode == "auto" || d.SSL.Mode == "manual" {
+			// and HTTPS isn't running yet (synchronized inside startHTTPS, F72706).
+			for _, d := range domains {
+				if d.SSL.Mode == "auto" || d.SSL.Mode == "manual" {
+					if !s.hasHTTPS() {
 						s.logger.Info("SSL domain added — starting HTTPS listener")
 						if err := s.startHTTPS(); err != nil {
 							s.logger.Error("failed to start HTTPS", "error", err)
 						}
-						break
 					}
+					break
 				}
 			}
 		})
@@ -884,6 +885,13 @@ func (s *Server) SetConfigPath(path string) {
 	s.unknownHosts.SetPersistPath(blockedPath)
 	if err := s.previews.SetPath(filepath.Join(filepath.Dir(path), "previews.json")); err != nil {
 		s.logger.Error("website preview links not loaded", "error", err)
+	} else {
+		// A domain removed from the config while UWAS was stopped keeps no
+		// links (F72203).
+		s.cfgMu().RLock()
+		domains := append([]config.Domain(nil), s.config.Domains...)
+		s.cfgMu().RUnlock()
+		s.dropRemovedDomainPreviews(domains)
 	}
 
 	if s.admin != nil {
@@ -1327,32 +1335,50 @@ func (s *Server) startHTTP() error {
 	return nil
 }
 
-func (s *Server) startHTTPS() error {
-	addr := s.config.Global.HTTPSListen
-	tlsCfg := s.tlsMgr.TLSConfig()
+func (s *Server) hasHTTPS() bool {
+	s.httpsMu.Lock()
+	defer s.httpsMu.Unlock()
+	return s.httpsSrv != nil
+}
 
-	s.httpsSrv = &http.Server{
-		Handler:           writeProgress(s.configuredHostsOnly(s.handler), s.config.Global.Timeouts.Write.Duration),
-		TLSConfig:         tlsCfg,
-		ReadTimeout:       s.config.Global.Timeouts.Read.Duration,
-		ReadHeaderTimeout: s.config.Global.Timeouts.ReadHeader.Duration,
-		WriteTimeout:      s.config.Global.Timeouts.Write.Duration,
-		IdleTimeout:       s.config.Global.Timeouts.Idle.Duration,
-		MaxHeaderBytes:    s.config.Global.Timeouts.MaxHeaderBytes,
-		ErrorLog:          s.logger.StdLogger(),
+func (s *Server) startHTTPS() error {
+	s.httpsMu.Lock()
+	defer s.httpsMu.Unlock()
+	if s.httpsSrv != nil {
+		return nil
 	}
+
+	s.cfgMu().RLock()
+	addr := s.config.Global.HTTPSListen
+	timeouts := s.config.Global.Timeouts
+	proxyProtocol := s.config.Global.ProxyProtocol
+	s.cfgMu().RUnlock()
+
+	tlsCfg := s.tlsMgr.TLSConfig()
 
 	tcpLn, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
 
+	srv := &http.Server{
+		Handler:           writeProgress(s.configuredHostsOnly(s.handler), timeouts.Write.Duration),
+		TLSConfig:         tlsCfg,
+		ReadTimeout:       timeouts.Read.Duration,
+		ReadHeaderTimeout: timeouts.ReadHeader.Duration,
+		WriteTimeout:      timeouts.Write.Duration,
+		IdleTimeout:       timeouts.Idle.Duration,
+		MaxHeaderBytes:    timeouts.MaxHeaderBytes,
+		ErrorLog:          s.logger.StdLogger(),
+	}
+	s.httpsSrv = srv
+
 	// Guard first, so a blocked source is dropped before the PROXY header is
 	// read and long before the TLS handshake starts.
 	var ln net.Listener = s.guardListener(tcpLn)
 
 	// Wrap with PROXY protocol if enabled (HAProxy, Cloudflare, etc.)
-	if s.config.Global.ProxyProtocol {
+	if proxyProtocol {
 		ln = newProxyProtoListener(ln)
 	}
 	ln = tls.NewListener(ln, tlsCfg)
@@ -1362,7 +1388,7 @@ func (s *Server) startHTTPS() error {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		if err := s.httpsSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			s.logger.Error("https serve error", "error", err)
 		}
 	}()
@@ -1578,8 +1604,11 @@ func (s *Server) shutdown() {
 			s.logger.Warn("http shutdown error", "error", err)
 		}
 	}
-	if s.httpsSrv != nil {
-		if err := s.httpsSrv.Shutdown(ctx); err != nil {
+	s.httpsMu.Lock()
+	httpsSrv := s.httpsSrv
+	s.httpsMu.Unlock()
+	if httpsSrv != nil {
+		if err := httpsSrv.Shutdown(ctx); err != nil {
 			s.logger.Warn("https shutdown error", "error", err)
 		}
 	}
@@ -1715,7 +1744,10 @@ func (s *Server) FragmentAllowed(host, path string, parentReq *http.Request) boo
 	if domain == nil || domain.Root == "" {
 		return true
 	}
-	req, _ := http.NewRequestWithContext(parentReq.Context(), "GET", path, nil)
+	req, err := http.NewRequestWithContext(parentReq.Context(), "GET", path, nil)
+	if err != nil {
+		return false
+	}
 	req.Host = host
 	req.URL.Path = fragmentURLPath(path)
 	req.RemoteAddr = parentReq.RemoteAddr
@@ -1812,7 +1844,8 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 			s.logger.Warn("configured PHP address unreachable, re-assigning", "domain", d.Host, "address", d.PHP.FPMAddress)
 		}
 
-		inst, err := assignPHPForDomain(phpMgr, d, defaultVer, s.logger)
+		version := configuredPHPVersion(d.PHP.Version, status, defaultVer)
+		inst, err := assignPHPForDomain(phpMgr, d, version, s.logger)
 		if err != nil {
 			continue // already assigned, or start failed (logged)
 		}
@@ -1823,8 +1856,22 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 				break
 			}
 		}
-		s.logger.Info("PHP assigned to domain", "domain", d.Host, "version", defaultVer, "listen", inst.ListenAddr)
+		s.logger.Info("PHP assigned to domain", "domain", d.Host, "version", version, "listen", inst.ListenAddr)
 	}
+}
+
+// configuredPHPVersion returns the installed, enabled version that php.version
+// names ("8.4" or "8.4.19"), or defaultVer when it names none (F72101).
+func configuredPHPVersion(want string, status []phpmanager.PHPStatus, defaultVer string) string {
+	if want == "" {
+		return defaultVer
+	}
+	for _, st := range status {
+		if !st.Disabled && (st.Version == want || strings.HasPrefix(st.Version, want+".")) {
+			return st.Version
+		}
+	}
+	return defaultVer
 }
 
 // fpmSocketVersionRE picks the branch out of a socket file name such as

@@ -308,8 +308,10 @@ func New(deps Deps, next http.Handler) http.Handler {
 			if r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
 				origin := r.Header.Get("Origin")
 				referer := r.Header.Get("Referer")
-				sameOrigin := origin != "" && IsAllowedOrigin(origin, r)
-				if !sameOrigin && referer != "" {
+				sameOrigin := false
+				if origin != "" {
+					sameOrigin = IsAllowedOrigin(origin, r)
+				} else if referer != "" {
 					if u, err := url.Parse(referer); err == nil {
 						sameOrigin = IsAllowedOrigin(u.Scheme+"://"+u.Host, r)
 					}

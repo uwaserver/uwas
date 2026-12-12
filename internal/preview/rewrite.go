@@ -8,6 +8,11 @@ import (
 type pair struct {
 	old, new []byte
 	boundary bool // old must not run on into more hostname characters
+	// origin: old is a real origin, so a port written after it belongs to
+	// the match. Only the ports the site answers on (the scheme defaults and
+	// the preview's own, e.g. a published :18080) are its origin; a URL with
+	// another port is another service on that host and is left alone (F72600).
+	origin bool
 }
 
 // Rewriter maps the site's real origin to the preview origin (responses) and
@@ -16,8 +21,9 @@ type pair struct {
 // protocol-relative //host. A bare host name in text (an e-mail address, a
 // sentence) is left alone.
 type Rewriter struct {
-	out []pair
-	in  []pair
+	out   []pair
+	in    []pair
+	ports map[string]bool // ports of the real origin (see pair.origin)
 }
 
 // NewRewriter builds the mappings. names are the site's real hostnames
@@ -25,8 +31,11 @@ type Rewriter struct {
 // the canonical one requests are sent to, realHTTPS the scheme the site is
 // served on, previewHostPort the preview authority ("p-x.base" or with ":port").
 func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort string) *Rewriter {
-	rw := &Rewriter{}
+	rw := &Rewriter{ports: map[string]bool{"80": true, "443": true}}
 	p := previewHostPort
+	if _, port, ok := strings.Cut(p, ":"); ok {
+		rw.ports[port] = true
+	}
 	seen := map[string]bool{}
 	for _, n := range names {
 		n = strings.ToLower(strings.TrimSpace(n))
@@ -36,17 +45,17 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 		seen[n] = true
 		for _, scheme := range []string{"https", "http"} {
 			rw.out = append(rw.out,
-				pair{[]byte(scheme + "://" + n), []byte("http://" + p), true},
-				pair{[]byte(scheme + `:\/\/` + n), []byte(`http:\/\/` + p), true},
-				pair{[]byte(scheme + "%3A%2F%2F" + n), []byte("http%3A%2F%2F" + p), true},
-				pair{[]byte(scheme + "%3a%2f%2f" + n), []byte("http%3A%2F%2F" + p), true},
+				pair{[]byte(scheme + "://" + n), []byte("http://" + p), true, true},
+				pair{[]byte(scheme + `:\/\/` + n), []byte(`http:\/\/` + p), true, true},
+				pair{[]byte(scheme + "%3A%2F%2F" + n), []byte("http%3A%2F%2F" + p), true, true},
+				pair{[]byte(scheme + "%3a%2f%2f" + n), []byte("http%3A%2F%2F" + p), true, true},
 			)
 		}
 		rw.out = append(rw.out,
-			pair{[]byte("//" + n), []byte("//" + p), true},
-			pair{[]byte(`\/\/` + n), []byte(`\/\/` + p), true},
-			pair{[]byte("%2F%2F" + n), []byte("%2F%2F" + p), true},
-			pair{[]byte("%2f%2f" + n), []byte("%2F%2F" + p), true},
+			pair{[]byte("//" + n), []byte("//" + p), true, true},
+			pair{[]byte(`\/\/` + n), []byte(`\/\/` + p), true, true},
+			pair{[]byte("%2F%2F" + n), []byte("%2F%2F" + p), true, true},
+			pair{[]byte("%2f%2f" + n), []byte("%2F%2F" + p), true, true},
 		)
 	}
 
@@ -64,24 +73,24 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 	}
 	for _, f := range forms {
 		rw.in = append(rw.in,
-			pair{[]byte("http://" + f), []byte(scheme + "://" + primary), false},
-			pair{[]byte("https://" + f), []byte(scheme + "://" + primary), false},
-			pair{[]byte(`http:\/\/` + f), []byte(scheme + `:\/\/` + primary), false},
-			pair{[]byte("http%3A%2F%2F" + f), []byte(scheme + "%3A%2F%2F" + primary), false},
-			pair{[]byte("http%3a%2f%2f" + f), []byte(scheme + "%3A%2F%2F" + primary), false},
+			pair{[]byte("http://" + f), []byte(scheme + "://" + primary), false, false},
+			pair{[]byte("https://" + f), []byte(scheme + "://" + primary), false, false},
+			pair{[]byte(`http:\/\/` + f), []byte(scheme + `:\/\/` + primary), false, false},
+			pair{[]byte("http%3A%2F%2F" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("http%3a%2f%2f" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
 		)
 	}
 	for _, f := range forms {
-		rw.in = append(rw.in, pair{[]byte(f), []byte(primary), false})
+		rw.in = append(rw.in, pair{[]byte(f), []byte(primary), false, false})
 	}
 	return rw
 }
 
 // ToPreview rewrites real-origin URLs in b to the preview origin.
-func (rw *Rewriter) ToPreview(b []byte) []byte { return apply(b, rw.out) }
+func (rw *Rewriter) ToPreview(b []byte) []byte { return apply(b, rw.out, rw.ports) }
 
 // ToReal rewrites preview-origin URLs in b back to the real origin.
-func (rw *Rewriter) ToReal(b []byte) []byte { return apply(b, rw.in) }
+func (rw *Rewriter) ToReal(b []byte) []byte { return apply(b, rw.in, nil) }
 
 // ToPreviewString is ToPreview for header values.
 func (rw *Rewriter) ToPreviewString(s string) string { return string(rw.ToPreview([]byte(s))) }
@@ -89,14 +98,14 @@ func (rw *Rewriter) ToPreviewString(s string) string { return string(rw.ToPrevie
 // ToRealString is ToReal for header values and query strings.
 func (rw *Rewriter) ToRealString(s string) string { return string(rw.ToReal([]byte(s))) }
 
-func apply(b []byte, pairs []pair) []byte {
+func apply(b []byte, pairs []pair, ports map[string]bool) []byte {
 	for _, p := range pairs {
-		b = replaceAll(b, p)
+		b = replaceAll(b, p, ports)
 	}
 	return b
 }
 
-func replaceAll(s []byte, p pair) []byte {
+func replaceAll(s []byte, p pair, ports map[string]bool) []byte {
 	idx := bytes.Index(s, p.old)
 	if idx < 0 {
 		return s
@@ -106,7 +115,16 @@ func replaceAll(s []byte, p pair) []byte {
 	for idx >= 0 {
 		pos := start + idx
 		end := pos + len(p.old)
-		if !p.boundary || hostBoundary(s, end) {
+		match := !p.boundary || hostBoundary(s, end)
+		if match && p.origin {
+			if n, port := portAfter(s, end); n > 0 {
+				match = ports[port]
+				if match {
+					end += n
+				}
+			}
+		}
+		if match {
 			out = append(out, s[start:pos]...)
 			out = append(out, p.new...)
 		} else {
@@ -116,6 +134,28 @@ func replaceAll(s []byte, p pair) []byte {
 		idx = bytes.Index(s[start:], p.old)
 	}
 	return append(out, s[start:]...)
+}
+
+// portAfter returns the length of a port written at s[i] (":8080", or
+// "%3A8080" in a percent-encoded URL) and the port, or 0 when none is.
+func portAfter(s []byte, i int) (int, string) {
+	sep := 0
+	switch {
+	case i < len(s) && s[i] == ':':
+		sep = 1
+	case bytes.HasPrefix(s[i:], []byte("%3A")) || bytes.HasPrefix(s[i:], []byte("%3a")):
+		sep = 3
+	default:
+		return 0, ""
+	}
+	j := i + sep
+	for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+		j++
+	}
+	if j == i+sep {
+		return 0, ""
+	}
+	return j - i, string(s[i+sep : j])
 }
 
 // hostBoundary reports whether the hostname that ended at s[i] really ends

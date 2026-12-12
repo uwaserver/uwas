@@ -100,6 +100,13 @@ func checkWriteStatement(sql string) (*sqlScan, string, error) {
 			return nil, "", fmt.Errorf("%s is not allowed in write statements", word)
 		}
 	}
+	// MySQL/MariaDB allows calling built-in functions with backticks
+	// (e.g. `LOAD_FILE`('/etc/shadow')), which scanSQL emits as tokIdent (F72702).
+	for _, t := range sc.toks {
+		if t.kind == tokIdent && strings.EqualFold(t.text, "LOAD_FILE") {
+			return nil, "", errors.New("LOAD_FILE is not allowed in write statements")
+		}
+	}
 	for i, t := range sc.toks {
 		if t.kind != tokWord || !strings.EqualFold(t.text, "ENGINE") {
 			continue

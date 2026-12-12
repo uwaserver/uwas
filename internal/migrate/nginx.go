@@ -184,13 +184,17 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		if !inLocation && strings.HasPrefix(line, "location") && strings.Contains(line, "{") {
 			mod, path := extractLocationModifierAndPath(line)
 			loc := NginxLocation{Path: path, Modifier: mod}
-			if closeBraces > 0 {
+			if closeBraces > 0 && openBraces <= closeBraces {
 				// A one-line block ("location = /f { access_log off; }") is
 				// complete here; staying "inside" it swallowed every
-				// following server directive and location (F8602).
-				if end := strings.LastIndex(line, "}"); end > strings.Index(line, "{") {
-					for _, part := range strings.Split(line[strings.Index(line, "{")+1:end], ";") {
-						parseNginxLocationDirective(&loc, part)
+				// following server directive and location (F8602). Requiring
+				// openBraces <= closeBraces prevents regex quantifiers such as
+				// "{4}" from closing a multi-line location header (F72721).
+				if end := strings.LastIndex(line, "}"); end > 0 {
+					if open := strings.LastIndex(line[:end], "{"); open >= 0 {
+						for _, part := range strings.Split(line[open+1:end], ";") {
+							parseNginxLocationDirective(&loc, part)
+						}
 					}
 				}
 				if current != nil {
