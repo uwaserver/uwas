@@ -2000,12 +2000,17 @@ func configHasPHPDomains(cfg *config.Config) bool {
 func isAddrReachable(addr string) bool {
 	network := "tcp"
 	dialAddr := addr
-	if strings.HasPrefix(addr, "unix:") {
+	switch {
+	case strings.HasPrefix(addr, "unix:"):
 		network = "unix"
 		dialAddr = addr[5:]
-	} else if strings.HasPrefix(addr, "/") {
+	case strings.HasPrefix(addr, "/"):
 		network = "unix"
-		dialAddr = addr
+	case strings.HasPrefix(addr, "tcp:"):
+		// "tcp:php:9000", the form the FastCGI client and the shipped
+		// configs use, was dialled with its prefix and always failed, so a
+		// live pool so named counted as down and the domain was moved off it.
+		dialAddr = addr[4:]
 	}
 	conn, err := net.DialTimeout(network, dialAddr, 2*time.Second)
 	if err != nil {

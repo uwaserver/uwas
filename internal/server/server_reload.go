@@ -36,6 +36,11 @@ func (s *Server) reload() error {
 		return fmt.Errorf("reload config: %w", err)
 	}
 	logConfigWarnings(s.logger, newCfg)
+	// PHP addresses assigned at runtime are not in the file; without them a
+	// domain on a worker UWAS started answered 502 after every reload.
+	if s.phpMgr != nil {
+		keepAssignedPHPAddrs(s.phpMgr, newCfg.Domains, isAddrReachable)
+	}
 
 	// The admin API refuses to bind on a public address without credentials or
 	// behind a placeholder key, but it binds once and the key changes under it
