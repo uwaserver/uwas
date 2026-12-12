@@ -69,8 +69,8 @@ func (m *Manager) ensureFPMDomainTmp(domain, webRoot string) {
 // If overrides is non-nil, they are loaded as the initial per-domain config.
 func (m *Manager) RegisterExistingDomain(domain, version, listenAddr, webRoot string, overrides map[string]string) {
 	m.domainMu.Lock()
-	defer m.domainMu.Unlock()
 	if _, exists := m.domainMap[domain]; exists {
+		m.domainMu.Unlock()
 		return // already registered
 	}
 	co := make(map[string]string, len(overrides))
@@ -85,10 +85,22 @@ func (m *Manager) RegisterExistingDomain(domain, version, listenAddr, webRoot st
 		configOverrides: co,
 	}
 	// For system php-fpm sockets, set sentinel proc so Running reports true.
-	if strings.HasPrefix(listenAddr, "unix:") || strings.HasPrefix(listenAddr, "/") {
+	systemSocket := strings.HasPrefix(listenAddr, "unix:") || strings.HasPrefix(listenAddr, "/")
+	if systemSocket {
 		inst.proc = &processInfo{listenAddr: listenAddr}
 	}
 	m.domainMap[domain] = inst
+	m.domainMu.Unlock()
+	// A domain on the system php-fpm socket needs its .tmp like one assigned
+	// through the panel: the FastCGI handler sends upload_tmp_dir on every
+	// request and, without a usable .tmp, points it at a directory that cannot
+	// exist. Domains kept in the config file come back through here at boot,
+	// so one never assigned through the panel had no .tmp and no uploads.
+	// A TCP address may be another container, whose PHP account UWAS does
+	// not know, so it is left alone there.
+	if systemSocket && webRoot != "" {
+		m.ensureFPMDomainTmp(domain, webRoot)
+	}
 }
 
 // AssignDomain assigns a PHP version to a domain.
