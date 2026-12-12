@@ -27,8 +27,12 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # libcap: grants CAP_NET_BIND_SERVICE to the binary so the non-root user can
 #         bind privileged ports (80/443). CGO_ENABLED=0 produces a static
 #         binary that ignores setuid, so the capability must live on the file.
+# tini: runs as PID 1 and reaps orphaned processes. UWAS itself waits only for
+#       its own children, so a grandchild left behind by a hook, deploy or
+#       build command stayed a zombie for the container's lifetime.
 # busybox 1.37.0-r32: CVE-2026-140044.
 RUN apk add --no-cache --upgrade \
+    "tini>=0.19.0" \
     "busybox>=1.37.0-r32" \
     "busybox-binsh>=1.37.0-r32" \
     "ssl_client>=1.37.0-r32" \
@@ -75,7 +79,9 @@ EXPOSE 80 443 9443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:9443/api/v1/health || exit 1
 
-# Entrypoint seeds the config volume on first boot, then runs the binary.
-# CMD passes the serve subcommand + config path as args to the entrypoint.
-ENTRYPOINT ["docker-entrypoint.sh", "uwas"]
+# Entrypoint seeds the config volume on first boot, then runs the binary
+# under tini, which forwards signals to it (docker stop still shuts UWAS down
+# gracefully) and reaps orphans. CMD passes the serve subcommand + config path
+# as args to the entrypoint.
+ENTRYPOINT ["/sbin/tini", "--", "docker-entrypoint.sh", "uwas"]
 CMD ["serve", "-c", "/etc/uwas/uwas.yaml"]

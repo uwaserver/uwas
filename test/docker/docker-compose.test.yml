@@ -13,7 +13,7 @@ services:
       - ./www:/var/www:ro
       - uwas-cache:/var/cache/uwas
       - uwas-certs:/var/lib/uwas/certs
-    entrypoint: ["/bin/sh", "-c", "cp /seed/uwas.yaml /tmp/uwas.yaml && chmod 666 /tmp/uwas.yaml && exec docker-entrypoint.sh uwas serve -c /tmp/uwas.yaml"]
+    entrypoint: ["/bin/sh", "-c", "cp /seed/uwas.yaml /tmp/uwas.yaml && chmod 666 /tmp/uwas.yaml && exec /sbin/tini -- docker-entrypoint.sh uwas serve -c /tmp/uwas.yaml"]
     depends_on:
       - php
       - db

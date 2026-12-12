@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Docker image: UWAS runs under `tini`, which reaps orphaned processes. UWAS as PID 1 waited only for its own children, so a process left behind by a hook, deploy or build command stayed a zombie until the container stopped.
 - PHP: a domain given a worker of its own on a host whose PHP is php-fpm without php-cgi (the official `php:*-fpm` images, `php8.x-fpm` alone) never served PHP: its worker was started as `php-fpm -b <addr>`, an option php-fpm does not have. It now gets a php-fpm master with a generated one-pool config.
 - DB Explorer: query results show the real column names and every row. The client ran with `--skip-column-names`, so the first row was shown as the header and dropped.
 - Web terminal: output is rendered by a terminal emulator (xterm.js), so colours, prompts and window titles display instead of raw escape codes, keys (arrows, Tab, Ctrl+C) go straight to the shell, full-screen programs such as nano, less and htop work, and the PTY is sized to the window instead of a fixed 120x40 (#155).
