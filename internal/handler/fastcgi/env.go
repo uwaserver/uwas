@@ -127,10 +127,21 @@ func BuildEnv(ctx *router.RequestContext, scriptFilename, scriptName, pathInfo s
 		// UPLOAD_ERR_NO_TMP_DIR (#132). Point uploads and temp files at the
 		// domain's .tmp (already in open_basedir) when it exists; UWAS-managed
 		// workers set the same in their per-domain ini.
+		//
+		// Both are sent on every request, never skipped: a php-fpm worker
+		// keeps a PHP_ADMIN_VALUE for the requests that follow, whichever
+		// domain they belong to, so a domain sending nothing inherited the
+		// previous domain's directory and its uploads were written into that
+		// domain's .tmp. An empty value does not reset it (php-fpm ignores
+		// it), so a domain without a usable .tmp gets a directory nobody can
+		// create, and its uploads fail as they did before #132 instead of
+		// landing elsewhere. A symlinked .tmp counts as unusable: PHP writes
+		// to upload_tmp_dir without an open_basedir check.
+		tmp := noTempDir
 		if tmpDirExists(domainTmp) {
-			tmp := strings.TrimRight(domainTmp, "/")
-			adminValues = append(adminValues, "upload_tmp_dir = "+tmp, "sys_temp_dir = "+tmp)
+			tmp = strings.TrimRight(domainTmp, "/")
 		}
+		adminValues = append(adminValues, "upload_tmp_dir = "+tmp, "sys_temp_dir = "+tmp)
 		adminValues = append(adminValues, uploadLimitDirectives(maxUpload)...)
 		env["PHP_ADMIN_VALUE"] = strings.Join(adminValues, "\n")
 	}
@@ -391,6 +402,11 @@ func filterCustomPHPAdminValue(existing string) []string {
 func hasPHPExt(name string) bool {
 	return len(name) >= 4 && strings.EqualFold(name[len(name)-4:], ".php")
 }
+
+// noTempDir is the temp directory of a domain without a usable .tmp: a path
+// under / that a site's PHP user cannot create, so nothing is ever written
+// there.
+const noTempDir = "/nonexistent/uwas-no-tmp"
 
 // tmpDirExists reports whether dir is an existing directory (not a symlink).
 // Replaceable in tests.
