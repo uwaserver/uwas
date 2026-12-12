@@ -314,7 +314,10 @@ own, a php-fpm master with one on-demand pool or a php-cgi process, where its
 `config_overrides` apply. A `php.pool` edited in the YAML takes effect when the
 domain's PHP is next assigned or UWAS restarts; the dashboard switch applies at
 once. Upload size is `php.max_upload`, which sets `upload_max_filesize` and
-`post_max_size` together:
+`post_max_size` together. On a PHP address other domains share with a different
+`max_upload` (or none), it is not applied and UWAS logs a warning, because
+php-fpm would keep it for the other sites' requests; the pool's own limit
+applies there, so give such a domain a dedicated pool:
 
 ```yaml
     php:

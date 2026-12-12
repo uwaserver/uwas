@@ -20,6 +20,11 @@ import (
 // first, so routeMu is held only for the pointer swaps, not the O(domains)
 // construction.
 func (s *Server) rebuildDomainRouting(domains []config.Domain, trustedProxies []string) {
+	// Which PHP domains share a FastCGI address decides where php.max_upload
+	// may be sent; a domain added, moved or given a dedicated pool changes it.
+	if s.php != nil {
+		s.php.SetDomains(domains)
+	}
 	// htaccess cache is keyed by file; drop it so a domain whose htaccess mode
 	// or root changed is re-read rather than served from a stale entry.
 	s.htaccessCacheMu.Lock()

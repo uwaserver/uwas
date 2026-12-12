@@ -572,6 +572,8 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		s.phpMgr.Detect()
 		s.autoAssignPHP(s.phpMgr, cfg)
 	}
+	// After autoAssignPHP, which fills in the addresses PHP domains use.
+	s.php.SetDomains(cfg.Domains)
 	if s.admin != nil {
 		s.admin.SetPHPManager(s.phpMgr)
 	}

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
@@ -24,6 +25,12 @@ import (
 type Handler struct {
 	logger  *logger.Logger
 	clients sync.Map // fpmAddress → *fastcgi.Client
+
+	// uploadAddrs: normalized FastCGI address → whether php.max_upload may be
+	// sent there (see SetDomains). nil until SetDomains is first called.
+	uploadAddrs  atomic.Pointer[map[string]bool]
+	uploadWarned sync.Map // domain host → true once its dropped max_upload was logged
+	normAddrs    sync.Map // raw FastCGI address → normalizeFPMAddr result
 }
 
 func New(log *logger.Logger) *Handler {
@@ -57,7 +64,7 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 	scriptFilename := ScriptFilenameFromResolved(ctx.ResolvedPath, domain.Root, scriptName)
 
 	// Build CGI environment from the explicit env (not domain.PHP.Env, which may be stale)
-	cgiEnv := BuildEnv(ctx, scriptFilename, scriptName, pathInfo, env, domain.PHP.MaxUpload)
+	cgiEnv := BuildEnv(ctx, scriptFilename, scriptName, pathInfo, env, h.uploadLimitFor(domain, fpmAddr))
 
 	// Forward request body for non-GET/HEAD methods
 	var stdin io.Reader
