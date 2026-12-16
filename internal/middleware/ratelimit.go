@@ -369,17 +369,16 @@ func clientIP(rl *RateLimiter, r *http.Request) string {
 			// prepend a fake IP to evade or poison per-IP rate limiting.
 			// Every header line counts, as in RealIP: a proxy may add its own
 			// line after a client-supplied one (F10901).
-			if xff := strings.Join(r.Header.Values("X-Forwarded-For"), ","); xff != "" {
-				if ip := extractRealIP(xff, trusted); ip != "" {
+			xff := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+			if xff != "" {
+				if ip := extractRealIP(xff, trusted); acceptableForwardedIP(ip) {
 					return ip
 				}
 			}
-			// Fall back to X-Real-IP
-			if xri := r.Header.Get("X-Real-IP"); xri != "" {
-				xri = strings.TrimSpace(xri)
-				if xri != "" && net.ParseIP(xri) != nil {
-					return xri
-				}
+			// Fall back to X-Real-IP only when XFF is absent or agrees with it (F72736).
+			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); acceptableForwardedIP(xri) &&
+				(xff == "" || sameIP(xri, extractRealIP(xff, trusted))) {
+				return xri
 			}
 		}
 	}

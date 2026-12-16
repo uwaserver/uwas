@@ -279,6 +279,9 @@ func Add(job Job) error {
 	comment := fmt.Sprintf("%s [%s] %s", uwasMarker, job.Domain, job.Comment)
 	entry := fmt.Sprintf("%s\n%s %s\n", comment, job.Schedule, strings.ReplaceAll(job.Command, "%", `\%`))
 
+	if existing != "" && !strings.HasSuffix(existing, "\n") {
+		existing += "\n"
+	}
 	newCrontab := existing + entry
 	return writeCrontab(newCrontab)
 }

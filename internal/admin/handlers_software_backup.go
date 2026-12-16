@@ -229,6 +229,9 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
 	}
+	if !s.requirePin(w, r) {
+		return
+	}
 	inst, err := loadSoftwareInstance(r.PathValue("name"))
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusNotFound)

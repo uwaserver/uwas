@@ -229,7 +229,7 @@ func suffixCandidates(domain string) []string {
 }
 
 func (c *CloudflareProvider) ListRecords(zoneID string) ([]Record, error) {
-	raws, err := c.doList(fmt.Sprintf("/zones/%s/dns_records", zoneID))
+	raws, err := c.doList(fmt.Sprintf("/zones/%s/dns_records", url.PathEscape(zoneID)))
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +262,7 @@ func (c *CloudflareProvider) CreateRecord(zoneID string, rec Record) (*Record, e
 	if rec.TTL == 0 {
 		rec.TTL = 1 // auto
 	}
-	data, err := c.do("POST", fmt.Sprintf("/zones/%s/dns_records", zoneID), cfRecordBody(rec))
+	data, err := c.do("POST", fmt.Sprintf("/zones/%s/dns_records", url.PathEscape(zoneID)), cfRecordBody(rec))
 	if err != nil {
 		return nil, err
 	}
@@ -313,9 +313,10 @@ func (c *CloudflareProvider) SyncDomainToIP(domain, ip string) error {
 		return err
 	}
 
-	// Find existing A record
+	// Find existing A record (case-insensitive, ignoring trailing dot, F72740).
+	target := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(domain)), ".")
 	for _, r := range records {
-		if r.Type == "A" && r.Name == domain {
+		if r.Type == "A" && strings.EqualFold(strings.TrimSuffix(r.Name, "."), target) {
 			if r.Content == ip {
 				return nil // already correct
 			}

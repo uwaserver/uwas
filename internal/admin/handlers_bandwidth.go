@@ -3,6 +3,7 @@ package admin
 import (
 	"net/http"
 
+	"github.com/uwaserver/uwas/internal/auth"
 	"github.com/uwaserver/uwas/internal/bandwidth"
 )
 
@@ -44,6 +45,9 @@ func (s *Server) handleBandwidthGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleBandwidthReset(w http.ResponseWriter, r *http.Request) {
 	host := r.PathValue("host")
+	if !s.requirePermission(w, r, auth.PermDomainUpdate) {
+		return
+	}
 	if !s.requireDomainAccess(w, r, host, "bandwidth.reset") {
 		return
 	}

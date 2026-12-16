@@ -394,6 +394,12 @@ func CapTTL(ttl time.Duration, headers http.Header) time.Duration {
 	return ttl
 }
 
+// maxFreshnessSecs is the largest whole-second value convertible to a
+// time.Duration without overflowing int64 nanoseconds (MaxInt64 / 1e9).
+// Beyond it, secs*time.Second wraps and could land on a small positive
+// duration that CapTTL's origin > 0 check would accept as a freshness cap.
+const maxFreshnessSecs = int64(^uint64(0)>>1) / int64(time.Second)
+
 // originMaxAge returns s-maxage if present, else max-age.
 func originMaxAge(cc string) (time.Duration, bool) {
 	var maxAge, sMaxAge time.Duration
@@ -404,7 +410,7 @@ func originMaxAge(cc string) (time.Duration, bool) {
 			continue
 		}
 		secs, err := strconv.Atoi(strings.Trim(strings.TrimSpace(value), `"`))
-		if err != nil || secs < 0 {
+		if err != nil || secs < 0 || int64(secs) > maxFreshnessSecs {
 			continue
 		}
 		switch strings.ToLower(strings.TrimSpace(name)) {

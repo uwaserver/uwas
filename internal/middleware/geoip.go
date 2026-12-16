@@ -159,7 +159,10 @@ func geoExtractIP(r *http.Request) string {
 	// Use only r.RemoteAddr to prevent GeoIP bypass via spoofed headers.
 	// Trusted proxy headers are already handled by the RealIP middleware
 	// which rewrites r.RemoteAddr before this middleware runs.
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return strings.Trim(strings.TrimSpace(r.RemoteAddr), "[]")
+	}
 	return host
 }
 

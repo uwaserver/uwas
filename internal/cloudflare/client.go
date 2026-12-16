@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -199,7 +200,7 @@ func (c *Client) CreateTunnel(name string) (*Tunnel, error) {
 		"config_src":    "cloudflare",
 		"tunnel_secret": secret,
 	}
-	raw, err := c.do("POST", "/accounts/"+c.accountID+"/cfd_tunnel", body)
+	raw, err := c.do("POST", "/accounts/"+url.PathEscape(c.accountID)+"/cfd_tunnel", body)
 	if err != nil {
 		return nil, err
 	}
@@ -212,14 +213,14 @@ func (c *Client) CreateTunnel(name string) (*Tunnel, error) {
 
 // DeleteTunnel removes a tunnel. Will fail if the tunnel still has active connections.
 func (c *Client) DeleteTunnel(tunnelID string) error {
-	_, err := c.do("DELETE", "/accounts/"+c.accountID+"/cfd_tunnel/"+tunnelID, nil)
+	_, err := c.do("DELETE", "/accounts/"+url.PathEscape(c.accountID)+"/cfd_tunnel/"+url.PathEscape(tunnelID), nil)
 	return err
 }
 
 // GetTunnelToken returns the connector token used by `cloudflared tunnel run --token <T>`.
 // Returned as a base64-encoded JWT-like string.
 func (c *Client) GetTunnelToken(tunnelID string) (string, error) {
-	raw, err := c.do("GET", "/accounts/"+c.accountID+"/cfd_tunnel/"+tunnelID+"/token", nil)
+	raw, err := c.do("GET", "/accounts/"+url.PathEscape(c.accountID)+"/cfd_tunnel/"+url.PathEscape(tunnelID)+"/token", nil)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +247,7 @@ func (c *Client) PutTunnelConfig(tunnelID string, rules []IngressRule) error {
 			"ingress": rules,
 		},
 	}
-	_, err := c.do("PUT", "/accounts/"+c.accountID+"/cfd_tunnel/"+tunnelID+"/configurations", body)
+	_, err := c.do("PUT", "/accounts/"+url.PathEscape(c.accountID)+"/cfd_tunnel/"+url.PathEscape(tunnelID)+"/configurations", body)
 	return err
 }
 
@@ -308,7 +309,7 @@ func (c *Client) CreateTunnelCNAME(zoneID, hostname, tunnelID string) (string, e
 		"proxied": true,
 		"comment": "Managed by UWAS — cloudflare tunnel",
 	}
-	raw, err := c.do("POST", "/zones/"+zoneID+"/dns_records", body)
+	raw, err := c.do("POST", "/zones/"+url.PathEscape(zoneID)+"/dns_records", body)
 	if err != nil {
 		return "", err
 	}
@@ -321,6 +322,6 @@ func (c *Client) CreateTunnelCNAME(zoneID, hostname, tunnelID string) (string, e
 
 // DeleteDNSRecord removes a DNS record from a zone.
 func (c *Client) DeleteDNSRecord(zoneID, recordID string) error {
-	_, err := c.do("DELETE", "/zones/"+zoneID+"/dns_records/"+recordID, nil)
+	_, err := c.do("DELETE", "/zones/"+url.PathEscape(zoneID)+"/dns_records/"+url.PathEscape(recordID), nil)
 	return err
 }

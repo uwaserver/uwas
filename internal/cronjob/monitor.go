@@ -673,8 +673,18 @@ func (m *Monitor) saveHistory() {
 // WrapCommand wraps a cron command to be monitored.
 // This should be used when setting up the crontab entry.
 func (m *Monitor) WrapCommand(domain, schedule, command string) string {
+	payload, _ := json.Marshal(struct {
+		Domain   string `json:"domain"`
+		Schedule string `json:"schedule"`
+		Command  string `json:"command"`
+	}{
+		Domain:   domain,
+		Schedule: schedule,
+		Command:  command,
+	})
+	quotedPayload := "'" + strings.ReplaceAll(string(payload), "'", "'\\''") + "'"
 	// Create a wrapper that calls the UWAS cron executor
 	// The wrapper will record execution via the API
-	return fmt.Sprintf("curl -s -X POST http://localhost:8080/api/v1/cron/execute \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"domain\":%q,\"schedule\":%q,\"command\":%q}' 2>&1 || %s",
-		domain, schedule, command, command)
+	return fmt.Sprintf("curl -s -X POST http://localhost:8080/api/v1/cron/execute \\\n  -H 'Content-Type: application/json' \\\n  -d %s 2>&1 || %s",
+		quotedPayload, command)
 }

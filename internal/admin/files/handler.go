@@ -439,6 +439,9 @@ func (h *Handler) Write(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	if !h.deps.RequirePin(w, r) {
+		return
+	}
 	domain := r.PathValue("domain")
 	root, ok := h.authorizedDomainRoot(w, r, domain, "file.delete")
 	if !ok {

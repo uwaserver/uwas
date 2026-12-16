@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/uwaserver/uwas/internal/config"
 )
 
 // UnknownHostEntry tracks a hostname that hit the server but isn't configured.
@@ -307,6 +309,13 @@ func normalizeUnknownHost(raw string) (string, bool) {
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
 		return "", false
+	}
+	// Canonicalize IDN labels to punycode so Unicode and xn-- spellings share
+	// the same tracking/blocklist key (F72735).
+	if !asciiHost(host) {
+		if canon := config.CanonicalHost(host); canon != "" {
+			host = canon
+		}
 	}
 	return host, true
 }

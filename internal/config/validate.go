@@ -24,17 +24,27 @@ import (
 // it into the Transport of any client that dials user-supplied external URLs
 // (webhooks, notifications); do NOT use it for clients that legitimately reach
 // loopback/private upstreams (reverse proxy, uptime monitor).
-func SafeDialControl(_, address string, _ syscall.RawConn) error {
+func parseDialControlIP(address string) net.IP {
+	if ap, err := netip.ParseAddrPort(address); err == nil {
+		return net.IP(ap.Addr().WithZone("").AsSlice())
+	}
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		host = address
 	}
-	ip := net.ParseIP(host)
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return net.IP(addr.WithZone("").AsSlice())
+	}
+	return net.ParseIP(host)
+}
+
+func SafeDialControl(_, address string, _ syscall.RawConn) error {
+	ip := parseDialControlIP(address)
 	if ip == nil {
 		return nil
 	}
 	if reason := ipBlockedReason(ip, urlSafetyPolicy{}); reason != "" {
-		return fmt.Errorf("blocked %s %q (SSRF)", reason, host)
+		return fmt.Errorf("blocked %s %q (SSRF)", reason, address)
 	}
 	return nil
 }
@@ -45,16 +55,12 @@ func SafeDialControl(_, address string, _ syscall.RawConn) error {
 func ProxyDialControl(allowPrivate bool) func(string, string, syscall.RawConn) error {
 	policy := urlSafetyPolicy{allowLoopback: true, allowPrivate: allowPrivate}
 	return func(_, address string, _ syscall.RawConn) error {
-		host, _, err := net.SplitHostPort(address)
-		if err != nil {
-			host = address
-		}
-		ip := net.ParseIP(host)
+		ip := parseDialControlIP(address)
 		if ip == nil {
 			return nil
 		}
 		if reason := ipBlockedReason(ip, policy); reason != "" {
-			return fmt.Errorf("blocked %s %q (SSRF)", reason, host)
+			return fmt.Errorf("blocked %s %q (SSRF)", reason, address)
 		}
 		return nil
 	}

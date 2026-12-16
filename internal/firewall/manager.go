@@ -174,13 +174,21 @@ func parseUFWRule(line string) Rule {
 		rest = strings.TrimSpace(rest[:i])
 	}
 
-	// Detect IPv6 rule — UFW appends "(v6)" suffix
+	// Detect IPv6 rule — UFW appends "(v6)" suffix or places it in the To column (F72733).
 	if strings.HasSuffix(rest, "(v6)") {
 		r.V6 = true
 		rest = strings.TrimSpace(rest[:len(rest)-4])
 	}
 
-	parts := strings.Fields(rest)
+	rawParts := strings.Fields(rest)
+	parts := rawParts[:0]
+	for _, p := range rawParts {
+		if p == "(v6)" {
+			r.V6 = true
+			continue
+		}
+		parts = append(parts, p)
+	}
 	if len(parts) < 3 {
 		return r
 	}
@@ -199,7 +207,7 @@ func parseUFWRule(line string) Rule {
 		if len(parts) >= 3 && strings.ToLower(parts[1]) == "on" {
 			r.To = firstPart + " " + parts[1] + " " + parts[2]
 		}
-	} else if isNumericPort(firstPart) {
+	} else if isPortToken(firstPart) {
 		r.Port = firstPart
 		r.To = firstPart
 	} else {

@@ -344,6 +344,7 @@ func uploadLimitDirectives(maxUpload config.ByteSize) []string {
 // framework public subdirectory (Laravel public/, Symfony public/, etc.).
 // Flat multi-tenant roots like /var/www/a.com must NOT include /var/www.
 func frameworkProjectRoot(docRoot string) string {
+	docRoot = filepath.Clean(docRoot)
 	base := strings.ToLower(filepath.Base(docRoot))
 	switch base {
 	case "public", "web", "html", "htdocs":

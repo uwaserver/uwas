@@ -1355,6 +1355,11 @@ func TestAuthMiddlewareCSRFRefererFallback(t *testing.T) {
 	s := testServerFromConfig(t, cfg)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/api/v1/test", nil)
+	// The dashboard listens on loopback in this fixture, so the request Host
+	// must be that same loopback origin: a loopback Referer is only a trusted
+	// local-development origin when the request itself targets a loopback
+	// host (a loopback Origin for a remote dashboard is a cross-site request).
+	req.Host = "127.0.0.1:9443"
 	req.Header.Set("Authorization", "Bearer "+"csrf-test-key-123")
 	req.Header.Set("Referer", "http://127.0.0.1:9443/_uwas/dashboard/settings")
 	s.authMiddleware(passthrough).ServeHTTP(rec, req)

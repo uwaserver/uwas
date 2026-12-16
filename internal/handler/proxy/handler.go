@@ -384,10 +384,11 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		stripClientForwarded(proxyReq.Header)
 
 		// Add proxy headers
-		proxyReq.Header.Set("X-Forwarded-For", clientIP(ctx.Request))
+		fwdIP := resolvedClientIP(ctx)
+		proxyReq.Header.Set("X-Forwarded-For", fwdIP)
 		proxyReq.Header.Set("X-Forwarded-Proto", forwardedProto(ctx))
 		proxyReq.Header.Set("X-Forwarded-Host", ctx.Request.Host)
-		proxyReq.Header.Set("X-Real-IP", clientIP(ctx.Request))
+		proxyReq.Header.Set("X-Real-IP", fwdIP)
 
 		// W3C Trace Context: propagate or generate traceparent
 		if proxyReq.Header.Get("Traceparent") == "" {
@@ -753,6 +754,13 @@ func stripClientForwarded(h http.Header) {
 	}
 }
 
+func resolvedClientIP(ctx *router.RequestContext) string {
+	if ctx != nil && ctx.RemoteIP != "" {
+		return ctx.RemoteIP
+	}
+	return clientIP(ctx.Request)
+}
+
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -952,8 +960,9 @@ func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend 
 	upstreamConn.Write([]byte("Connection: Upgrade\r\n"))
 	upstreamConn.Write([]byte("Upgrade: " + upgradeValue + "\r\n"))
 	// Add proxy headers
-	upstreamConn.Write([]byte("X-Forwarded-For: " + clientIP(ctx.Request) + "\r\n"))
-	upstreamConn.Write([]byte("X-Real-IP: " + clientIP(ctx.Request) + "\r\n"))
+	fwdIP := resolvedClientIP(ctx)
+	upstreamConn.Write([]byte("X-Forwarded-For: " + fwdIP + "\r\n"))
+	upstreamConn.Write([]byte("X-Real-IP: " + fwdIP + "\r\n"))
 	upstreamConn.Write([]byte("X-Forwarded-Proto: " + forwardedProto(ctx) + "\r\n"))
 	upstreamConn.Write([]byte("X-Forwarded-Host: " + ctx.Request.Host + "\r\n"))
 	upstreamConn.Write([]byte("Host: " + ctx.Request.Host + "\r\n"))

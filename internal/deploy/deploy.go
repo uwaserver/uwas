@@ -451,7 +451,8 @@ func (m *Manager) deployDockerCancellable(req DeployRequest, appRoot string, can
 	m.mu.Unlock()
 	imageName := containerName + ":latest"
 	log.WriteString("$ docker build -t " + imageName + " -f " + dockerfile + " .\n")
-	if out, err := runCmd(appRoot, req.Env, "docker", "build", "-t", imageName, "-f", dockerfile, "."); err != nil {
+	_, buildEnv := dockerRunEnvArgs(req.Env)
+	if out, err := runCmd(appRoot, buildEnv, "docker", "build", "-t", imageName, "-f", dockerfile, "."); err != nil {
 		return fmt.Errorf("docker build: %w\n%s", err, out)
 	}
 

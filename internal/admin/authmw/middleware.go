@@ -355,9 +355,16 @@ func IsAllowedOrigin(origin string, r *http.Request) bool {
 		return false
 	}
 
+	// A loopback Origin is only trusted when the request itself targets a
+	// loopback host: that is the local-development setup (dashboard on one
+	// local port, API on another). Trusting it unconditionally let any page
+	// the admin visited from localhost issue cross-site state-changing
+	// requests to a REMOTE dashboard, defeating the CSRF check.
 	switch strings.ToLower(u.Hostname()) {
 	case "localhost", "127.0.0.1", "::1":
-		return true
+		if IsLoopbackHost(r.Host) {
+			return true
+		}
 	}
 
 	// Exact hostname match only — "localhost.evil.com" must NOT match "localhost".

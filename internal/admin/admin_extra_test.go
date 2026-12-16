@@ -530,6 +530,7 @@ func TestAuthMiddlewareCORSTLSOrigin(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("OPTIONS", "/api/v1/stats", nil)
+	req.Host = "127.0.0.1:9443" // loopback dashboard: a loopback Origin is local-dev
 	req.Header.Set("Origin", "https://127.0.0.1:9443")
 	s.authMiddleware(s.mux).ServeHTTP(rec, req)
 
@@ -728,6 +729,7 @@ func TestAuthMiddlewareCORSLocalhost(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("OPTIONS", "/api/v1/stats", nil)
+	req.Host = "localhost:9443" // loopback dashboard: a loopback Origin is local-dev
 	req.Header.Set("Origin", "http://localhost:3000")
 	s.authMiddleware(s.mux).ServeHTTP(rec, req)
 
@@ -747,10 +749,13 @@ func TestIsAllowedOriginVariants(t *testing.T) {
 		host   string
 		want   bool
 	}{
-		{"http://localhost:3000", "admin.example.com", true},
-		{"https://localhost:443", "admin.example.com", true},
-		{"http://127.0.0.1:8080", "admin.example.com", true},
-		{"https://127.0.0.1", "admin.example.com", true},
+		{"http://localhost:3000", "localhost:9443", true},
+		{"https://localhost:443", "localhost:9443", true},
+		{"http://127.0.0.1:8080", "127.0.0.1:9443", true},
+		{"https://127.0.0.1", "127.0.0.1:9443", true},
+		// A loopback Origin for a REMOTE dashboard is cross-site and must be rejected.
+		{"http://localhost:3000", "admin.example.com", false},
+		{"http://127.0.0.1:8080", "admin.example.com", false},
 		{"http://evil.com", "admin.example.com", false},
 		{"http://admin.example.com", "admin.example.com", true}, // same origin
 		// VULN-008 regression: prefix-match bypasses must be rejected.

@@ -167,8 +167,9 @@ func isBotExemptPath(p string) bool {
 		return true
 	case strings.HasPrefix(p, "/.well-known/"):
 		return true
-	case strings.HasPrefix(p, "/sitemap") && strings.Contains(p, ".xml"):
-		// /sitemap.xml, /sitemap_index.xml, /sitemap.xml.gz, /sitemap1.xml ...
+	case strings.HasPrefix(p, "/sitemap") && !strings.Contains(p[1:], "/") &&
+		(strings.HasSuffix(p, ".xml") || strings.HasSuffix(p, ".xml.gz")):
+		// /sitemap.xml, /sitemap_index.xml, /sitemap.xml.gz, /sitemap1.xml (single root segment only, F72738)
 		return true
 	}
 	return false

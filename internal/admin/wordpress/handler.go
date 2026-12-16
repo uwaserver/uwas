@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/uwaserver/uwas/internal/pathsafe"
 	wp "github.com/uwaserver/uwas/internal/wordpress"
 )
 
@@ -95,7 +96,12 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 	root := h.deps.DomainRoot(req.Domain)
 	if root == "" {
 		if webRoot := h.deps.GlobalWebRoot(); webRoot != "" {
-			root = filepath.Join(webRoot, req.Domain, "public_html")
+			candidate := filepath.Join(webRoot, req.Domain, "public_html")
+			if !pathsafe.IsWithinBase(webRoot, candidate) {
+				jsonError(w, "invalid domain", http.StatusBadRequest)
+				return
+			}
+			root = candidate
 		}
 	}
 	if root == "" {

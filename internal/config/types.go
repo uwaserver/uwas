@@ -138,14 +138,14 @@ func (b ByteSize) MarshalYAML() (any, error) {
 }
 
 func (b *ByteSize) UnmarshalYAML(unmarshal func(any) error) error {
-	var s string
-	if err := unmarshal(&s); err != nil {
-		var n int64
-		if err2 := unmarshal(&n); err2 != nil {
-			return err
-		}
+	var n int64
+	if err := unmarshal(&n); err == nil {
 		*b = ByteSize(n)
 		return nil
+	}
+	var s string
+	if err := unmarshal(&s); err != nil {
+		return err
 	}
 	size, err := parseByteSize(s)
 	if err != nil {

@@ -127,7 +127,7 @@ func (p *HetznerProvider) ListRecords(zoneID string) ([]Record, error) {
 	// Follow meta.pagination.last_page so zones with more than one page of
 	// records (100 per page) are fully enumerated.
 	for page := 1; page <= 1000; page++ { // hard cap: runaway guard
-		data, err := p.hetznerRequest("GET", fmt.Sprintf("/records?zone_id=%s&per_page=100&page=%d", zoneID, page), nil)
+		data, err := p.hetznerRequest("GET", fmt.Sprintf("/records?zone_id=%s&per_page=100&page=%d", url.QueryEscape(zoneID), page), nil)
 		if err != nil {
 			return nil, err
 		}
@@ -200,6 +200,9 @@ func (p *HetznerProvider) DeleteRecord(zoneID, recordID string) error {
 // recordName is name as Hetzner stores it, relative to the zone. The zone name
 // is the one ListZones saw for this id (every caller resolves the zone first);
 // for an id never listed the name is sent as given.
+// recordName converts a full domain name to a Hetzner zone-relative name
+// when the zone name is known from an earlier ListZones call; for an id
+// never listed the name is sent as given.
 func (p *HetznerProvider) recordName(zoneID, name string) string {
 	zone, _ := p.zoneNames.Load(zoneID)
 	z, _ := zone.(string)

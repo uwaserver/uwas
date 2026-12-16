@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/uwaserver/uwas/internal/auth"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/firewall"
 	"github.com/uwaserver/uwas/internal/siteuser"
@@ -410,9 +411,15 @@ func (s *Server) handleSSHKeyAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		identity = appSFTPIdentity(appName)
 	} else {
+		if !s.requirePermission(w, r, auth.PermDomainUpdate) {
+			return
+		}
 		if !s.requireDomainAccess(w, r, domain, "ssh.keys.add") {
 			return
 		}
+	}
+	if !s.requirePin(w, r) {
+		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
@@ -458,6 +465,9 @@ func (s *Server) handleSSHKeyDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		identity = appSFTPIdentity(appName)
 	} else {
+		if !s.requirePermission(w, r, auth.PermDomainUpdate) {
+			return
+		}
 		if !s.requireDomainAccess(w, r, domain, "ssh.keys.delete") {
 			return
 		}

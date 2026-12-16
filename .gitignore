@@ -97,3 +97,4 @@ commit.bat
 !/.wrongstack/
 /.wrongstack/*
 !/.wrongstack/project.json
+acp-sessions/

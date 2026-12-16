@@ -93,6 +93,9 @@ func (s *Server) handleCronExecute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !s.requirePin(w, r) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		Domain   string `json:"domain"`

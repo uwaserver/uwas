@@ -676,6 +676,7 @@ func TestAuthMiddlewareCORSPreflight(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("OPTIONS", "/api/v1/domains", nil)
+	req.Host = "localhost:9443" // loopback dashboard: a loopback Origin is local-dev
 	req.Header.Set("Origin", "http://localhost:5173")
 	s.authMiddleware(s.mux).ServeHTTP(rec, req)
 

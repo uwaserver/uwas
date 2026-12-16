@@ -2297,7 +2297,7 @@ func TestIsAllowedOriginLocalhost(t *testing.T) {
 
 	for _, tt := range tests {
 		r := httptest.NewRequest("GET", "/", nil)
-		r.Host = "admin.example.com:9443"
+		r.Host = "localhost:9443"
 		got := isAllowedOrigin(tt.origin, r)
 		if got != tt.want {
 			t.Errorf("isAllowedOrigin(%q) = %v, want %v", tt.origin, got, tt.want)
@@ -2346,7 +2346,7 @@ func TestIsAllowedOriginLocalhostPrefixBypass(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := httptest.NewRequest("GET", "/", nil)
-			r.Host = "admin.example.com:9443"
+			r.Host = "localhost:9443"
 			got := isAllowedOrigin(tt.origin, r)
 			if got != tt.want {
 				t.Errorf("isAllowedOrigin(%q) = %v, want %v", tt.origin, got, tt.want)
@@ -2710,6 +2710,7 @@ func TestCORSHeaders(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("OPTIONS", "/api/v1/stats", nil)
+	req.Host = "localhost:9443" // loopback dashboard: a loopback Origin is local-dev
 	req.Header.Set("Origin", "http://localhost:3000")
 	s.authMiddleware(s.mux).ServeHTTP(rec, req)
 

@@ -1120,16 +1120,28 @@ func legacyMatches(ds []Directive, ip net.IP, isDeny bool, env *envState) bool {
 // a CIDR, "ip/netmask", or a partial IPv4 address such as "10.1" or "10.1.".
 func parseIPSpec(spec string) (*net.IPNet, bool) {
 	if addr, mask, found := strings.Cut(spec, "/"); found {
-		if m := net.ParseIP(mask); m != nil && m.To4() != nil {
-			ip := net.ParseIP(addr).To4()
+		if m := net.ParseIP(mask); m != nil {
+			ip := net.ParseIP(addr)
 			if ip == nil {
 				return nil, false
 			}
-			im := net.IPMask(m.To4())
-			if ones, bits := im.Size(); bits == 0 && ones == 0 {
-				return nil, false
+			// A netmask is valid for whichever family the address belongs to:
+			// To4() is nil for every IPv6 address, so forcing IPv4 here
+			// rejected "2001:db8::/ffff:ffff::" as invalid even though it is
+			// the IPv6 spelling of a netmask (Require ip then failed closed).
+			if v4 := ip.To4(); v4 != nil {
+				if im := net.IPMask(m.To4()); im != nil {
+					if _, bits := im.Size(); bits != 0 {
+						return &net.IPNet{IP: v4.Mask(im), Mask: im}, true
+					}
+				}
 			}
-			return &net.IPNet{IP: ip.Mask(im), Mask: im}, true
+			if ip.To4() == nil && len(m) == net.IPv6len {
+				im := net.IPMask(m)
+				if _, bits := im.Size(); bits != 0 {
+					return &net.IPNet{IP: ip.Mask(im), Mask: im}, true
+				}
+			}
 		}
 		_, n, err := net.ParseCIDR(spec)
 		return n, err == nil

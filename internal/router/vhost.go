@@ -207,7 +207,8 @@ func (r *VHostRouter) LookupWithStatus(host string) (*config.Domain, bool) {
 	// an unported wildcard that matches.
 	var derived *config.Domain
 	for _, wc := range m.wildcards {
-		if !strings.HasSuffix(host, wc.suffix) {
+		// Require at least one non-empty subdomain label before ".suffix" (F72734).
+		if len(host) <= len(wc.suffix) || !strings.HasSuffix(host, wc.suffix) {
 			continue
 		}
 		if wc.port == "" || wc.port == port {

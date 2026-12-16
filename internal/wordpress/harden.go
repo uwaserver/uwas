@@ -262,9 +262,12 @@ func setWPConfigDefine(content, constant string, value bool) (string, bool) {
 		return content, false
 	}
 
-	// Remove existing define for this constant. PHP accepts either quote style
-	// and any case for true/false; a define left behind would win over ours.
-	re := regexp.MustCompile(`(?m)^\s*define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?i:true|false)\s*\)\s*;\s*\n?`)
+	// Remove existing define for this constant. PHP accepts either quote style,
+	// any case for true/false, and the numeric/string truthy forms (1, '1', "1")
+	// that forceSSLAdminOn also counts as on. PHP keeps the FIRST define of a
+	// constant, so one left behind above ours would win: turning the option off
+	// left the site on and the dashboard still reported it on.
+	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?:true|false|1|'1'|"1")\s*\)\s*;\s*\n?`)
 	content = re.ReplaceAllString(content, "")
 
 	// Insert new define before require_once ABSPATH
