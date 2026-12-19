@@ -5,6 +5,7 @@ import (
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/mcp"
+	"github.com/uwaserver/uwas/internal/middleware"
 )
 
 // reload re-reads and applies the config file.
@@ -135,6 +136,7 @@ func (s *Server) reload() error {
 	// engines, image-opt chains) and swap them in. Shared with onDomainChange
 	// so a per-domain security change takes effect the same way through either
 	// path.
+	middleware.SetGeoIPLookup(newCfg.Global.GeoIP.Provider, newCfg.Global.GeoIP.APIKey)
 	s.rebuildDomainRouting(newCfg.Domains, newCfg.Global.TrustedProxies)
 	s.applyPHPLimits(newCfg.Domains)
 

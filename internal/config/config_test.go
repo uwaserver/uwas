@@ -594,6 +594,32 @@ domains:
 	}
 }
 
+func TestValidationGeoIPProvider(t *testing.T) {
+	base := `
+global:
+  geoip:
+    provider: %s
+    api_key: "k"
+domains:
+  - host: "example.com"
+    root: /var/www
+    type: static
+    ssl:
+      mode: off
+`
+	cfg, err := loadStringConfig(fmt.Sprintf(base, "internetdata"))
+	if err != nil {
+		t.Fatalf("internetdata: %v", err)
+	}
+	if cfg.Global.GeoIP.Provider != "internetdata" || cfg.Global.GeoIP.APIKey != "k" {
+		t.Errorf("geoip = %+v", cfg.Global.GeoIP)
+	}
+	_, err = loadStringConfig(fmt.Sprintf(base, "maxmind"))
+	if err == nil || !contains(err.Error(), "invalid geoip.provider") {
+		t.Errorf("error = %v, want to contain 'invalid geoip.provider'", err)
+	}
+}
+
 func TestValidationInvalidSSLMode(t *testing.T) {
 	yaml := `
 domains:

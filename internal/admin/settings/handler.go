@@ -492,6 +492,7 @@ func (h *Handler) ConfigExport(w http.ResponseWriter, r *http.Request) {
 	export.Global.Backup.S3.AccessKey = ""
 	export.Global.Backup.S3.SecretKey = ""
 	export.Global.Backup.SFTP.Password = ""
+	export.Global.GeoIP.APIKey = ""
 
 	if len(export.Global.Webhooks) > 0 {
 		webhooks := make([]config.WebhookConfig, len(export.Global.Webhooks))
