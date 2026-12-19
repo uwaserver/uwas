@@ -23,10 +23,12 @@ func TestConfigExportMasksDomainAndWebhookSecrets(t *testing.T) {
 		"r186slacktokenpath",
 		"r186upstreampass",
 		"r186globalhooksecret",
+		"r186geoipapikey",
 	}
 	cfg := &config.Config{
 		Global: config.GlobalConfig{
 			LogLevel: "info", LogFormat: "text",
+			GeoIP: config.GeoLookupConfig{Provider: "internetdata", APIKey: "r186geoipapikey"},
 			Webhooks: []config.WebhookConfig{{
 				URL:     "https://hooks.slack.com/services/T000/B000/r186slacktokenpath",
 				Secret:  "r186globalhooksecret",
