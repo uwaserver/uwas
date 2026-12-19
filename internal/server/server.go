@@ -753,6 +753,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 	}
 
 	// Per-domain GeoIP, same precompile-both-forms pattern.
+	middleware.SetGeoIPLookup(cfg.Global.GeoIP.Provider, cfg.Global.GeoIP.APIKey)
 	s.geoChains = make(map[string]middleware.Middleware)
 	s.geoGuards = make(map[string]func(http.ResponseWriter, *http.Request) bool)
 	for _, d := range cfg.Domains {

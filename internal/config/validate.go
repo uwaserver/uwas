@@ -83,6 +83,12 @@ func Validate(cfg *Config) error {
 		errs = append(errs, fmt.Sprintf("invalid log_format: %q (must be json, text, clf)", cfg.Global.LogFormat))
 	}
 
+	switch cfg.Global.GeoIP.Provider {
+	case "", "ip-api", "internetdata":
+	default:
+		errs = append(errs, fmt.Sprintf("invalid geoip.provider: %q (must be ip-api, internetdata)", cfg.Global.GeoIP.Provider))
+	}
+
 	// Listen address validation
 	if cfg.Global.HTTPListen != "" {
 		validateListenAddr(cfg.Global.HTTPListen, "global.http_listen", &errs)

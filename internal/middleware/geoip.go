@@ -5,9 +5,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/logger"
@@ -20,7 +22,8 @@ type GeoIPConfig struct {
 	// AllowedCountries if non-empty, only these countries are allowed (whitelist mode).
 	AllowedCountries []string
 	// DBPath is the path to a JSON file mapping IP prefixes to country codes.
-	// If empty, uses an external lookup API (ip-api.com) with caching.
+	// If empty, uses an external lookup API (global.geoip, ip-api.com by
+	// default) with caching.
 	DBPath string
 	// Logger used to surface errors loading or parsing the local DB.
 	// If nil, errors are silently dropped (legacy behavior, not recommended).
@@ -359,10 +362,32 @@ func lookupCountry(ip string, db map[string]string, cache *geoCache) string {
 	return cache.stale(ip)
 }
 
+// geoLookupSource is the external API lookupExternal asks, set from
+// global.geoip by SetGeoIPLookup. The zero value is ip-api.com.
+type geoLookupSource struct {
+	provider string
+	apiKey   string
+}
+
+var geoLookup atomic.Pointer[geoLookupSource]
+
+// internetDataURL is InternetData's lookup endpoint; tests point it at a local server.
+var internetDataURL = "https://api.internetdata.io/"
+
+// SetGeoIPLookup picks the external API that resolves a client's country on a
+// cache miss: "ip-api" (or empty) for ip-api.com, "internetdata" for
+// InternetData, whose optional apiKey is sent as a Bearer token.
+func SetGeoIPLookup(provider, apiKey string) {
+	geoLookup.Store(&geoLookupSource{provider: strings.ToLower(strings.TrimSpace(provider)), apiKey: strings.TrimSpace(apiKey)})
+}
+
 func lookupExternal(ip string) string {
 	// Validate that ip looks like a real IP address to prevent URL injection.
 	if net.ParseIP(ip) == nil {
 		return ""
+	}
+	if src := geoLookup.Load(); src != nil && src.provider == "internetdata" {
+		return lookupInternetData(ip, src.apiKey)
 	}
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get("http://ip-api.com/json/" + ip + "?fields=countryCode")
@@ -380,4 +405,37 @@ func lookupExternal(ip string) string {
 		return ""
 	}
 	return result.CountryCode
+}
+
+// lookupInternetData asks InternetData for the address's country, which it
+// answers with or without an API key, over HTTPS.
+func lookupInternetData(ip, apiKey string) string {
+	req, err := http.NewRequest(http.MethodGet, internetDataURL+url.PathEscape(ip), nil)
+	if err != nil {
+		return ""
+	}
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer func() {
+		io.Copy(io.Discard, resp.Body) // drain body to allow connection reuse
+		resp.Body.Close()
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var result struct {
+		Location struct {
+			Country string `json:"country"`
+		} `json:"location"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result); err != nil {
+		return ""
+	}
+	return result.Location.Country
 }
