@@ -410,42 +410,6 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 		d.Root = filepath.Join(webRoot, d.Host, "public_html")
 	}
 
-	// Create web root + placeholder
-	if d.Root != "" {
-		if err := os.MkdirAll(d.Root, 0755); err != nil {
-			h.deps.LogWarn("failed to create web root", "path", d.Root, "error", err)
-		}
-		idx := filepath.Join(d.Root, "index.html")
-		placeholder := fmt.Sprintf(`<!DOCTYPE html>
-<html><head><title>%s</title></head>
-<body style="font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0">
-<div style="text-align:center"><h1>%s</h1><p style="color:#94a3b8">Site is ready. Upload your files via SFTP or place them in:<br><code>%s</code></p></div>
-</body></html>`, d.Host, d.Host, d.Root)
-		// O_EXCL: a symlink (even a dangling one planted in a reused
-		// docroot) must never be followed to create a file elsewhere.
-		if f, err := os.OpenFile(idx, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644); err == nil {
-			if _, err := f.WriteString(placeholder); err != nil {
-				h.deps.LogWarn("failed to write domain placeholder index.html", "path", idx, "error", err)
-			}
-			f.Close()
-		} else if !os.IsExist(err) {
-			h.deps.LogWarn("failed to write domain placeholder index.html", "path", idx, "error", err)
-		}
-		if runtime.GOOS == "linux" {
-			parentDir := filepath.Dir(d.Root)
-			if err := os.MkdirAll(filepath.Join(parentDir, "logs"), 0755); err != nil {
-				h.deps.LogWarn("failed to create domain logs directory", "path", filepath.Join(parentDir, "logs"), "error", err)
-			} else {
-				h.deps.LogInfo("created domain dirs", "root", d.Root)
-			}
-		}
-	}
-
-	// PHP auto-assign
-	if d.Type == "php" {
-		h.assignPHP(&d)
-	}
-
 	if d.Type == "app" {
 		jsonError(w, "type=app is no longer supported. Create the app via /api/v1/apps then add a type=proxy domain with apps://<name> upstream.", http.StatusBadRequest)
 		return
@@ -514,6 +478,52 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 	// it alongside the new domain as a duplicate host.
 	for _, rh := range replaced {
 		h.deps.RemoveDomainFile(rh)
+	}
+
+	// The web root and the PHP worker come after the duplicate check: an Add it
+	// refuses otherwise wrote a placeholder index.html into the live site's
+	// docroot, left a worker on it and reset its pool choice (F72781).
+
+	// Create web root + placeholder
+	if d.Root != "" {
+		if err := os.MkdirAll(d.Root, 0755); err != nil {
+			h.deps.LogWarn("failed to create web root", "path", d.Root, "error", err)
+		}
+		idx := filepath.Join(d.Root, "index.html")
+		placeholder := fmt.Sprintf(`<!DOCTYPE html>
+<html><head><title>%s</title></head>
+<body style="font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#0f172a;color:#e2e8f0">
+<div style="text-align:center"><h1>%s</h1><p style="color:#94a3b8">Site is ready. Upload your files via SFTP or place them in:<br><code>%s</code></p></div>
+</body></html>`, d.Host, d.Host, d.Root)
+		// O_EXCL: a symlink (even a dangling one planted in a reused
+		// docroot) must never be followed to create a file elsewhere.
+		if f, err := os.OpenFile(idx, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644); err == nil {
+			if _, err := f.WriteString(placeholder); err != nil {
+				h.deps.LogWarn("failed to write domain placeholder index.html", "path", idx, "error", err)
+			}
+			f.Close()
+		} else if !os.IsExist(err) {
+			h.deps.LogWarn("failed to write domain placeholder index.html", "path", idx, "error", err)
+		}
+		if runtime.GOOS == "linux" {
+			parentDir := filepath.Dir(d.Root)
+			if err := os.MkdirAll(filepath.Join(parentDir, "logs"), 0755); err != nil {
+				h.deps.LogWarn("failed to create domain logs directory", "path", filepath.Join(parentDir, "logs"), "error", err)
+			} else {
+				h.deps.LogInfo("created domain dirs", "root", d.Root)
+			}
+		}
+	}
+
+	// PHP auto-assign
+	if d.Type == "php" && h.assignPHP(&d) {
+		h.deps.LockConfig()
+		cfg := h.deps.ConfigPtr()
+		if i := findDomainIndex(cfg.Domains, d.Host); i >= 0 && cfg.Domains[i].Host == d.Host {
+			cfg.Domains[i].PHP.FPMAddress = d.PHP.FPMAddress
+			cfg.Domains[i].PHP.Version = d.PHP.Version
+		}
+		h.deps.UnlockConfig()
 	}
 
 	perr := h.notifyChange()
@@ -1428,6 +1438,14 @@ func (h *Handler) UnknownAlias(w http.ResponseWriter, r *http.Request) {
 	redirectCode := req.RedirectCode
 	if redirectCode == 0 {
 		redirectCode = http.StatusMovedPermanently
+	}
+	// The codes config validation accepts for redirect.status: any other was
+	// saved and the next start refused to load the config (F72780).
+	switch redirectCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		jsonError(w, "redirect_code must be 301, 302, 307 or 308", http.StatusBadRequest)
+		return
 	}
 
 	h.deps.LockConfig()

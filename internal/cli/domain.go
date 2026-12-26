@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"bytes"
+	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -22,6 +26,46 @@ var apiHTTPClient = &http.Client{
 }
 
 const maxAPIResponseSize = 10 << 20
+
+// apiClientFor returns the client for an admin API request. The TLS admin API
+// named by the local config is reached through its listen address with a
+// certificate that is usually self-signed or issued for a public name, so
+// ordinary verification fails; exactly the configured certificate is trusted
+// there. Any other URL is verified as usual (F72810).
+func apiClientFor(url string) (*http.Client, error) {
+	if !strings.HasPrefix(url, "https://") || !strings.HasPrefix(url, adminURLFromConfig()+"/") {
+		return apiHTTPClient, nil
+	}
+	file := adminTLSCertFromConfig()
+	if cfg, ok := findConfigFn(""); ok && !filepath.IsAbs(file) {
+		// The service runs in the config directory.
+		file = filepath.Join(filepath.Dir(cfg), file)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("read global.admin.tls_cert: %w", err)
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, fmt.Errorf("global.admin.tls_cert %s holds no PEM certificate", file)
+	}
+	return &http.Client{
+		Timeout: apiHTTPClient.Timeout,
+		Transport: &http.Transport{
+			DisableKeepAlives: true,
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
+				InsecureSkipVerify: true, // replaced by the comparison below
+				VerifyConnection: func(cs tls.ConnectionState) error {
+					if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].Raw, block.Bytes) {
+						return fmt.Errorf("the admin API does not present the certificate in %s; if it was replaced, restart UWAS to load it", file)
+					}
+					return nil
+				},
+			},
+		},
+	}, nil
+}
 
 func (d *DomainCommand) Name() string        { return "domain" }
 func (d *DomainCommand) Description() string { return "Manage domains (list, add, remove)" }
@@ -323,7 +367,11 @@ func apiRequestPin(method, url, apiKey, pin string, body io.Reader) ([]byte, err
 	// add/remove/start/purge was rejected by a server with an API key (F51001).
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-	resp, err := apiHTTPClient.Do(req)
+	client, err := apiClientFor(url)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("API request failed: %w", err)
 	}

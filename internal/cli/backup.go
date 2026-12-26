@@ -10,8 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/uwaserver/uwas/internal/backup"
 	"github.com/uwaserver/uwas/internal/pathsafe"
@@ -120,26 +123,20 @@ func createBackupCount(output, configPath, certsDir string) (int, error) {
 		fileCount++
 	}
 
-	// Add domains.d/ directory if it exists next to the config
-	domainsDir := filepath.Join(filepath.Dir(configPath), "domains.d")
-	if info, err := os.Stat(domainsDir); err == nil && info.IsDir() {
-		entries, err := os.ReadDir(domainsDir)
-		if err == nil {
-			for _, entry := range entries {
-				if entry.IsDir() {
-					continue
-				}
-				name := entry.Name()
-				if !strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml") {
-					continue
-				}
-				src := filepath.Join(domainsDir, name)
-				if err := addFileToTarWithin(tw, src, "config/domains.d/"+name, domainsDir); err != nil {
-					fmt.Fprintf(os.Stderr, "warning: could not add %s: %v\n", src, err)
-				} else {
-					fileCount++
-				}
-			}
+	// Add the per-domain files the config loads
+	absConfig, err := filepath.Abs(configPath)
+	if err != nil {
+		return 0, fmt.Errorf("resolve %s: %w", configPath, err)
+	}
+	for _, src := range domainConfigFiles(absConfig) {
+		name := domainFileTarName(absConfig, src)
+		if err := addFileToTarWithin(tw, src, name, filepath.Dir(src)); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not add %s: %v\n", src, err)
+			continue
+		}
+		fileCount++
+		if strings.HasPrefix(name, "config/external/") {
+			fmt.Fprintf(os.Stderr, "warning: %s is outside the config directory; restore puts it under %s, move it back by hand\n", src, strings.TrimPrefix(name, "config/"))
 		}
 	}
 
@@ -175,6 +172,67 @@ func createBackupCount(output, configPath, certsDir string) (int, error) {
 	}
 
 	return fileCount, nil
+}
+
+// domainConfigFiles lists the domain files the loader reads for configPath (absolute):
+// domains.d next to it, the domains_dir directory and the include patterns.
+// Only domains.d used to be archived, so a restore silently lost every site
+// configured through the other two (F72790).
+func domainConfigFiles(configPath string) []string {
+	baseDir := filepath.Dir(configPath)
+	resolve := func(p string) string {
+		if filepath.IsAbs(p) {
+			return filepath.Clean(p)
+		}
+		return filepath.Join(baseDir, p)
+	}
+	dirs := []string{filepath.Join(baseDir, "domains.d")}
+	var files []string
+	if raw, err := os.ReadFile(configPath); err == nil {
+		var doc struct {
+			DomainsDir string   `yaml:"domains_dir"`
+			Include    []string `yaml:"include"`
+		}
+		if err := yaml.Unmarshal([]byte(expandConfigEnv(string(raw))), &doc); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %s: domains_dir and include not read: %v\n", configPath, err)
+		}
+		if doc.DomainsDir != "" {
+			dirs = append(dirs, resolve(doc.DomainsDir))
+		}
+		for _, pattern := range doc.Include {
+			matches, _ := filepath.Glob(resolve(pattern))
+			files = append(files, matches...)
+		}
+	}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				fmt.Fprintf(os.Stderr, "warning: could not read %s: %v\n", dir, err)
+			}
+			continue
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || (!strings.HasSuffix(name, ".yaml") && !strings.HasSuffix(name, ".yml")) {
+				continue
+			}
+			files = append(files, filepath.Join(dir, name))
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
+}
+
+// domainFileTarName is the archive name of a domain file: its path relative to
+// the config directory, or external/<absolute path> when it lies outside,
+// where restore must not write.
+func domainFileTarName(configPath, src string) string {
+	if rel, err := filepath.Rel(filepath.Dir(configPath), src); err == nil && filepath.IsLocal(rel) {
+		return "config/" + filepath.ToSlash(rel)
+	}
+	src = src[len(filepath.VolumeName(src)):]
+	return "config/external/" + strings.TrimPrefix(filepath.ToSlash(src), "/")
 }
 
 func addFileToTar(tw *tar.Writer, srcPath, tarName string) error {

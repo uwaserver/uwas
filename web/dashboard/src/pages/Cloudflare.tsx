@@ -78,7 +78,7 @@ export default function Cloudflare() {
 
   // Per-zone import form
   const [importZoneId, setImportZoneId] = useState<string | null>(null);
-  const [importType, setImportType] = useState<'static' | 'php' | 'proxy' | 'redirect'>('static');
+  const [importType, setImportType] = useState<'static' | 'php'>('static');
   const [importRoot, setImportRoot] = useState('/var/www/{host}/public_html');
   const [importLoading, setImportLoading] = useState(false);
   // Preview state: list of hostnames discovered in the zone, with which already exist
@@ -952,13 +952,11 @@ export default function Cloudflare() {
                                 </label>
                                 <select
                                   value={importType}
-                                  onChange={(e) => setImportType(e.target.value as 'static' | 'php' | 'proxy' | 'redirect')}
+                                  onChange={(e) => setImportType(e.target.value as 'static' | 'php')}
                                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                                 >
                                   <option value="static">Static - plain HTML/JS/CSS files (default)</option>
                                   <option value="php">PHP - WordPress, Laravel, and other PHP sites</option>
-                                  <option value="proxy">Proxy - forward to another backend</option>
-                                  <option value="redirect">Redirect - send 301 redirects to another URL</option>
                                 </select>
                               </div>
                               <div>

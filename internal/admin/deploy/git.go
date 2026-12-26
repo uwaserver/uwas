@@ -249,6 +249,11 @@ func runDeployCore(
 		fetchArgs := []string{"fetch", "origin", "--depth", "50"}
 		if gitBranch != "" {
 			fetchArgs = append(fetchArgs, "+refs/heads/"+gitBranch+":refs/remotes/origin/"+gitBranch)
+		} else {
+			// No branch means the remote's default (F72822). Ask the remote: a
+			// checkout cloned with a branch has no origin/HEAD, and after a
+			// git_url change it still names the old repository's default.
+			fetchArgs = append(fetchArgs, "HEAD")
 		}
 		if err := runStep(ctx, def.WorkDir, "git", fetchArgs, logBuf, gitEnv); err != nil {
 			// A crashed prior fetch often leaves shallow.lock; clear and retry once.
@@ -262,11 +267,9 @@ func runDeployCore(
 				return fmt.Errorf("git fetch failed: %w", err)
 			}
 		}
-		ref := gitBranch
-		if ref == "" {
-			ref = resolveRemoteDefaultRef(ctx, def.WorkDir)
-		} else {
-			ref = "origin/" + ref
+		ref := "FETCH_HEAD"
+		if gitBranch != "" {
+			ref = "origin/" + gitBranch
 		}
 		if err := runStep(ctx, def.WorkDir, "git", []string{"reset", "--hard", ref}, logBuf, nil); err != nil {
 			return fmt.Errorf("git reset failed: %w", err)
@@ -332,16 +335,6 @@ func ensureGitOrigin(ctx context.Context, workDir, gitURL string, logBuf LogSink
 		return fmt.Errorf("git remote set-url origin failed: %w", err)
 	}
 	return nil
-}
-
-func resolveRemoteDefaultRef(ctx context.Context, workDir string) string {
-	if ref, err := runOutput(ctx, workDir, "git", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
-		ref = strings.TrimSpace(ref)
-		if strings.HasPrefix(ref, "origin/") {
-			return ref
-		}
-	}
-	return "origin/HEAD"
 }
 
 func defaultGitEnv() []string {

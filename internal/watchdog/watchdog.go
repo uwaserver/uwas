@@ -124,6 +124,9 @@ func (w *Watchdog) Run(ctx context.Context) {
 	// interval at sd/2 that must stay under sd, so the timeout has to stay
 	// under the interval even when the interval was shrunk for systemd.
 	w.timeout = w.cfg.Timeout
+	if w.timeout <= 0 {
+		w.timeout = 5 * time.Second
+	}
 	if w.timeout >= interval {
 		w.timeout = interval / 2
 	}

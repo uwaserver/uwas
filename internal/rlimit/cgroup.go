@@ -52,7 +52,10 @@ func Apply(domain string, limits Limits) (cgroupPath string, err error) {
 	}
 
 	anyLimit := limits.CPUPercent > 0 || limits.MemoryMB > 0 || limits.PIDMax > 0
-	path := filepath.Join(cgroupBase, sanitizeDomain(domain))
+	path, err := domainCgroupPath(domain)
+	if err != nil {
+		return "", err
+	}
 
 	if !anyLimit {
 		// Nothing is limited. A cgroup that was never created must not be
@@ -148,8 +151,26 @@ func Remove(domain string) error {
 	if runtimeGOOS() != "linux" {
 		return nil
 	}
-	path := filepath.Join(cgroupBase, sanitizeDomain(domain))
+	path, err := domainCgroupPath(domain)
+	if err != nil {
+		return err
+	}
 	return osRemoveFn(path)
+}
+
+func domainCgroupPath(domain string) (string, error) {
+	s := sanitizeDomain(domain)
+	allDots := true
+	for i := 0; i < len(s); i++ {
+		if s[i] != '.' {
+			allDots = false
+			break
+		}
+	}
+	if s == "" || allDots {
+		return "", fmt.Errorf("invalid domain %q for cgroup", domain)
+	}
+	return filepath.Join(cgroupBase, s), nil
 }
 
 // sanitizeDomain converts a domain name to a safe cgroup directory name.

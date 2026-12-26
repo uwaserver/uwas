@@ -603,7 +603,7 @@ var rawSecretKeys = []string{
 	"secret_access_key", "api_token", "client_secret",
 	"google_client_secret", "github_client_secret",
 	"tls_key", "telegram_token", "slack_url", "purge_key", "secret",
-	"token", "access_key", "webhook_secret",
+	"token", "access_key", "access_key_id", "webhook_secret",
 	// An incoming-webhook URL carries its credential in the path or query, like
 	// slack_url (F9820).
 	"webhook_url",
@@ -1806,6 +1806,8 @@ func isSettingsSecretKey(key string) bool {
 	switch key {
 	case "global.admin.api_key",
 		"global.admin.pin_code",
+		"global.admin.oauth.google_client_secret",
+		"global.admin.oauth.github_client_secret",
 		"global.cache.purge_key",
 		"global.alerting.webhook_url",
 		"global.alerting.slack_url",

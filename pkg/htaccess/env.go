@@ -2,6 +2,7 @@ package htaccess
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/uwaserver/uwas/pkg/rxguard"
@@ -199,13 +200,24 @@ func (st *envState) has(name string) (set, ok bool) {
 	return st.set[name], true
 }
 
+// httpsExpr matches the usual way to limit a header to HTTPS (or plain HTTP)
+// responses: %{HTTPS} == 'on'.
+var httpsExpr = regexp.MustCompile(`(?i)^\s*%\{HTTPS\}\s*(==|!=|=)\s*["']?(on|off)["']?\s*$`)
+
 // AppliesTo reports whether the header rule covers the request, deciding its
 // "env=VAR" / "env=!VAR" condition against the variables SetEnvIf, BrowserMatch
 // and SetEnv define in rs (and in the files attrs inherited), plus the built-in
 // HTTPS variable. A rule without a condition always applies. When the condition
 // cannot be decided (nil attrs, a directive that could not be evaluated) the
-// rule is skipped rather than applied to everyone (F8830).
+// rule is skipped rather than applied to everyone (F8830). The same holds for an
+// "expr=" condition, of which only a comparison of %{HTTPS} is decided (F72800).
 func (hr HeaderRule) AppliesTo(rs *RuleSet, attrs *RequestAttrs) bool {
+	if hr.Expr != "" {
+		m := httpsExpr.FindStringSubmatch(hr.Expr)
+		if m == nil || attrs == nil || attrs.HTTPS != (strings.EqualFold(m[2], "on") == (m[1] != "!=")) {
+			return false
+		}
+	}
 	if hr.Env == "" {
 		return true
 	}

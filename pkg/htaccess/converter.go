@@ -172,6 +172,9 @@ type HeaderRule struct {
 	// Env is the "env=VAR" / "env=!VAR" condition the rule carries, as written
 	// ("VAR" or "!VAR"); empty for an unconditional rule. See AppliesTo.
 	Env string
+	// Expr is the expression of an "expr=..." condition, empty when the rule has
+	// none. See AppliesTo.
+	Expr string
 }
 
 // FilesMatchBlock represents a <FilesMatch> block.
@@ -183,6 +186,9 @@ type FilesMatchBlock struct {
 	// decided: its denies stay in force (F5501) but nothing else it carries
 	// (Header, ...) is applied.
 	Uncertain bool
+	// PHPDisabled records that the block switches PHP off for the files it
+	// matches, by the directives RuleSet.PHPDisabled lists (F72799).
+	PHPDisabled bool
 }
 
 // parseHeaderDirective converts one Header directive.
@@ -210,6 +216,10 @@ func parseHeaderDirective(d Directive) (HeaderRule, bool) {
 	for _, a := range rest {
 		if len(a) > 4 && strings.EqualFold(a[:4], "env=") {
 			hr.Env = a[4:]
+		}
+		// "expr=..." limits it to requests the expression holds for (F72800).
+		if len(a) > 5 && strings.EqualFold(a[:5], "expr=") {
+			hr.Expr = a[5:]
 		}
 	}
 	return hr, true
@@ -420,8 +430,7 @@ func Convert(directives []Directive) *RuleSet {
 
 		case "sethandler":
 			if len(d.Args) >= 1 {
-				switch strings.ToLower(d.Args[0]) {
-				case "none", "default-handler":
+				if !isPHPHandler(d.Args[0]) {
 					t := true
 					rules.PHPDisabled = &t
 				}
@@ -495,6 +504,9 @@ func Convert(directives []Directive) *RuleSet {
 						} else {
 							block.IsGlob = true
 						}
+					}
+					if off := Convert(d.Block).PHPDisabled; off != nil {
+						block.PHPDisabled = *off
 					}
 					rules.FilesMatch = append(rules.FilesMatch, block)
 				}
@@ -607,6 +619,10 @@ func evalAccess(ds []Directive, ip net.IP, method string, env *envState) AccessD
 	// directory-wide directives.
 	granted := false
 	for _, l := range limited {
+		if o := bareOrder(l.Block); o != "" {
+			order = o // governs the directory-wide Allow/Deny lines (F72770)
+			continue
+		}
 		switch evalAccess(l.Block, ip, method, env) {
 		case AccessDenied:
 			return AccessDenied
@@ -629,19 +645,35 @@ func evalAccess(ds []Directive, ip net.IP, method string, env *envState) AccessD
 		// instead of serving the protected directory openly (F2801).
 		return AccessDenied
 	}
-	if len(allows) == 0 && len(denies) == 0 {
+	// "Order Allow,Deny" denies whoever no Allow line names, so it decides even
+	// without an Allow or Deny line (F72770).
+	allowlist := order == "allow,deny" || order == "mutual-failure"
+	if len(allows) == 0 && len(denies) == 0 && !allowlist {
 		return AccessUnset
 	}
 	allowMatch := legacyMatches(allows, ip, false, env)
 	denyMatch := legacyMatches(denies, ip, true, env)
 	allowed := !denyMatch || allowMatch // "Order deny,allow" (default)
-	if order == "allow,deny" || order == "mutual-failure" {
+	if allowlist {
 		allowed = allowMatch && !denyMatch
 	}
 	if allowed {
 		return AccessGranted
 	}
 	return AccessDenied
+}
+
+// bareOrder returns the normalized Order of a section holding nothing but Order
+// directives, "" otherwise.
+func bareOrder(ds []Directive) string {
+	order := ""
+	for _, d := range ds {
+		if !strings.EqualFold(d.Name, "order") {
+			return ""
+		}
+		order = strings.ToLower(strings.ReplaceAll(strings.Join(d.Args, ""), " ", ""))
+	}
+	return order
 }
 
 // emulatedApacheVersion is what <IfVersion> compares against: the 2.4 series
@@ -1274,6 +1306,9 @@ func (rs *RuleSet) Merge(other *RuleSet) {
 	if other.RewriteEnabled {
 		rs.RewriteEnabled = true
 	}
+	if other.RewriteBase != "" {
+		rs.RewriteBase = other.RewriteBase // was lost inside <IfModule> (F72801)
+	}
 	rs.Rewrites = append(rs.Rewrites, other.Rewrites...)
 	rs.Redirects = append(rs.Redirects, other.Redirects...)
 	rs.Headers = append(rs.Headers, other.Headers...)
@@ -1360,7 +1395,8 @@ func parseRedirect(d Directive, isRegex bool) RedirectRule {
 		r.Pattern = d.Args[0]
 		r.Target = d.Args[1]
 	case 3:
-		if status, ok := redirectStatus(d.Args[0]); ok {
+		// An error status takes no target (F72769); 410 keeps ignoring it.
+		if status, ok := redirectStatus(d.Args[0]); ok && (status < 400 || status == 410) {
 			r.Status = status
 			r.Pattern = d.Args[1]
 			r.Target = d.Args[2]
@@ -1375,11 +1411,13 @@ func parseRedirect(d Directive, isRegex bool) RedirectRule {
 	return r
 }
 
-// redirectStatus reports the redirect status named by s — a 3xx number, 410,
-// or one of Apache's status keywords — and ok=false when s is a URL-path.
+// redirectStatus reports the redirect status named by s — a 3xx, 4xx or 5xx
+// number or one of Apache's status keywords — and ok=false when s is a URL-path.
 func redirectStatus(s string) (int, bool) {
 	if code, err := strconv.Atoi(s); err == nil {
-		if (code >= 300 && code <= 399) || code == 410 {
+		// Any error status may be given with the URL omitted; "RedirectMatch 404
+		// /\.git" is a common way to hide a path (F72769).
+		if code >= 300 && code <= 599 {
 			return code, true
 		}
 		return 0, false
@@ -1660,6 +1698,40 @@ func isPHPHandlerExt(ext string) bool {
 	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
 	case "php", "phtml", "pht", "php3", "php4", "php5", "php7", "php8", "phps":
 		return true
+	}
+	return false
+}
+
+// isPHPHandler reports whether a SetHandler argument may run PHP scripts: a PHP
+// or CGI handler, a proxy to PHP-FPM, or an expression that names one at request
+// time. Any other name ("none", "text/plain", Drupal's made-up handler for its
+// upload directories) takes the scripts away from PHP (F72799).
+func isPHPHandler(name string) bool {
+	name = strings.ToLower(name)
+	for _, s := range []string{"php", "cgi", "lsapi", "%{"} {
+		if strings.Contains(name, s) {
+			return true
+		}
+	}
+	return strings.HasPrefix(name, "proxy:")
+}
+
+// PHPDisabledForFile is PHPDisabledFor for the script filename in the deepest
+// directory of chain: a <Files>/<FilesMatch> section of any level that matches
+// it can switch PHP off as well. Such a section only ever restricts.
+func PHPDisabledForFile(chain []*RuleSet, filename string) bool {
+	if PHPDisabledFor(chain) {
+		return true
+	}
+	for _, rs := range chain {
+		if rs == nil {
+			continue
+		}
+		for _, block := range rs.FilesMatch {
+			if block.PHPDisabled && block.Pattern != "" && filesBlockMatches(block, filename) {
+				return true
+			}
+		}
 	}
 	return false
 }

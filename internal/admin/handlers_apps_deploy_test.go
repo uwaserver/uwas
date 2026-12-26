@@ -262,7 +262,9 @@ fi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "reset --hard origin/main") {
+	// The default branch is asked of the remote, not of the checkout's own
+	// origin/HEAD, which can be missing or stale (F72822).
+	if !strings.Contains(string(data), "fetch origin --depth 50 HEAD\nreset --hard FETCH_HEAD") {
 		t.Fatalf("expected reset to remote default branch, got log:\n%s", string(data))
 	}
 	if strings.Contains(string(data), "reset --hard HEAD") {

@@ -673,9 +673,14 @@ func (h *Handler) ZoneImport(w http.ResponseWriter, r *http.Request) {
 		req.DefaultType = "static"
 	}
 	switch req.DefaultType {
-	case "static", "php", "proxy", "redirect":
+	case "static", "php":
+	case "proxy", "redirect":
+		// The import has no upstream or redirect target to give them, and a
+		// config holding such a domain does not load at the next start (F72779).
+		jsonError(w, "cannot import as "+req.DefaultType+": a "+req.DefaultType+" domain needs its own backend or target; import as static or php and edit the domain, or add it on the Domains page", http.StatusBadRequest)
+		return
 	default:
-		jsonError(w, "default_type must be one of: static, php, proxy, redirect", http.StatusBadRequest)
+		jsonError(w, "default_type must be one of: static, php", http.StatusBadRequest)
 		return
 	}
 	records, err := h.deps.FetchDNSRecords(st.Token, zoneID)
@@ -763,10 +768,8 @@ func (h *Handler) ZoneImport(w http.ResponseWriter, r *http.Request) {
 			d.Security.WAF.Enabled = true
 			d.Security.BlockedPaths = []string{".git", ".env", "wp-config.php"}
 		}
-		if d.Type != "redirect" {
-			d.Cache.Enabled = true
-			d.Cache.TTL = 3600
-		}
+		d.Cache.Enabled = true
+		d.Cache.TTL = 3600
 		if root != "" {
 			if err := MkdirAllFn(root, 0755); err != nil {
 				skipped = append(skipped, host)

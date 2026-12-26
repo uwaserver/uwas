@@ -627,7 +627,10 @@ func checkCLI_PHPFPM(autoFix bool) cliCheck {
 	if _, err := doctorExecLookPath("php-fpm8.3"); err == nil {
 		if autoFix {
 			os.MkdirAll("/run/php", 0755)
-			doctorExecCommand("systemctl", "start", "php8.3-fpm").Run()
+			// A repair that failed is not a fix (F72791).
+			if err := doctorExecCommand("systemctl", "start", "php8.3-fpm").Run(); err != nil {
+				return cliCheck{name: "PHP-FPM", status: "fail", message: "Could not start php8.3-fpm: " + err.Error(), howTo: "sudo systemctl start php8.3-fpm"}
+			}
 			return cliCheck{name: "PHP-FPM", status: "fixed", message: "Started php8.3-fpm", fix: "systemctl start php8.3-fpm"}
 		}
 		return cliCheck{name: "PHP-FPM", status: "fail", message: "Installed but not running", howTo: "sudo systemctl start php8.3-fpm"}
@@ -663,7 +666,9 @@ func checkCLI_MySQL(autoFix bool) cliCheck {
 		if autoFix {
 			os.MkdirAll("/run/mysqld", 0755)
 			doctorExecCommand("chown", "mysql:mysql", "/run/mysqld").Run()
-			doctorExecCommand("systemctl", "start", "mariadb").Run()
+			if err := doctorExecCommand("systemctl", "start", "mariadb").Run(); err != nil {
+				return cliCheck{name: "MariaDB", status: "fail", message: "Could not start mariadb: " + err.Error(), howTo: "sudo systemctl start mariadb"}
+			}
 			return cliCheck{name: "MariaDB", status: "fixed", message: "Started", fix: "systemctl start mariadb"}
 		}
 		return cliCheck{name: "MariaDB", status: "fail", message: "Not running", howTo: "sudo systemctl start mariadb"}
@@ -676,7 +681,9 @@ func checkCLI_WebRoot(autoFix bool) cliCheck {
 		return cliCheck{name: "Web Root", status: "ok", message: "/var/www"}
 	}
 	if autoFix {
-		os.MkdirAll("/var/www", 0755)
+		if err := installOsMkdirAll("/var/www", 0755); err != nil {
+			return cliCheck{name: "Web Root", status: "fail", message: "Could not create /var/www: " + err.Error(), howTo: "sudo mkdir -p /var/www && sudo chown www-data:www-data /var/www"}
+		}
 		doctorExecCommand("chown", "www-data:www-data", "/var/www").Run()
 		return cliCheck{name: "Web Root", status: "fixed", message: "Created /var/www", fix: "mkdir /var/www"}
 	}

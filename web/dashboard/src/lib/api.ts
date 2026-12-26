@@ -2218,7 +2218,7 @@ export const fetchCloudflareZones = () => api<CloudflareZone[]>('/api/v1/cloudfl
 
 export const importCloudflareZone = (
   zoneId: string,
-  defaultType: 'static' | 'php' | 'proxy' | 'redirect',
+  defaultType: 'static' | 'php',
   defaultRoot: string,
   opts?: { dryRun?: boolean; hostnames?: string[] },
 ) =>

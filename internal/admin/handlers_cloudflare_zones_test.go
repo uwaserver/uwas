@@ -680,7 +680,9 @@ func TestCloudflareZoneImport_DNSRecordsAPIReturnsErrorNoMessages_Returns500(t *
 	}
 }
 
-func TestCloudflareZoneImport_RedirectType_DisablesCache(t *testing.T) {
+// The import has no upstream or redirect target to give a proxy or redirect
+// domain; it saved one without, and the next start refused the config (F72779).
+func TestCloudflareZoneImport_RefusesProxyAndRedirectTypes(t *testing.T) {
 	grpDResetCloudflare(t)
 	orig := cloudflare.MkdirAllFn
 	cloudflare.MkdirAllFn = func(_ string, _ os.FileMode) error { return nil }
@@ -708,26 +710,16 @@ func TestCloudflareZoneImport_RedirectType_DisablesCache(t *testing.T) {
 	}
 	s := testServerFromConfig(t, cfg)
 
-	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/cloudflare/zones/myzone/import",
-		strings.NewReader(`{"default_type":"redirect"}`)))
-
-	if rec.Code != 200 {
-		t.Fatalf("status = %d, want 200\nbody: %s", rec.Code, rec.Body.String())
-	}
-
-	var d *config.Domain
-	for i := range s.config.Domains {
-		if s.config.Domains[i].Host == "old-site.com" {
-			d = &s.config.Domains[i]
-			break
+	for _, typ := range []string{"proxy", "redirect"} {
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/cloudflare/zones/myzone/import",
+			strings.NewReader(`{"default_type":"`+typ+`"}`)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400\nbody: %s", typ, rec.Code, rec.Body.String())
 		}
-	}
-	if d == nil {
-		t.Fatal("old-site.com not found")
-	}
-	if d.Cache.Enabled {
-		t.Error("cache should be disabled for redirect type")
+		if len(s.config.Domains) != 0 {
+			t.Fatalf("%s: a refused import added domains: %+v", typ, s.config.Domains)
+		}
 	}
 }
 

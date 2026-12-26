@@ -32,7 +32,8 @@ func (s *StopCommand) Help() string {
 	return `Flags:
   --pid-file string   Path to PID file (auto-detected from config)
 
-Sends SIGTERM to the running UWAS process and waits for it to exit.`
+Sends SIGTERM to the running UWAS process and waits for it to exit. If the
+process is the uwas systemd service, runs 'systemctl stop uwas' instead.`
 }
 
 func (s *StopCommand) Run(args []string) error {
@@ -69,6 +70,19 @@ func (s *StopCommand) Run(args []string) error {
 		return fmt.Errorf("refusing to signal PID %d from %s: %w", pid, pidFile, err)
 	}
 
+	// A unit with Restart=always (init/uwas.service) starts the server again after
+	// a plain SIGTERM, so systemd has to stop its own unit (F72809). Not while it
+	// is already stopping: this command is the unit's ExecStop, and a stop job
+	// requested from there would wait for itself.
+	if systemdMainPID("uwas") == pid && systemdActive("uwas") {
+		fmt.Printf("Stopping the uwas systemd service (PID %d)...\n", pid)
+		if out, err := installExecCommand("systemctl", "stop", "uwas").CombinedOutput(); err != nil {
+			return fmt.Errorf("systemctl stop uwas: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		fmt.Println("UWAS stopped.")
+		return nil
+	}
+
 	process, err := osFindProcessFn(pid)
 	if err != nil {
 		return fmt.Errorf("cannot find process %d: %w", pid, err)
@@ -101,15 +115,38 @@ func pidFileFromConfig() string {
 	return quickConfigValue("pid_file")
 }
 
-// adminURLFromConfig reads the admin listen address from config and returns an HTTP URL.
+// systemdActive reports whether a systemd unit is up, as opposed to starting,
+// stopping or stopped.
+func systemdActive(unit string) bool {
+	out, err := installExecCommand("systemctl", "show", "--property", "ActiveState", "--value", unit).Output()
+	state := strings.TrimSpace(string(out))
+	return err == nil && (state == "active" || state == "reloading")
+}
+
+// adminTLSCertFromConfig returns the certificate file the admin API serves TLS
+// with, or "" when it speaks plain HTTP. Like the server it needs both settings.
+func adminTLSCertFromConfig() string {
+	cert := quickConfigValue("tls_cert")
+	if cert == "" || quickConfigValue("tls_key") == "" {
+		return ""
+	}
+	return cert
+}
+
+// adminURLFromConfig reads the admin listen address from config and returns its
+// URL: https when the admin API has a certificate (F72810), http otherwise.
 func adminURLFromConfig() string {
+	scheme := "http://"
+	if adminTLSCertFromConfig() != "" {
+		scheme = "https://"
+	}
 	listen := quickConfigValue("listen")
 	if listen == "" {
-		return "http://127.0.0.1:9443"
+		return scheme + "127.0.0.1:9443"
 	}
 	// Replace 0.0.0.0 with 127.0.0.1 for local CLI access.
 	listen = strings.Replace(listen, "0.0.0.0", "127.0.0.1", 1)
-	return "http://" + listen
+	return scheme + listen
 }
 
 // quickConfigValue reads one scalar setting from the config without loading
@@ -135,7 +172,9 @@ func quickConfigValue(key string) string {
 		Global *struct {
 			PIDFile string `yaml:"pid_file"`
 			Admin   struct {
-				Listen string `yaml:"listen"`
+				Listen  string `yaml:"listen"`
+				TLSCert string `yaml:"tls_cert"`
+				TLSKey  string `yaml:"tls_key"`
 			} `yaml:"admin"`
 		} `yaml:"global"`
 	}
@@ -145,6 +184,10 @@ func quickConfigValue(key string) string {
 			return doc.Global.PIDFile
 		case "listen":
 			return doc.Global.Admin.Listen
+		case "tls_cert":
+			return doc.Global.Admin.TLSCert
+		case "tls_key":
+			return doc.Global.Admin.TLSKey
 		}
 	}
 	prefix := key + ":"

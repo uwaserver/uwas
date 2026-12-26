@@ -26,9 +26,9 @@ func (r *RestartCommand) Help() string {
 
 Process:
   1. Optionally notifies the admin API to start draining
-  2. Sends SIGTERM to the running process (reads PID from file)
-  3. The process drains all active connections before exiting
-  4. The process manager (systemd) restarts the service
+  2. If the process is the uwas systemd service, runs 'systemctl restart uwas'
+  3. Otherwise sends SIGTERM to it (reads PID from file); the process drains
+     all active connections before exiting and its process manager restarts it
 
 Examples:
   uwas restart
@@ -85,6 +85,18 @@ func (r *RestartCommand) Run(args []string) error {
 		return fmt.Errorf("refusing to signal PID %d from %s: %w", pid, *pidFile, err)
 	}
 
+	// Under systemd a SIGTERM shutdown is a clean exit, which the unit written
+	// by `uwas install` (Restart=on-failure) does not restart: the server
+	// stayed down. Let systemd restart its own unit; ExecStop drains it (F72789).
+	if systemdMainPID("uwas") == pid {
+		fmt.Printf("Restarting the uwas systemd service (PID %d)...\n", pid)
+		if out, err := installExecCommand("systemctl", "restart", "uwas").CombinedOutput(); err != nil {
+			return fmt.Errorf("systemctl restart uwas: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		fmt.Println("UWAS restarted.")
+		return nil
+	}
+
 	// Find the process
 	process, err := os.FindProcess(pid)
 	if err != nil {
@@ -102,4 +114,15 @@ func (r *RestartCommand) Run(args []string) error {
 	fmt.Println("To manually restart: uwas serve -c /path/to/uwas.yaml")
 
 	return nil
+}
+
+// systemdMainPID returns the main PID of a running systemd unit, or 0 when
+// there is none (or no systemd).
+func systemdMainPID(unit string) int {
+	out, err := installExecCommand("systemctl", "show", "--property", "MainPID", "--value", unit).Output()
+	if err != nil {
+		return 0
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return pid
 }

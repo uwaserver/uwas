@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,11 +70,14 @@ esac
 		t.Errorf("TrashDeleted = %d, want 2", res.TrashDeleted)
 	}
 	got, _ := os.ReadFile(delLog)
-	logStr := string(got)
-	if strings.Contains(logStr, "42") || strings.Contains(logStr, "99") || strings.Contains(logStr, "--flag") {
-		t.Errorf("warning tokens were passed to delete: %q", logStr)
+	// Compare the arguments after the wp flags, not the raw log: its --path holds
+	// the random temp directory, whose digits could contain "42" or "99" (F72819).
+	var deletes []string
+	for _, line := range strings.Split(strings.TrimSpace(string(got)), "\n") {
+		_, args, _ := strings.Cut(line, " --no-color ")
+		deletes = append(deletes, args)
 	}
-	if !strings.Contains(logStr, "post delete 10 --force") || !strings.Contains(logStr, "post delete 20 --force") {
-		t.Errorf("expected IDs 10 and 20 deleted, got: %q", logStr)
+	if want := []string{"post delete 10 --force", "post delete 20 --force"}; !slices.Equal(deletes, want) {
+		t.Errorf("delete calls = %q, want only the real IDs %q", deletes, want)
 	}
 }

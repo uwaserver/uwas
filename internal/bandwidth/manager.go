@@ -445,7 +445,7 @@ func (m *Manager) Middleware() func(http.Handler) http.Handler {
 			// Resolve port, case and host variants to the configured host.
 			m.mu.RLock()
 			host := m.resolveLocked(r.Host)
-			_, hasLimit := m.limits[host]
+			limit, hasLimit := m.limits[host]
 			m.mu.RUnlock()
 
 			if hasLimit {
@@ -456,6 +456,7 @@ func (m *Manager) Middleware() func(http.Handler) http.Handler {
 
 				if usage != nil {
 					usage.mu.Lock()
+					rollover(usage, limit, time.Now())
 					blocked := usage.Blocked
 					usage.mu.Unlock()
 

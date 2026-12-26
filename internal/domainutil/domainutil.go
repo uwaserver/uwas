@@ -345,7 +345,7 @@ func RemoveImplicitWWWRedirectDomains(domains *[]config.Domain, targetHost strin
 	if targetHost == "" {
 		return
 	}
-	out := (*domains)[:0]
+	out := make([]config.Domain, 0, len(*domains))
 	for i, d := range *domains {
 		if i == skipIndex || !IsCanonicalRedirectAliasDomain(d, ImplicitWWWHostname(targetHost), targetHost) {
 			out = append(out, d)
@@ -383,7 +383,11 @@ func IsCanonicalRedirectAliasDomain(d config.Domain, host, targetHost string) bo
 		return false
 	}
 	target := strings.TrimRight(strings.ToLower(strings.TrimSpace(d.Redirect.Target)), "/")
-	return target == "https://"+CanonicalDomainHostname(targetHost) || target == "https://"+ImplicitWWWHostname(targetHost)
+	if target == "https://"+CanonicalDomainHostname(targetHost) {
+		return true
+	}
+	// An apex record that redirects to www is the user's own, not an implicit alias.
+	return target == "https://"+ImplicitWWWHostname(targetHost) && NormalizeDomainHostname(d.Host) != CanonicalDomainHostname(targetHost)
 }
 
 // FirstNonEmpty returns the first non-empty string from variadic args.

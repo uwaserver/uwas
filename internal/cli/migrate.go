@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -82,10 +83,11 @@ type apacheVHost struct {
 	locations    []apacheProxy // path-scoped ProxyPass entries
 	aliases      []string
 	listen       string
-	warnings     []string // access rules that are not migrated (F8901)
-	notes        []string // other directives with no translation (F41003)
-	php          bool     // a PHP handler is configured (F41000)
-	phpFPM       string   // FPM address from SetHandler "proxy:...fcgi" (F41000)
+	warnings     []string      // access rules that are not migrated (F8901)
+	notes        []string      // other directives with no translation (F41003)
+	php          bool          // a PHP handler is configured (F41000)
+	phpFPM       string        // FPM address from SetHandler "proxy:...fcgi" (F41000)
+	excluded     []apacheProxy // "ProxyPass /path !"; target holds the line (F72812)
 }
 
 type apacheProxy struct {
@@ -254,6 +256,16 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 
 		if hasPrefixFold(line, "</virtualhost") {
 			inVHost = false
+			// An excluded path matters only below a proxied one: without the
+			// exclusion it goes to the backend after migration (F72812).
+			for _, ex := range current.excluded {
+				for _, p := range append(slices.Clip(current.proxyPass), current.locations...) {
+					if strings.HasPrefix(ex.path, p.path) {
+						current.notes = append(current.notes, ex.target)
+						break
+					}
+				}
+			}
 			if len(vhosts) == 0 && len(global) > 0 {
 				current.notes = append(append([]string(nil), global...), current.notes...)
 			}
@@ -310,7 +322,10 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		if strings.HasPrefix(lower, "proxypass ") && !strings.HasPrefix(lower, "proxypassreverse") {
 			parts := splitApacheArgs(line)
 			// "ProxyPass /static !" excludes a path from proxying; it has no
-			// upstream to migrate (F8601).
+			// upstream to migrate (F8601), so </VirtualHost> reports it instead (F72812).
+			if len(parts) >= 3 && parts[2] == "!" {
+				current.excluded = append(current.excluded, apacheProxy{path: parts[1], target: line})
+			}
 			if len(parts) >= 3 && parts[2] != "!" {
 				p := apacheProxy{path: parts[1], target: parts[2]}
 				if p.path == "/" {
@@ -330,8 +345,12 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 }
 
 // stripApachePort drops the ":port" of "ServerName host:port" (and of an
-// alias): a UWAS host never carries a port (F8600).
+// alias): a UWAS host never carries a port (F8600). Nor a scheme, which
+// ServerName may have as well (F72811).
 func stripApachePort(h string) string {
+	if i := strings.Index(h, "://"); i >= 0 {
+		h = h[i+len("://"):]
+	}
 	if i := strings.LastIndex(h, ":"); i > 0 && !strings.Contains(h[i+1:], "]") && strings.Count(h, ":") == 1 {
 		return h[:i]
 	}

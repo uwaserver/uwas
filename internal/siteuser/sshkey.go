@@ -105,7 +105,7 @@ func AddSSHKeyForWebDir(webDir, hostname, pubKey string) error {
 	}
 	canonical := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(parsed)))
 
-	domainDir := filepath.Dir(webDir)
+	domainDir := filepath.Dir(filepath.Clean(webDir))
 	username := accountName(hostname, domainDir)
 	// A directory that is another account's home holds that account's keys
 	// too; a key added here would log in as it (F71200).
@@ -175,7 +175,7 @@ func RemoveSSHKeyForWebDir(webDir, hostname, pubKeyFingerprint string) error {
 	if target == "" {
 		return invalidInputf("empty key identifier")
 	}
-	domainDir := filepath.Dir(webDir)
+	domainDir := filepath.Dir(filepath.Clean(webDir))
 	authKeys := filepath.Join(domainDir, ".ssh", "authorized_keys")
 
 	authKeysMu.Lock()
@@ -268,7 +268,7 @@ func ListSSHKeysForWebDir(webDir, hostname string) []string {
 	if validateSiteHostname(hostname) != nil {
 		return nil
 	}
-	domainDir := filepath.Dir(webDir)
+	domainDir := filepath.Dir(filepath.Clean(webDir))
 	authKeys := filepath.Join(domainDir, ".ssh", "authorized_keys")
 
 	if checkAuthKeysFile(authKeys) != nil {

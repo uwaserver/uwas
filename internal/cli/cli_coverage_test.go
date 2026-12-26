@@ -3192,6 +3192,8 @@ func TestDoctorCmdRunWithFix(t *testing.T) {
 func TestCheckCLI_WebRoot_AutoFix(t *testing.T) {
 	origStat := doctorOsStat
 	origCmd := doctorExecCommand
+	origMkdir := installOsMkdirAll
+	installOsMkdirAll = func(string, os.FileMode) error { return nil }
 	doctorOsStat = func(name string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 	doctorExecCommand = func(name string, arg ...string) *exec.Cmd {
 		return exec.Command("echo", "ok")
@@ -3199,6 +3201,7 @@ func TestCheckCLI_WebRoot_AutoFix(t *testing.T) {
 	defer func() {
 		doctorOsStat = origStat
 		doctorExecCommand = origCmd
+		installOsMkdirAll = origMkdir
 	}()
 
 	c := checkCLI_WebRoot(true)
@@ -3473,7 +3476,10 @@ func TestCheckCLI_MySQL_AutoFix(t *testing.T) {
 	origCmd := doctorExecCommand
 	origLookPath := doctorExecLookPath
 	doctorExecCommand = func(name string, arg ...string) *exec.Cmd {
-		return exec.Command("nonexistent-xyz")
+		if len(arg) > 0 && arg[0] == "is-active" {
+			return exec.Command("nonexistent-xyz")
+		}
+		return exec.Command("echo", "ok")
 	}
 	doctorExecLookPath = func(file string) (string, error) {
 		if file == "mariadb" {

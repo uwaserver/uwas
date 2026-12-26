@@ -24,6 +24,7 @@ type Rule struct {
 	// not match the URI. It carries a leading PCRE negative lookahead
 	// "^(?!X)REST" that RE2 cannot compile (F6100).
 	Without *regexp.Regexp
+	Alt     *regexp.Regexp // top-level alternation branch after "^(?!X)A|B" (unanchored, not vetoed)
 }
 
 // Flags represents parsed RewriteRule flags like [L,R=301,QSA,NC].
@@ -60,13 +61,13 @@ func ParseRule(pattern, target, flagStr string) (*Rule, error) {
 	}
 
 	re, err := rxguard.Compile(opts + expr)
-	var without *regexp.Regexp
+	var without, alt *regexp.Regexp
 	if err != nil {
 		// A leading negative lookahead is the common PCRE idiom RE2 lacks
 		// ("^(?!index\\.php$).*\\.php$"). A rule that cannot be compiled is
 		// dropped, and a dropped [F] guard serves what it was blocking.
 		var ok bool
-		if re, without, ok = splitLeadingNegLookahead(opts, expr); !ok {
+		if re, without, alt, ok = splitLeadingNegLookahead(opts, expr); !ok {
 			return nil, err
 		}
 	}
@@ -78,32 +79,34 @@ func ParseRule(pattern, target, flagStr string) (*Rule, error) {
 		RawPattern: pattern,
 		Negated:    negated,
 		Without:    without,
+		Alt:        alt,
 	}, nil
 }
 
 // splitLeadingNegLookahead compiles "^(?!A)REST" as REST anchored at the start
 // plus a veto pattern A. Only a lookahead that has no capture groups is taken,
 // so $N numbering is unchanged; anything else is reported as unsupported.
-func splitLeadingNegLookahead(opts, expr string) (rest, without *regexp.Regexp, ok bool) {
+func splitLeadingNegLookahead(opts, expr string) (rest, without, alt *regexp.Regexp, ok bool) {
 	const head = "^(?!"
 	if !strings.HasPrefix(expr, head) {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
-	depth, inClass := 1, false
+	depth, inClass, classStart := 1, false, -1
 	end := -1
 	for i := len(head); i < len(expr) && end < 0; i++ {
 		switch c := expr[i]; {
 		case c == '\\':
 			i++
 		case inClass:
-			if c == ']' {
+			if c == ']' && i > classStart+1 && !(i == classStart+2 && expr[classStart+1] == '^') {
 				inClass = false
 			}
 		case c == '[':
 			inClass = true
+			classStart = i
 		case c == '(':
 			if i+1 >= len(expr) || expr[i+1] != '?' {
-				return nil, nil, false // capture group inside the lookahead
+				return nil, nil, nil, false // capture group inside the lookahead
 			}
 			depth++
 		case c == ')':
@@ -113,17 +116,55 @@ func splitLeadingNegLookahead(opts, expr string) (rest, without *regexp.Regexp, 
 		}
 	}
 	if end < 0 {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	w, err := rxguard.Compile(opts + "^(?:" + expr[len(head):end] + ")")
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
-	r, err := rxguard.Compile(opts + "^" + expr[end+1:])
+	tail := expr[end+1:]
+	if pipe := firstTopLevelPipe(tail); pipe >= 0 {
+		r, err := rxguard.Compile(opts + "^(?:" + tail[:pipe] + ")")
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		a, err := rxguard.Compile(opts + tail[pipe+1:])
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		return r, w, a, true
+	}
+	r, err := rxguard.Compile(opts + "^" + tail)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
-	return r, w, true
+	return r, w, nil, true
+}
+
+func firstTopLevelPipe(s string) int {
+	depth, inClass, classStart := 0, false, -1
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\':
+			i++
+		case inClass:
+			if c == ']' && i > classStart+1 && !(i == classStart+2 && s[classStart+1] == '^') {
+				inClass = false
+			}
+		case c == '[':
+			inClass = true
+			classStart = i
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case c == '|' && depth == 0:
+			return i
+		}
+	}
+	return -1
 }
 
 // ruleFlagNames are mod_rewrite's long flag spellings (flags are
@@ -235,7 +276,8 @@ func redirectStatus(code int) int {
 // carries a Without veto was said not to match where Match said it did, and the
 // server then skipped Process, [F] guard and all (F16600).
 func (r *Rule) matchesURI(uri string) bool {
-	hit := r.Pattern.MatchString(uri) && (r.Without == nil || !r.Without.MatchString(uri))
+	hit := (r.Pattern.MatchString(uri) && (r.Without == nil || !r.Without.MatchString(uri))) ||
+		(r.Alt != nil && r.Alt.MatchString(uri))
 	return hit != r.Negated
 }
 
@@ -245,10 +287,15 @@ func (r *Rule) Match(uri string) (bool, []string) {
 		return r.matchesURI(uri), nil
 	}
 	matches := r.Pattern.FindStringSubmatch(uri)
-	if matches == nil || (r.Without != nil && r.Without.MatchString(uri)) {
-		return false, nil
+	if matches != nil && (r.Without == nil || !r.Without.MatchString(uri)) {
+		return true, matches
 	}
-	return true, matches
+	if r.Alt != nil {
+		if altMatches := r.Alt.FindStringSubmatch(uri); altMatches != nil {
+			return true, altMatches
+		}
+	}
+	return false, nil
 }
 
 // Apply substitutes backreferences ($1.. for the rule, %1.. for conditions) in

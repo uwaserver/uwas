@@ -348,12 +348,21 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	bodyBytes, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		jsonError(w, "invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	var patch apps.App
-	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+	if err := json.Unmarshal(bodyBytes, &patch); err != nil {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	var patchBools struct {
+		AutoRestart *bool `json:"auto_restart"`
+		Disabled    *bool `json:"disabled"`
+	}
+	_ = json.Unmarshal(bodyBytes, &patchBools)
 	hasDeployPatch := patch.Deploy.GitURL != "" ||
 		patch.Deploy.GitBranch != "" ||
 		patch.Deploy.BuildCmd != "" ||
@@ -495,8 +504,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing.AutoRestart = patch.AutoRestart
-	existing.Disabled = patch.Disabled
+	if patchBools.AutoRestart != nil {
+		existing.AutoRestart = *patchBools.AutoRestart
+	}
+	if patchBools.Disabled != nil {
+		existing.Disabled = *patchBools.Disabled
+	}
 
 	// Validate before stopping: Register re-validates, but by then the
 	// running app has already been stopped, so a rejected patch would

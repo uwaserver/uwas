@@ -417,7 +417,12 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 		if !ok {
 			continue
 		}
-		if location == "" || status == http.StatusGone {
+		if status >= http.StatusBadRequest {
+			// "Redirect 404 /path": the error status itself is the answer (F72802).
+			s.renderDomainErrorFor(ctx.Request, ctx.Response, status, domain)
+			return true
+		}
+		if location == "" {
 			// Empty target (the "gone" form) responds 410 without Location.
 			s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusGone, domain)
 			return true
@@ -801,7 +806,7 @@ func (s *Server) phpDisabledForFile(domain *config.Domain, file string) bool {
 			chain = append(chain, entry.raw)
 		}
 	}
-	return htaccess.PHPDisabledFor(chain)
+	return htaccess.PHPDisabledForFile(chain, filepath.Base(file))
 }
 
 // symlinkBelow reports whether the path from dir down to target passes through

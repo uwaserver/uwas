@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP on the shared system php-fpm pool: one site's uploads could be written into another site's `.tmp`. php-fpm keeps a `PHP_ADMIN_VALUE` one request sets for every later request on that worker, and UWAS sent `upload_tmp_dir`/`sys_temp_dir` only for a domain whose `.tmp` exists, so a domain without one (or with a symlinked one) used the directory of whichever site the worker served last (checked with PHP 8.3 php-fpm). Both are now sent on every request; a domain without a usable `.tmp` gets a directory that cannot exist, so its uploads fail instead of landing in another site (a `upload_tmp_dir` set in the pool or php.ini no longer applies to such a domain). A domain kept in the config file on the system php-fpm socket now gets its `.tmp` at startup, as one assigned from the panel already did.
 - PHP: one domain's `php.max_upload` became the upload limit of every other domain on the same php-fpm address. php-fpm keeps a `PHP_ADMIN_VALUE` for every later request on that worker, so a domain with no `max_upload` got the last site's limit, locked so its `.user.ini` could no longer change it. `max_upload` is now sent only when no domain asking for a different limit (or none) shares the domain's address; a sole site on a Docker PHP container or its own worker is unaffected. Elsewhere it is not applied, a warning names the domain, and the pool's own limit applies: use `php.pool: dedicated` for a per-site limit. Restart php-fpm once after upgrading to clear limits its workers already hold.
 - Website preview: the audit log no longer records a preview link's full hostname, whose token is the link's credential; create and revoke entries show `p-abcd****.<base>` (F72202).
+- `.htaccess`: `RedirectMatch 404 /\.git` (or any 4xx/5xx status without a URL) now refuses the path with that status. It was read as a redirect rule, so the path stayed public (F72769, F72802).
+- `.htaccess`: `Order Allow,Deny` without an `Allow` or `Deny` line denies access, as in Apache; it was ignored (F72770).
+- `.htaccess`: a `SetHandler` that names no PHP handler (Drupal's upload directories, `text/plain`), also inside `<Files>`/`<FilesMatch>`, stops PHP execution there; only `none` and `default-handler` outside a section did (F72799).
+- CLI: commands that call the admin API use HTTPS when `global.admin.tls_cert` and `tls_key` are set, trusting exactly that certificate. They always used `http://`, so they failed and sent the API key in clear text (F72810).
+- Settings: the raw config view masks `acme.dns_credentials.access_key_id` (F72766).
+- Auto-block: connections from IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are tracked and blocked under the IPv4 address, so lookups and unblocking find them (F72759).
+- Resource limits: a domain name that is empty, `.` or `..` can no longer address a cgroup outside the domain's own (F72761).
+- SFTP accounts: SSH keys are added, listed and revoked in the right `authorized_keys` when the web directory is given with a trailing slash; a revoke silently missed the file (F72762).
 
 ### Added
 
@@ -48,6 +56,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Domains: changing a site's type in the edit form now takes effect at once for PHP. A site switched to php got no PHP worker until UWAS restarted (its requests went to `127.0.0.1:9000`), and a site switched away from php kept its worker running (F72501, F72502).
 - Website preview: a site URL with an explicit port (a site reached on a published port such as `:18080`, or a written-out `:443`/`:80`) now becomes a working preview URL; the port was kept after the preview's own (`p-….sslip.io:18080:18080`). A URL to another port on the site's host (another service) is left as it is (F72600).
 - Website preview: a response with several Content-Security-Policy headers (the domain's `security_headers` one and one the site sends) keeps all of them on the preview; only the first was kept (F72601).
+- `.htaccess`: a `Header` directive with an `"expr=..."` condition no longer goes to every response. A comparison of `%{HTTPS}` with on/off is evaluated; a header with any other expression is not sent, security headers included (F72800).
+- `.htaccess`: `RewriteBase` inside `<IfModule>` takes effect (F72801).
+- `uwas restart` and `uwas stop` go through `systemctl` when the server is the `uwas` systemd service. A plain SIGTERM left a `Restart=on-failure` unit down after a restart, and a `Restart=always` unit was started again after a stop (F72789, F72809).
+- `uwas backup` includes the domain files loaded through `domains_dir` and `include`, not only `domains.d`. Files outside the config directory are restored under `external/`, with a warning to move them back (F72790).
+- `uwas doctor --fix` reports a repair that failed as failed instead of "fixed" (F72791).
+- `uwas migrate apache`: `ServerName https://host:443` migrates to `host`, and a `ProxyPass /path !` exclusion below a proxied path is reported as not migrated (F72811, F72812).
+- Domains: adding a domain that already exists no longer writes a placeholder page into the live site's web root or resets its PHP pool before answering 409 (F72781).
+- Domains: unknown-host aliases accept only redirect codes 301, 302, 307 and 308; another code was saved and the next start refused the config (F72780).
+- Domains: adding or editing a site no longer deletes an explicit redirect from the apex to `www` (F72768).
+- Cloudflare: zone import offers only the static and PHP types. A proxy or redirect import saved domains without a backend or target, and the next start refused the config (F72779).
+- Applications: the first deploy after a restart keeps the earlier deploy history, viewing the history while a deploy finishes no longer loses that deploy, and manual deploys record their real start time (F72771, F72820, F72821).
+- Applications: a deploy without a branch follows the remote's current default branch on an existing checkout; it failed or used a stale one after a branch, repository or default-branch change (F72822).
+- Applications: an update that leaves out `auto_restart` or `disabled` keeps their values (F72767).
+- Settings: saving no longer replaces the Google and GitHub OAuth client secrets with their mask (F72765).
+- Bandwidth: a domain blocked by its daily or monthly limit is served again once the period ends (F72758).
+- Watchdog: a zero or negative timeout falls back to the default instead of failing every probe (F72760).
+- Rewrite rules: a leading negative lookahead applies only to its own alternative, and a character class starting with `]` is parsed correctly (F72763).
+- SFTP: a missing `Subsystem sftp` line is no longer added inside a `Match` block, which sshd refuses (F72764).
 
 ## [0.11.45] - 2026-12-07
 

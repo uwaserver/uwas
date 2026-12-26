@@ -69,6 +69,7 @@ func (b *Blocker) ConnOpened(a netip.Addr) bool {
 	if b == nil || !b.cfg.Enabled {
 		return true
 	}
+	a = a.Unmap()
 	// Safe must win over Blocked. Behind a CDN an edge IP can trip
 	// max_connections before cloudflare.ip_ranges is synced; once those
 	// ranges land on reload the address becomes Safe, but checking Blocked
@@ -139,6 +140,7 @@ func (b *Blocker) ConnClosed(a netip.Addr, aborted bool) {
 	if b == nil || !b.cfg.Enabled {
 		return
 	}
+	a = a.Unmap()
 	if b.Safe(a) {
 		// The connection may have been opened, and counted, before a
 		// whitelist refresh made the IP safe. Hand that slot back, or it leaks

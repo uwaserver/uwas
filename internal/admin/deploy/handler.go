@@ -277,6 +277,8 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	startedAt := time.Now() // once the lock is held, like the webhook path (F72821)
+
 	stream := wantsDeployStream(r)
 	var flusher http.Flusher
 	if stream {
@@ -338,7 +340,7 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		}
 		h.deps.RecordAudit(r, "app.deploy", name+" error: "+err.Error(), false)
 		h.recordHistory(name, DeployHistoryEntry{
-			Source: "manual", StartedAt: time.Now(), Finished: time.Now(),
+			Source: "manual", StartedAt: startedAt, Finished: time.Now(),
 			OK: false, Error: resp.Error, LogTail: tailString(logBuf.String(), 2048),
 			RolledBack: resp.RolledBack, RollbackSHA: resp.RollbackSHA, RollbackNote: resp.RollbackNote,
 		})
@@ -364,7 +366,7 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		}
 		h.deps.RecordAudit(r, "app.deploy", name+" post-deploy error: "+err.Error(), false)
 		h.recordHistory(name, DeployHistoryEntry{
-			Source: "manual", StartedAt: time.Now(), Finished: time.Now(),
+			Source: "manual", StartedAt: startedAt, Finished: time.Now(),
 			OK: false, CommitSHA: commitSHA, Error: resp.Error, LogTail: tailString(logBuf.String(), 2048),
 			RolledBack: resp.RolledBack, RollbackSHA: resp.RollbackSHA, RollbackNote: resp.RollbackNote,
 		})
@@ -374,7 +376,7 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 
 	h.deps.RecordAudit(r, "app.deploy", name+" @ "+commitSHA, true)
 	h.recordHistory(name, DeployHistoryEntry{
-		Source: "manual", StartedAt: time.Now(), Finished: time.Now(),
+		Source: "manual", StartedAt: startedAt, Finished: time.Now(),
 		OK: true, CommitSHA: commitSHA, LogTail: tailString(logBuf.String(), 2048),
 	})
 	if err := h.deps.Reload(); err != nil {
@@ -571,20 +573,18 @@ func (h *Handler) DeployHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
+	appsMgr := h.deps.AppsManager()
+	// Read and cached under one lock: an entry recorded between the two was
+	// replaced by the older list, and lost on disk at the next deploy (F72820).
 	h.deployHistoryMu.Lock()
 	history := append([]DeployHistoryEntry{}, h.deployHistory[name]...)
-	h.deployHistoryMu.Unlock()
-	if len(history) == 0 {
-		appsMgr := h.deps.AppsManager()
-		if appsMgr != nil {
-			if loaded := loadDeployHistory(appsMgr.Store().Dir, name); len(loaded) > 0 {
-				history = loaded
-				h.deployHistoryMu.Lock()
-				h.deployHistory[name] = append([]DeployHistoryEntry(nil), history...)
-				h.deployHistoryMu.Unlock()
-			}
+	if len(history) == 0 && appsMgr != nil {
+		if loaded := loadDeployHistory(appsMgr.Store().Dir, name); len(loaded) > 0 {
+			history = loaded
+			h.deployHistory[name] = append([]DeployHistoryEntry(nil), history...)
 		}
 	}
+	h.deployHistoryMu.Unlock()
 	jsonResponse(w, map[string]any{
 		"name":  name,
 		"items": history,
@@ -635,14 +635,20 @@ func (h *Handler) recordHistory(name string, entry DeployHistoryEntry) {
 	if h.appDeleted(name) {
 		return
 	}
+	appsMgr := h.deps.AppsManager()
 	h.deployHistoryMu.Lock()
-	items := append([]DeployHistoryEntry{entry}, h.deployHistory[name]...)
+	prev := h.deployHistory[name]
+	if len(prev) == 0 && appsMgr != nil {
+		// First deploy since the server started: continue the persisted history
+		// instead of overwriting it with this one entry (F72771).
+		prev = loadDeployHistory(appsMgr.Store().Dir, name)
+	}
+	items := append([]DeployHistoryEntry{entry}, prev...)
 	if len(items) > 20 {
 		items = items[:20]
 	}
 	h.deployHistory[name] = items
 	h.deployHistoryMu.Unlock()
-	appsMgr := h.deps.AppsManager()
 	if appsMgr != nil {
 		if err := persistDeployHistory(appsMgr.Store().Dir, name, items); err != nil {
 			log.Printf("deploy history persist failed: name=%s error=%v", name, err)

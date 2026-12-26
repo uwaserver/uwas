@@ -485,8 +485,22 @@ func ensureSFTPConfig(username, chrootDir string, startDirs ...string) error {
 			}
 		}
 		if !foundSubsystem {
-			// No Subsystem sftp line at all — add one
-			newLines = append(newLines, "", "# Added by UWAS for chroot SFTP", "Subsystem sftp internal-sftp")
+			// No Subsystem sftp line at all — insert before the first Match block
+			// (OpenSSH rejects Subsystem inside a Match block), or at EOF.
+			insertAt := len(newLines)
+			for i, line := range newLines {
+				if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "match ") {
+					insertAt = i
+					break
+				}
+			}
+			added := []string{"# Added by UWAS for chroot SFTP", "Subsystem sftp internal-sftp"}
+			if insertAt == len(newLines) {
+				newLines = append(newLines, append([]string{""}, added...)...)
+			} else {
+				tail := append([]string{}, newLines[insertAt:]...)
+				newLines = append(append(newLines[:insertAt], added...), tail...)
+			}
 		}
 		content = strings.Join(newLines, "\n")
 		changed = true
