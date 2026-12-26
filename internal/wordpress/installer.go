@@ -8,6 +8,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1070,6 +1071,10 @@ var wpCLIBinaryCandidates = []string{
 	"/bin/wp-cli",
 }
 
+// ErrWPCLIMissing reports that wp-cli is not installed. The dashboard shows the
+// text as is, so it says how to fix that.
+var ErrWPCLIMissing = errors.New("WP-CLI is not installed; install it from the Packages page")
+
 func resolveWPCLIBinary() (string, error) {
 	for _, candidate := range wpCLIBinaryCandidates {
 		if bin, err := execLookPathFn(candidate); err == nil && bin != "" {
@@ -1136,6 +1141,9 @@ func wpCLIStdin(webRoot string, stdin io.Reader, args ...string) (string, error)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", ErrWPCLIMissing
+	}
 	out := stdout.String()
 	if err != nil {
 		// Include stderr in error for better diagnostics

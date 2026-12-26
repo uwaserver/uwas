@@ -8,6 +8,7 @@ package wordpress
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -499,6 +500,9 @@ func parseWPCLIRolesField(raw json.RawMessage) (string, error) {
 // ListUsers returns all WordPress users via wp-cli.
 func ListUsers(webRoot string) ([]WPUser, error) {
 	out, err := wpCLI(webRoot, "user", "list", "--fields=ID,user_login,user_email,roles,user_registered", "--format=json")
+	if errors.Is(err, ErrWPCLIMissing) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("wp user list: %w", err)
 	}

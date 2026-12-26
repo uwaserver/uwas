@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/uwaserver/uwas/internal/wordpress"
 )
 
 // =============================================================================
@@ -290,6 +292,7 @@ func TestWPReinstall_NoWPCLI(t *testing.T) {
 // =============================================================================
 
 func TestWPUsers_NoWPCLI(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	s, root := testServerWithRoot(t)
 	wpConfig := filepath.Join(root, "wp-config.php")
 	if err := os.WriteFile(wpConfig, []byte("<?php\n"), 0644); err != nil {
@@ -303,11 +306,8 @@ func TestWPUsers_NoWPCLI(t *testing.T) {
 	}
 	var body map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &body)
-	if body["error"] == nil {
-		t.Error("expected error for missing wp-cli")
-	}
-	if !strings.Contains(rec.Body.String(), "wp user list") {
-		t.Errorf("expected 'wp user list' in error, got: %s", rec.Body.String())
+	if body["error"] != wordpress.ErrWPCLIMissing.Error() {
+		t.Errorf("error = %v, want %q", body["error"], wordpress.ErrWPCLIMissing)
 	}
 }
 
