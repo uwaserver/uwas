@@ -3,6 +3,7 @@ package phpmanager
 import (
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,23 +72,39 @@ func TestUnassignDuringCrashBackoffRemovesCgroup(t *testing.T) {
 // A live worker's cgroup is still busy at unassign time; the monitor removes it
 // once the worker has exited, not UnassignDomain.
 func TestUnassignLiveWorkerLeavesCgroupToMonitor(t *testing.T) {
-	snapshot, removedCh := cgroupFakes(t)
+	_, removedCh := cgroupFakes(t)
 
 	m := cgroupMgr("sleep 60")
+	// What matters is that the worker is gone when its cgroup is removed. The
+	// monitor may get there before UnassignDomain returns, so a look at the
+	// removals at that point failed at random.
+	var pid atomic.Int64
+	var busy atomic.Bool
+	record := rlimitRemove
+	rlimitRemove = func(d string) error {
+		if m.isProcessRunning(int(pid.Load())) {
+			busy.Store(true)
+		}
+		return record(d)
+	}
 	if _, err := m.AssignDomain("live.test", "8.4"); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.StartDomain("live.test"); err != nil {
 		t.Fatal(err)
 	}
-	m.UnassignDomain("live.test")
-	if got := snapshot(); len(got) != 0 {
-		t.Fatalf("UnassignDomain removed %v while the worker was alive; the monitor must do it after exit", got)
+	pid.Store(int64(m.GetDomainInstances()[0].PID))
+	if !m.isProcessRunning(int(pid.Load())) {
+		t.Fatal("the worker is not running before the unassign")
 	}
+	m.UnassignDomain("live.test")
 	select {
 	case d := <-removedCh:
 		if d != "live.test" {
 			t.Fatalf("monitor removed %q", d)
+		}
+		if busy.Load() {
+			t.Fatal("the cgroup was removed while the worker was alive; the monitor must do it after exit")
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("monitor never removed the cgroup after the worker exited")

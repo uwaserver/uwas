@@ -346,7 +346,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		identity = appSFTPIdentity(appName)
 	} else {
-		if !s.requireDomainAccess(w, r, domain, "sftp.delete") {
+		if !s.requireDomainFilesAccess(w, r, domain, "sftp.delete") {
 			return
 		}
 	}

@@ -514,8 +514,11 @@ func softwareBackupVolumeKey(inst softwareInstance, fileName string) string {
 	return ""
 }
 
+// softwareVolumeName is the name Compose gives the volume: <project>_<key>.
+// The project is used as passed to compose; sanitizing cut it to 64 characters,
+// and backups of a long instance name read a new empty volume (F72975).
 func softwareVolumeName(inst softwareInstance, key string) string {
-	return sanitizeSoftwareName(inst.Project) + "_" + sanitizeSoftwareName(key)
+	return inst.Project + "_" + sanitizeSoftwareName(key)
 }
 
 func parseDockerPercent(raw string) float64 {

@@ -27,6 +27,7 @@ import (
 	"github.com/uwaserver/uwas/internal/pathsafe"
 	"github.com/uwaserver/uwas/internal/preview"
 	"github.com/uwaserver/uwas/internal/router"
+	"golang.org/x/net/http/httpguts"
 )
 
 // graceTTL is how long past its TTL an entry may still be served while a
@@ -719,6 +720,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 					abortTruncatedLocation(ctx, r)
 				}
 			}
+			forwardTrailers(ctx.Response.Header(), resp.Trailer)
 			return
 		}
 
@@ -842,7 +844,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// A preview request (#124) carries the real Host but was built with no
 	// Accept-Encoding and, for an HTTPS site, a stand-in HTTPS flag: it must
 	// neither read nor fill the real site's cache.
-	cacheEnabled := s.cache != nil && domain.Cache.Enabled && hostConfigured && !cache.ShouldBypass(r) && !preview.InRequest(r.Context())
+	// A WebSocket handshake takes over the connection, which the capture below
+	// cannot hand out: it was answered 500 on every cached domain (F72985).
+	webSocket := domain.Type == "proxy" && domain.Proxy.WebSocket && proxyhandler.IsWebSocketUpgrade(r)
+	cacheEnabled := s.cache != nil && domain.Cache.Enabled && hostConfigured && !cache.ShouldBypass(r) && !preview.InRequest(r.Context()) && !webSocket
 	if cacheEnabled && domain.Type == "php" {
 		// Only cache requests for known static file extensions on PHP domains.
 		ext := strings.ToLower(filepath.Ext(r.URL.Path))
@@ -922,7 +927,9 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// pay for the origin round trip that makes the entry fresh again.
 			if status == cache.StatusStale {
 				ttl := cacheTTLFor(ruleTTL, domain.Cache.TTL, s.defaultCacheTTL())
-				s.scheduleRevalidate(domain, s.staleJobFor(cacheKey, r, domain, ttl, s.graceTTL()))
+				job := s.staleJobFor(cacheKey, r, domain, ttl, s.graceTTL())
+				job.cacheControl = ruleCacheControl
+				s.scheduleRevalidate(domain, job)
 			}
 			var storedAge int64
 			for k, vals := range cached.Headers {
@@ -958,24 +965,25 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				ctx.Response.Header().Set("Cache-Control", ruleCacheControl)
 			}
 
-			// Handle conditional requests against cached ETag
-			if etag := ctx.Response.Header().Get("Etag"); etag != "" {
+			// ESI assembly on cache hit: replace ESI tags with cached/fetched
+			// fragments. An assembled page is answered in full (F72979).
+			body := cached.Body
+			assemble := cached.ESITemplate && domain.Cache.ESI && s.esiProcessor != nil &&
+				r.Header.Get("X-ESI-Subrequest") == ""
+			if assemble {
+				body = s.assembleESI(ctx, r, domain, body)
+			}
+
+			// Handle conditional requests against cached ETag. They apply only
+			// where the answer would be a 2xx (RFC 9110 section 13.2.1): a 304 for
+			// a stored 404 or 301 told the client its old copy is good (F72986).
+			if etag := ctx.Response.Header().Get("Etag"); etag != "" && cached.StatusCode == http.StatusOK {
 				if match := r.Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
 					ctx.Response.WriteHeader(http.StatusNotModified)
 					return
 				}
 			}
 
-			body := cached.Body
-			// ESI assembly on cache hit: replace ESI tags with cached/fetched fragments
-			if cached.ESITemplate && domain.Cache.ESI && s.esiProcessor != nil &&
-				r.Header.Get("X-ESI-Subrequest") == "" {
-				assembled, err := s.esiProcessor.Process(body, r.Host, r, cacheTagsFor(domain, domain.Host), 0)
-				if err == nil {
-					body = assembled
-				}
-				ctx.Response.Header().Set("Content-Length", strconv.Itoa(len(body)))
-			}
 			// A stored 200 goes through ServeContent, as the same file does on
 			// a miss: it restores the Content-Length stripped at store time
 			// (the hit went out chunked), answers Range with 206/416 instead of
@@ -995,11 +1003,22 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		s.metrics.RecordCache(cache.StatusMiss)
 	}
 
+	// Include tags are assembled whether or not this answer comes from, or goes
+	// into, the cache: the visitor who fills it and everyone whose session
+	// bypasses it got the page without its fragments (F72979). A preview or an
+	// unconfigured Host stays out, as it must not touch the fragment cache.
+	holdESI := domain.Cache.Enabled && domain.Cache.ESI && s.esiProcessor != nil &&
+		hostConfigured && !preview.InRequest(r.Context()) && r.Method != http.MethodHead &&
+		r.Header.Get("X-ESI-Subrequest") == "" && !webSocket
+
 	// Wrap the response writer to capture the response for caching.
 	var capture *responseCapture
 	if cacheEnabled {
 		capture = newResponseCapture(ctx.Response.ResponseWriter)
 		capture.cacheControl = ruleCacheControl
+	} else if holdESI {
+		capture = newResponseCapture(ctx.Response.ResponseWriter)
+		capture.holdOnly = true
 	}
 
 	// Record handler type for per-handler metrics
@@ -1010,12 +1029,16 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// which is also the single place where O4 per-handler latency timing
 	// fires. Refs: refactor.md A22, O4.
 	if capture != nil {
-		// Temporarily swap the underlying writer so handlers write through the capture.
-		origWriter := ctx.Response.ResponseWriter
-		ctx.Response.ResponseWriter = capture
-		s.dispatchHandler(ctx, domain)
-		// Restore the original writer.
-		ctx.Response.ResponseWriter = origWriter
+		if holdESI {
+			s.dispatchHoldingESI(ctx, domain, capture)
+		} else {
+			// Temporarily swap the underlying writer so handlers write through the capture.
+			origWriter := ctx.Response.ResponseWriter
+			ctx.Response.ResponseWriter = capture
+			s.dispatchHandler(ctx, domain)
+			// Restore the original writer.
+			ctx.Response.ResponseWriter = origWriter
+		}
 
 		// Store the response in cache if it is cacheable and not too large.
 		hdrs := capture.capturedHeaders()
@@ -1038,12 +1061,12 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		// outer compression middleware when served. Do not cache it: otherwise a
 		// hit brotli-compresses the already-brotli body while advertising one
 		// Content-Encoding layer.
-		if !capture.overflow && !capture.upstreamEncoded && cache.IsCacheable(r, ctx.Response.StatusCode(), hdrs) {
+		if !capture.holdOnly && !capture.overflow && !capture.upstreamEncoded && cache.IsCacheable(r, capture.statusCode, hdrs) {
 			ttl := cache.CapTTL(cacheTTLFor(ruleTTL, domain.Cache.TTL, s.defaultCacheTTL()), hdrs)
 			capturedBody := capture.body.Bytes()
 			isESI := s.prepareCacheEntry(domain, r, hdrs, capturedBody)
 			s.cache.SetByKey(cacheKey, &cache.CachedResponse{
-				StatusCode:  ctx.Response.StatusCode(),
+				StatusCode:  capture.statusCode,
 				Headers:     hdrs,
 				Body:        capturedBody,
 				Created:     time.Now(),
@@ -1053,9 +1076,59 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				ESITemplate: isESI,
 			})
 		}
+		if capture.held {
+			body := capture.body.Bytes()
+			if cache.ContainsESI(body) {
+				body = s.assembleESI(ctx, r, domain, body)
+			}
+			ctx.Response.WriteHeader(capture.statusCode)
+			ctx.Response.Write(body)
+		}
 	} else {
 		s.dispatchHandler(ctx, domain)
 	}
+}
+
+// dispatchHoldingESI runs the handler with an HTML answer kept back in capture.
+// The handler gets a response writer of its own, so that ctx.Response counts
+// what is sent to the client, the assembled page, and not the template.
+func (s *Server) dispatchHoldingESI(ctx *router.RequestContext, domain *config.Domain, capture *responseCapture) {
+	client := ctx.Response
+	capture.ResponseWriter, capture.hold = client, true
+	inner := router.NewResponseWriter(capture)
+	inner.BeforeHeader, client.BeforeHeader = client.BeforeHeader, nil
+	ctx.Response = inner
+	defer func() { // also when an aborted response panics
+		ctx.Response = client
+		router.ReleaseResponseWriter(inner)
+	}()
+	s.dispatchHandler(ctx, domain)
+}
+
+// assembleESI replaces the include tags of body and sets the length to match.
+// The validators describe the template: left in place they answered 304 to a
+// client whose copy was assembled from older fragments (F72979).
+func (s *Server) assembleESI(ctx *router.RequestContext, r *http.Request, domain *config.Domain, body []byte) []byte {
+	assembled, sharing, err := s.esiProcessor.Assemble(body, r.Host, r, cacheTagsFor(domain, domain.Host), 0)
+	if err == nil {
+		body = assembled
+	}
+	if sharing != cache.ESIPublic {
+		// Last of the hooks: a cache rule or an .htaccess rule meant for the
+		// template must not make the assembled page public again.
+		prev := ctx.Response.BeforeHeader
+		ctx.Response.BeforeHeader = func(h http.Header, code int) {
+			if prev != nil {
+				prev(h, code)
+			}
+			restrictSharing(h, sharing)
+		}
+	}
+	h := ctx.Response.Header()
+	h.Del("ETag")
+	h.Del("Last-Modified")
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	return body
 }
 
 // sentBytes is the size of the body the client was sent. A HEAD response
@@ -1464,6 +1537,7 @@ func clientEndedRequest(ctx *router.RequestContext, upload *clientBody) bool {
 // times handler execution. Refs: refactor.md A22, O4.
 func (s *Server) dispatchHandler(ctx *router.RequestContext, domain *config.Domain) {
 	start := time.Now()
+	removeUpstreamHeaders(ctx, domain)
 	switch domain.Type {
 	case "redirect":
 		s.handleRedirect(ctx, domain)
@@ -1574,6 +1648,28 @@ func abortTruncatedLocation(ctx *router.RequestContext, r *http.Request) {
 	panic(http.ErrAbortHandler)
 }
 
+// forwardTrailers sends on the upstream's trailers (gRPC's grpc-status), which
+// are known once the body has been read; a location proxy dropped them (F72983).
+// The upstream's own announcement was removed with the hop-by-hop headers, so
+// each goes out once. Names that may not travel in a trailer (RFC 9110 section
+// 6.5.1) are left out: a client merging them would change framing, caching or
+// authentication after the fact.
+func forwardTrailers(dst, trailer http.Header) {
+	if len(trailer) == 0 {
+		return
+	}
+	trailer = trailer.Clone()
+	proxyhandler.RemoveHopByHop(trailer)
+	for k, vv := range trailer {
+		if !httpguts.ValidTrailerHeader(k) || k == "Set-Cookie" {
+			continue
+		}
+		for _, v := range vv {
+			dst.Add(http.TrailerPrefix+k, v)
+		}
+	}
+}
+
 func isEventStreamHeader(h http.Header) bool {
 	ct := h.Get("Content-Type")
 	if i := strings.IndexByte(ct, ';'); i >= 0 {
@@ -1655,6 +1751,57 @@ func applyDomainResponseHeaders(w http.Header, r *http.Request, domain *config.D
 	}
 	for _, k := range h.ResponseRemove {
 		w.Del(k)
+	}
+}
+
+// restrictSharing keeps shared caches from storing a page with fragments of one
+// client, whatever lifetime its template was given (F72979).
+func restrictSharing(h http.Header, sharing cache.ESISharing) {
+	cc := strings.ToLower(strings.Join(h.Values("Cache-Control"), ","))
+	switch {
+	case strings.Contains(cc, "no-store"):
+	case sharing == cache.ESINoStore:
+		h.Set("Cache-Control", "private, no-store")
+	case !strings.Contains(cc, "private"):
+		h.Set("Cache-Control", "private, no-cache")
+	}
+	// CDNs prefer these over Cache-Control.
+	for _, k := range []string{"CDN-Cache-Control", "Cloudflare-CDN-Cache-Control", "Surrogate-Control"} {
+		h.Del(k)
+	}
+}
+
+// removeUpstreamHeaders applies headers.remove / response_remove to what the
+// handler itself sends. applyDomainResponseHeaders runs before it, so an
+// upstream's own X-Powered-By or Server still reached the client (F72980).
+//
+// Cache-Control stays with UWAS on the domains it computes it for (browser
+// cache, cache rules). On a cached domain Set-Cookie and Vary stay as well:
+// with Cache-Control they are what keeps a private answer out of the cache.
+func removeUpstreamHeaders(ctx *router.RequestContext, domain *config.Domain) {
+	if len(domain.Headers.Remove)+len(domain.Headers.ResponseRemove) == 0 {
+		return
+	}
+	prev := ctx.Response.BeforeHeader
+	ctx.Response.BeforeHeader = func(h http.Header, code int) {
+		if prev != nil {
+			prev(h, code)
+		}
+		for _, names := range [][]string{domain.Headers.Remove, domain.Headers.ResponseRemove} {
+			for _, k := range names {
+				switch http.CanonicalHeaderKey(k) {
+				case "Cache-Control":
+					if domain.Type != "proxy" || domain.Cache.Enabled {
+						continue
+					}
+				case "Set-Cookie", "Vary":
+					if domain.Cache.Enabled {
+						continue
+					}
+				}
+				h.Del(k)
+			}
+		}
 	}
 }
 

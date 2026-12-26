@@ -54,6 +54,9 @@ type staleJob struct {
 	// a different set and the entry lands under a key nobody will look up.
 	vary http.Header
 
+	// cacheControl is the matching cache rule's, which replaces the origin's.
+	cacheControl string
+
 	ttl   time.Duration
 	grace time.Duration
 	tags  []string
@@ -133,12 +136,21 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	// under a shared key.
 	req.Header.Set("User-Agent", "UWAS-Revalidate/1.0")
 
+	// The origin is asked, and its answer judged, as on the request path: with
+	// the domain's header rules and the cache rule's Cache-Control. Without them
+	// a site relying on request_add had its pages replaced by the answer to a
+	// different question, or dropped (F72981).
+	applyDomainRequestHeaders(req, domain)
 	rec := httptest.NewRecorder()
-	rctx := router.AcquireContext(rec, req)
+	stamp := newResponseCapture(rec)
+	stamp.cacheControl = job.cacheControl
+	stamp.overflow = true // the recorder keeps the body
+	rctx := router.AcquireContext(stamp, req)
 	defer router.ReleaseContext(rctx)
 	rctx.VHostName = domain.Host
 	rctx.DocumentRoot = domain.Root
 	rctx.IsHTTPS = job.https
+	applyDomainResponseHeaders(rctx.Response.Header(), req, domain)
 
 	// dispatchHandler rather than handleRequest, following FetchFragment: it
 	// skips the middleware chain and the per-request bookkeeping, so a refresh
@@ -229,8 +241,9 @@ func (s *Server) staleJobFor(key string, r *http.Request, domain *config.Domain,
 	}
 	s.cfgMu().RLock()
 	for _, name := range s.config.Global.Cache.VaryByHeaders {
-		if v := r.Header.Get(name); v != "" {
-			vary.Set(name, v)
+		// Every line: the key covers the whole value (F72872).
+		if vals := r.Header.Values(name); len(vals) > 0 {
+			vary[http.CanonicalHeaderKey(name)] = append([]string(nil), vals...)
 		}
 	}
 	s.cfgMu().RUnlock()

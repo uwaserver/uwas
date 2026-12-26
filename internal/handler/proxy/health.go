@@ -50,6 +50,11 @@ type HealthConfig struct {
 	// a self-signed HTTPS upstream the proxy serves must not be probed with
 	// verification, or it is marked unhealthy (F4500).
 	InsecureSkipVerify bool
+
+	// GRPC mirrors the domain's proxy.grpc: cleartext backends are then probed
+	// over unencrypted HTTP/2, the way requests reach them. An HTTP/2-only
+	// backend failed every HTTP/1.1 probe (F72984).
+	GRPC bool
 }
 
 func NewHealthChecker(pool *UpstreamPool, cfg HealthConfig, log *logger.Logger) *HealthChecker {
@@ -93,6 +98,15 @@ func NewHealthChecker(pool *UpstreamPool, cfg HealthConfig, log *logger.Logger) 
 	}
 	if cfg.InsecureSkipVerify {
 		client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- mirrors the per-domain proxy.insecure_skip_verify opt-in
+	}
+
+	if cfg.GRPC {
+		std := client.Transport.(*http.Transport)
+		std.ForceAttemptHTTP2 = true
+		h2c := std.Clone()
+		h2c.Protocols = new(http.Protocols)
+		h2c.Protocols.SetUnencryptedHTTP2(true)
+		client.Transport = &grpcRoundTripper{std: std, h2c: h2c}
 	}
 
 	return &HealthChecker{

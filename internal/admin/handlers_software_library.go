@@ -583,7 +583,9 @@ func (s *Server) handleSoftwareDomainConnect(w http.ResponseWriter, r *http.Requ
 		jsonError(w, "invalid domain", http.StatusBadRequest)
 		return
 	}
-	if strings.EqualFold(inst.Domain, host) {
+	// The domain may have been deleted on the Domains page since it was
+	// connected; then it is attached again (F72974).
+	if strings.EqualFold(inst.Domain, host) && s.softwareDomainExists(host) {
 		inst.Domain = host
 		jsonResponse(w, inst)
 		return
@@ -610,7 +612,7 @@ func (s *Server) handleSoftwareDomainConnect(w http.ResponseWriter, r *http.Requ
 		jsonError(w, "write metadata: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if oldDomain != "" {
+	if oldDomain != "" && !strings.EqualFold(oldDomain, host) {
 		s.detachSoftwareDomain(oldDomain, inst.HostPort)
 	}
 	s.recordAuditR(r, "software.domain.connect", inst.Name+" -> "+host, true)
@@ -770,6 +772,18 @@ func (s *Server) attachSoftwareDomain(host string, hostPort int) error {
 		return fmt.Errorf("domain attached but could not be persisted: %w", err)
 	}
 	return nil
+}
+
+// softwareDomainExists reports whether host is still configured as a proxy.
+func (s *Server) softwareDomainExists(host string) bool {
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	for _, d := range s.config.Domains {
+		if d.Type == "proxy" && sameConfiguredHost(d.Host, host) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) detachSoftwareDomain(host string, hostPort int) {

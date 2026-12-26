@@ -705,6 +705,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 				Rise:               d.Proxy.HealthCheck.Rise,
 				AllowPrivate:       d.Proxy.AllowPrivateUpstreams,
 				InsecureSkipVerify: d.Proxy.InsecureSkipVerify,
+				GRPC:               d.Proxy.GRPC,
 			}, log)
 			hc.Start(ctx)
 			s.proxyHealthChks[d.Host] = hc
@@ -1198,11 +1199,7 @@ func (s *Server) Start() error {
 		s.startRenewal()
 
 		// HTTP/3 (QUIC) listener on same port
-		if s.config.Global.HTTP3Enabled {
-			if err := s.startHTTP3(); err != nil {
-				s.logger.Warn("http/3 start failed", "error", err)
-			}
-		}
+		s.startHTTP3IfEnabled()
 	}
 
 	if err := s.writePID(); err != nil {
@@ -1345,10 +1342,27 @@ func (s *Server) startTLSFor(domains []config.Domain) {
 			s.logger.Info("SSL domain added — starting HTTPS listener")
 			if err := s.startHTTPS(); err != nil {
 				s.logger.Error("failed to start HTTPS", "error", err)
+			} else {
+				s.startHTTP3IfEnabled()
 			}
 		}
 		s.startRenewal()
 		return
+	}
+}
+
+// startHTTP3IfEnabled follows every start of the HTTPS listener. Only Start used
+// to do it, so a server that got its first SSL domain while running served no
+// HTTP/3 until it was restarted (F72982).
+func (s *Server) startHTTP3IfEnabled() {
+	s.cfgMu().RLock()
+	enabled := s.config.Global.HTTP3Enabled
+	s.cfgMu().RUnlock()
+	if !enabled {
+		return
+	}
+	if err := s.startHTTP3(); err != nil {
+		s.logger.Warn("http/3 start failed", "error", err)
 	}
 }
 
@@ -1640,8 +1654,11 @@ func (s *Server) shutdown() {
 	// HTTP/3 (QUIC) graceful shutdown: quic-go http3.Server doesn't have a
 	// Shutdown() method, so we close it immediately. This is acceptable since
 	// QUIC connections are established quickly and browsers retry on TCP.
-	if s.h3srv != nil {
-		s.h3srv.Close()
+	s.cfgMu().RLock()
+	h3srv := s.h3srv
+	s.cfgMu().RUnlock()
+	if h3srv != nil {
+		h3srv.Close()
 	}
 
 	// Gracefully shut down the admin API server.

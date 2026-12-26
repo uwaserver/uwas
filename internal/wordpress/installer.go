@@ -997,22 +997,18 @@ func parseWPConfig(path string) (dbName, dbUser, dbHost string) {
 	if err != nil {
 		return
 	}
-	content := string(data)
+	content := stripPHPComments(string(data))
 	// PHP accepts either quote on the constant name and on the value.
 	re := regexp.MustCompile(`define\s*\(\s*(?:'(DB_NAME|DB_USER|DB_HOST)'|"(DB_NAME|DB_USER|DB_HOST)")\s*,\s*(?:'([^']*)'|"([^"]*)")\s*\)`)
+	values := make(map[string]string, 3)
 	for _, m := range re.FindAllStringSubmatch(content, -1) {
 		// Exactly one group of each pair participates in a match.
 		key, val := m[1]+m[2], m[3]+m[4]
-		switch key {
-		case "DB_NAME":
-			dbName = val
-		case "DB_USER":
-			dbUser = val
-		case "DB_HOST":
-			dbHost = val
+		if _, seen := values[key]; !seen { // PHP keeps the first define
+			values[key] = val
 		}
 	}
-	return
+	return values["DB_NAME"], values["DB_USER"], values["DB_HOST"]
 }
 
 // detectWPVersion reads $wp_version from wp-includes/version.php.
@@ -1029,22 +1025,19 @@ func detectWPVersion(webRoot string) string {
 	return "unknown"
 }
 
-// forceSSLAdminRE matches an active define('FORCE_SSL_ADMIN', true) line.
-var forceSSLAdminRE = regexp.MustCompile(`(?mi)^[ \t]*define\s*\(\s*['"]FORCE_SSL_ADMIN['"]\s*,\s*(true|1|'1'|"1")\s*\)`)
-
 // forceSSLAdminOn reports whether wp-config.php forces HTTPS for wp-admin.
-func forceSSLAdminOn(wpConfig string) bool { return forceSSLAdminRE.MatchString(wpConfig) }
+func forceSSLAdminOn(wpConfig string) bool { return containsDefineTrue(wpConfig, "FORCE_SSL_ADMIN") }
 
 // checkWPHealth reads wp-config.php for health indicators.
 func checkWPHealth(wpConfigPath, webRoot string) SiteHealth {
 	data, _ := osReadFileFn(wpConfigPath)
 	content := string(data)
 	h := SiteHealth{}
-	h.Debug = strings.Contains(content, "'WP_DEBUG', true") || strings.Contains(content, "'WP_DEBUG',true")
+	h.Debug = containsDefineTrue(content, "WP_DEBUG")
 	// A substring match was true for define('FORCE_SSL_ADMIN', false) and for
 	// a commented-out line, and the badge read as "this site has SSL" (#156).
 	h.SSL = forceSSLAdminOn(content)
-	h.FileEdit = strings.Contains(content, "DISALLOW_FILE_EDIT")
+	h.FileEdit = containsDefineTrue(content, "DISALLOW_FILE_EDIT")
 	return h
 }
 
@@ -1248,7 +1241,7 @@ func detectSiteURL(webRoot string) string {
 	// 1. Try reading site URL from wp-config.php
 	configPath := filepath.Join(webRoot, "wp-config.php")
 	if data, err := osReadFileFn(configPath); err == nil {
-		content := string(data)
+		content := stripPHPComments(string(data))
 		// Check for WP_HOME or WP_SITEURL define
 		for _, constant := range []string{"WP_HOME", "WP_SITEURL"} {
 			re := regexp.MustCompile(`define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?:'([^']+)'|"([^"]+)")`)

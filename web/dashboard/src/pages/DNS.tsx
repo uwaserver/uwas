@@ -81,7 +81,7 @@ export default function DNS() {
   const [syncMsg, setSyncMsg] = useState('');
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newRec, setNewRec] = useState({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 0 });
+  const [newRec, setNewRec] = useState({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 10 });
   const [addLoading, setAddLoading] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editRec, setEditRec] = useState({ content: '', ttl: '1', proxied: false });
@@ -233,7 +233,7 @@ export default function DNS() {
     setEditRec({ content: rec.content, ttl: rec.ttl === 1 ? '1' : String(rec.ttl), proxied: rec.proxied });
   };
 
-  const handleUpdateRecord = async (id: string, type: string, name: string) => {
+  const handleUpdateRecord = async ({ id, type, name, priority }: DNSRecord) => {
     if (!selectedDomain) return;
     setEditLoading(true);
     setCfError('');
@@ -243,6 +243,7 @@ export default function DNS() {
         content: editRec.content,
         ttl: Number(editRec.ttl) || 1,
         proxied: editRec.proxied,
+        priority, // left out, the API stores 0 (F72989)
       });
       setCfRecords(prev => prev.map(r => r.id === id ? updated : r));
       setEditId(null);
@@ -267,7 +268,7 @@ export default function DNS() {
         priority: newRec.type === 'MX' || newRec.type === 'SRV' ? newRec.priority : 0,
       });
       setCfRecords((prev) => [...prev, rec]);
-      setNewRec({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 0 });
+      setNewRec({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 10 });
       setShowAddForm(false);
     } catch (e) {
       setCfError((e as Error).message);
@@ -627,7 +628,7 @@ export default function DNS() {
                         {editId === rec.id ? (
                           <div className="flex items-center gap-1">
                             <button
-                              onClick={() => handleUpdateRecord(rec.id, rec.type, rec.name)}
+                              onClick={() => handleUpdateRecord(rec)}
                               disabled={editLoading}
                               className="flex items-center gap-1 rounded px-2 py-1 text-xs text-emerald-400 transition hover:bg-emerald-500/10 disabled:opacity-50"
                             >
@@ -750,6 +751,21 @@ export default function DNS() {
                     </div>
                   </div>
 
+                  {(newRec.type === 'MX' || newRec.type === 'SRV') && (
+                    <div className="mt-3 w-28">
+                      <label htmlFor="dns-new-priority" className="mb-1 block text-xs text-muted-foreground">Priority</label>
+                      <input
+                        id="dns-new-priority"
+                        type="number"
+                        min={0}
+                        max={65535}
+                        value={newRec.priority}
+                        onChange={(e) => setNewRec({ ...newRec, priority: Math.max(0, Number(e.target.value) || 0) })}
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  )}
+
                   {/* Proxied toggle + action buttons */}
                   <div className="mt-3 flex items-center justify-between">
                     <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -765,7 +781,7 @@ export default function DNS() {
                       <button
                         onClick={() => {
                           setShowAddForm(false);
-                          setNewRec({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 0 });
+                          setNewRec({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 10 });
                         }}
                         className="rounded-md px-3 py-1.5 text-xs text-muted-foreground transition hover:text-foreground"
                       >

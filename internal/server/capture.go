@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // maxCacheableBody is the maximum response body size (10 MB) that will be
@@ -32,6 +33,10 @@ type responseCapture struct {
 	// proxied domains the rule never reached the client. Error responses keep
 	// the handler's header, as stampCacheControl does.
 	cacheControl string
+	// hold asks for an HTML answer to be kept back instead of sent, for its ESI
+	// tags to be assembled; held is set once one is. holdOnly marks a capture
+	// that serves nothing else, so other answers are not copied (F72979).
+	hold, held, holdOnly bool
 }
 
 func newResponseCapture(w http.ResponseWriter) *responseCapture {
@@ -63,6 +68,15 @@ func (rc *responseCapture) WriteHeader(code int) {
 	if n, err := strconv.ParseInt(rc.Header().Get("Content-Length"), 10, 64); err == nil && n > maxCacheableBody {
 		rc.overflow = true
 	}
+	rc.held = rc.hold && !rc.overflow && !rc.upstreamEncoded &&
+		code != http.StatusSwitchingProtocols && code != http.StatusPartialContent &&
+		strings.Contains(rc.Header().Get("Content-Type"), "text/html")
+	if rc.held {
+		return
+	}
+	if rc.holdOnly {
+		rc.overflow = true
+	}
 	rc.ResponseWriter.WriteHeader(code)
 }
 
@@ -73,10 +87,20 @@ func (rc *responseCapture) Write(b []byte) (int, error) {
 	if !rc.overflow {
 		if rc.body.Len()+len(b) > maxCacheableBody {
 			rc.overflow = true
-			rc.body.Reset()
+			if rc.held { // too large to assemble: send it as it is
+				rc.held = false
+				rc.ResponseWriter.WriteHeader(rc.statusCode)
+				if _, err := rc.ResponseWriter.Write(rc.body.Bytes()); err != nil {
+					return 0, err
+				}
+			}
+			rc.body = bytes.Buffer{}
 		} else {
 			rc.body.Write(b)
 		}
+	}
+	if rc.held {
+		return len(b), nil
 	}
 	return rc.ResponseWriter.Write(b)
 }
@@ -87,6 +111,9 @@ func (rc *responseCapture) Write(b []byte) (int, error) {
 func (rc *responseCapture) Flush() {
 	if !rc.written {
 		rc.WriteHeader(http.StatusOK)
+	}
+	if rc.held {
+		return
 	}
 	_ = http.NewResponseController(rc.ResponseWriter).Flush()
 }

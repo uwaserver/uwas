@@ -138,6 +138,7 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 				Rise:               d.Proxy.HealthCheck.Rise,
 				AllowPrivate:       d.Proxy.AllowPrivateUpstreams,
 				InsecureSkipVerify: d.Proxy.InsecureSkipVerify,
+				GRPC:               d.Proxy.GRPC,
 			}, s.logger)
 			hc.Start(s.ctx)
 			newHealthChks[d.Host] = hc

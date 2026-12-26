@@ -380,7 +380,7 @@ func (s *Server) handleSSHKeyList(w http.ResponseWriter, r *http.Request) {
 		}
 		identity = appSFTPIdentity(appName)
 	} else {
-		if !s.requireDomainAccess(w, r, domain, "ssh.keys.list") {
+		if !s.requireDomainFilesAccess(w, r, domain, "ssh.keys.list") {
 			return
 		}
 	}
@@ -414,7 +414,7 @@ func (s *Server) handleSSHKeyAdd(w http.ResponseWriter, r *http.Request) {
 		if !s.requirePermission(w, r, auth.PermDomainUpdate) {
 			return
 		}
-		if !s.requireDomainAccess(w, r, domain, "ssh.keys.add") {
+		if !s.requireDomainFilesAccess(w, r, domain, "ssh.keys.add") {
 			return
 		}
 	}
@@ -468,7 +468,7 @@ func (s *Server) handleSSHKeyDelete(w http.ResponseWriter, r *http.Request) {
 		if !s.requirePermission(w, r, auth.PermDomainUpdate) {
 			return
 		}
-		if !s.requireDomainAccess(w, r, domain, "ssh.keys.delete") {
+		if !s.requireDomainFilesAccess(w, r, domain, "ssh.keys.delete") {
 			return
 		}
 	}

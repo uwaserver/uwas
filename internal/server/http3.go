@@ -11,7 +11,10 @@ import (
 // startHTTP3 starts an HTTP/3 (QUIC) listener on the same address as HTTPS.
 // HTTP/3 uses UDP while HTTP/2 uses TCP — they can share the same port.
 func (s *Server) startHTTP3() error {
+	s.cfgMu().RLock()
 	addr := s.config.Global.HTTPSListen
+	timeouts := s.config.Global.Timeouts
+	s.cfgMu().RUnlock()
 	tlsCfg := s.tlsMgr.TLSConfig()
 
 	// Bind the UDP port here, not inside the serve goroutine: a bind failure
@@ -28,10 +31,10 @@ func (s *Server) startHTTP3() error {
 		// Same per-request read and write limits as the TCP HTTPS listener
 		// (F15000), on top of the header and idle limits below (F3100).
 		Handler: readDeadline(
-			writeProgress(s.configuredHostsOnly(s.handler), s.config.Global.Timeouts.Write.Duration),
-			s.config.Global.Timeouts.Read.Duration),
-		MaxHeaderBytes: s.config.Global.Timeouts.MaxHeaderBytes,
-		IdleTimeout:    s.config.Global.Timeouts.Idle.Duration,
+			writeProgress(s.configuredHostsOnly(s.handler), timeouts.Write.Duration),
+			timeouts.Read.Duration),
+		MaxHeaderBytes: timeouts.MaxHeaderBytes,
+		IdleTimeout:    timeouts.Idle.Duration,
 	}
 
 	// Request goroutines already read h3srv through altSvcHeader (F35001).

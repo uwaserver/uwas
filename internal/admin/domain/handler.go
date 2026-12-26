@@ -378,6 +378,14 @@ func (h *Handler) Add(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "forbidden: cannot set field "+key, http.StatusForbidden)
 			return
 		}
+		// The default docroot may already serve another customer's site (F72973).
+		if o, ok := h.deps.(interface {
+			DefaultRootOwner(r *http.Request, hostname string) string
+		}); ok && o.DefaultRootOwner(r, d.Host) != "" {
+			h.deps.RecordAudit(r, "domain.create", "domain: "+d.Host+" (default directory belongs to another site)", false)
+			jsonError(w, "forbidden: the default directory of this hostname belongs to another site", http.StatusForbidden)
+			return
+		}
 	}
 
 	if d.Host == "" {

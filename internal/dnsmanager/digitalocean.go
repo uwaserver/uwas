@@ -159,7 +159,7 @@ func (p *DigitalOceanProvider) ListRecords(zoneID string) ([]Record, error) {
 
 func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record, error) {
 	body := map[string]interface{}{
-		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": rec.Content,
+		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": doRecordData(rec),
 		"priority": rec.Priority,
 	}
 	setTTL(body, rec.TTL)
@@ -181,7 +181,7 @@ func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record,
 
 func (p *DigitalOceanProvider) UpdateRecord(zoneID, recordID string, rec Record) (*Record, error) {
 	body := map[string]interface{}{
-		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": rec.Content,
+		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": doRecordData(rec),
 		"priority": rec.Priority,
 	}
 	setTTL(body, rec.TTL)
@@ -191,6 +191,20 @@ func (p *DigitalOceanProvider) UpdateRecord(zoneID, recordID string, rec Record)
 	}
 	rec.ID = recordID
 	return &rec, nil
+}
+
+// doRecordData is the record value as DigitalOcean accepts it. It refuses a
+// host name without a trailing dot, the form its own record list and the other
+// providers use, so CNAME, MX and NS records could not be saved (F72990). A
+// single label such as "@" is left to the API.
+func doRecordData(rec Record) string {
+	switch strings.ToUpper(rec.Type) {
+	case "CNAME", "MX", "NS":
+		if v := strings.TrimSpace(rec.Content); strings.Contains(v, ".") && !strings.HasSuffix(v, ".") {
+			return v + "."
+		}
+	}
+	return rec.Content
 }
 
 func (p *DigitalOceanProvider) DeleteRecord(zoneID, recordID string) error {

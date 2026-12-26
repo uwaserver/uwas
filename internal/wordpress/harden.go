@@ -44,7 +44,7 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 	}
 	content := string(data)
 
-	st.FileEditDisabled = strings.Contains(content, "DISALLOW_FILE_EDIT") && containsDefineTrue(content, "DISALLOW_FILE_EDIT")
+	st.FileEditDisabled = containsDefineTrue(content, "DISALLOW_FILE_EDIT")
 	st.DebugEnabled = containsDefineTrue(content, "WP_DEBUG")
 	st.SSLForced = containsDefineTrue(content, "FORCE_SSL_ADMIN")
 	st.WPCronDisabled = containsDefineTrue(content, "DISABLE_WP_CRON")
@@ -81,21 +81,37 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 
 	// Directory listing — check .htaccess for Options -Indexes
 	if htData, err := osReadFileFn(filepath.Join(webRoot, ".htaccess")); err == nil {
-		st.DirectoryListing = strings.Contains(string(htData), "-Indexes")
+		st.DirectoryListing = noIndexesRe.Match(htData)
 	}
 
 	return st
 }
 
-var phpBlockCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
+// noIndexesRe matches an active "Options ... -Indexes" line in .htaccess.
+var noIndexesRe = regexp.MustCompile(`(?mi)^[ \t]*Options[ \t](?:.*[ \t])?-Indexes\b`)
 
-// containsDefineTrue reports whether wp-config.php defines constant as true in
-// live code. A define inside a comment is not code, so it must not count —
-// otherwise the status claims hardening that PHP never applies.
+// phpStringOrCommentRe matches PHP string literals as well as comments, so that
+// a "/*" or "//" inside a string (the salts often have one) starts no comment.
+var phpStringOrCommentRe = regexp.MustCompile(`(?s)'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|/\*.*?\*/|(?://|#)[^\n]*`)
+
+// stripPHPComments removes the comments from PHP code. A define inside one is
+// not code: counting it reported settings PHP never applies (F72994).
+func stripPHPComments(content string) string {
+	return phpStringOrCommentRe.ReplaceAllStringFunc(content, func(s string) string {
+		if s[0] == '/' || s[0] == '#' {
+			return ""
+		}
+		return s
+	})
+}
+
+// containsDefineTrue reports whether constant is on for the site: wp-config.php
+// defines it as true or 1 in live code, and no earlier define of it, which is
+// the one PHP keeps, says otherwise.
 func containsDefineTrue(content, constant string) bool {
-	content = phpBlockCommentRe.ReplaceAllString(content, "")
-	re := regexp.MustCompile(`(?m)^\s*define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?i:true)\s*\)`)
-	return re.MatchString(content)
+	re := regexp.MustCompile(`(?i:\bdefine)\s*\(\s*['"]` + constant + `['"]\s*,\s*([^\s,)]*)`)
+	m := re.FindStringSubmatch(stripPHPComments(content))
+	return m != nil && (strings.EqualFold(m[1], "true") || strings.Trim(m[1], `'"`) == "1")
 }
 
 func checkXMLRPCDisabled(webRoot, wpConfig string) bool {
@@ -224,7 +240,7 @@ remove_action('wp_head', 'rsd_link');
 		htContent := string(htData)
 
 		if *opts.BlockDirListing {
-			if !strings.Contains(htContent, "-Indexes") {
+			if !noIndexesRe.MatchString(htContent) {
 				htContent = "Options -Indexes\n\n" + htContent
 				if err := osWriteFileFn(htPath, []byte(htContent), 0644); err != nil {
 					return log.String(), fmt.Errorf("write .htaccess: %w", err)
@@ -263,11 +279,11 @@ func setWPConfigDefine(content, constant string, value bool) (string, bool) {
 	}
 
 	// Remove existing define for this constant. PHP accepts either quote style,
-	// any case for true/false, and the numeric/string truthy forms (1, '1', "1")
-	// that forceSSLAdminOn also counts as on. PHP keeps the FIRST define of a
-	// constant, so one left behind above ours would win: turning the option off
-	// left the site on and the dashboard still reported it on.
-	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?:true|false|1|'1'|"1")\s*\)\s*;\s*\n?`)
+	// any case for true/false, and the numeric/string forms of both (1, '0').
+	// PHP keeps the FIRST define of a constant, so one left behind above ours
+	// would win: turning the option off left the site on, and turning it on over
+	// a 0 was reported as done without any effect (F72993).
+	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]` + constant + `['"]\s*,\s*(?:true|false|[01]|'[01]'|"[01]")\s*\)\s*;\s*\n?`)
 	content = re.ReplaceAllString(content, "")
 
 	// Insert new define before require_once ABSPATH

@@ -13,7 +13,7 @@ type wpDeps struct {
 }
 
 func (d *wpDeps) RequireDomainAccess(w http.ResponseWriter, r *http.Request, domain, action string) bool {
-	return d.s.requireDomainAccess(w, r, domain, action)
+	return d.s.requireDomainFilesAccess(w, r, domain, action)
 }
 func (d *wpDeps) CanAccessDomain(r *http.Request, domain string) bool {
 	return d.s.canAccessDomain(r, domain)

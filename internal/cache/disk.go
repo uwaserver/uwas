@@ -284,35 +284,43 @@ func (dc *DiskCache) StartCleanup(ctx context.Context, interval time.Duration) {
 }
 
 // cleanExpired removes every entry past TTL+grace, plus corrupt files.
+//
+// The files are read without the lock: holding it for the whole sweep left every
+// lookup waiting while gigabytes were read (F72987). Only what looks dead is
+// checked again under it, since a Set may have replaced the file meanwhile.
 func (dc *DiskCache) cleanExpired() {
-	dc.mu.Lock()
-	defer dc.mu.Unlock()
-
 	filepath.WalkDir(dc.baseDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
-		if removeOrphanTemp(path, d) {
-			return nil
-		}
-		if filepath.Ext(path) != ".cache" {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		resp, err := Deserialize(data)
-		if err == nil && !resp.IsExpired() {
-			return nil
-		}
-		if info, infoErr := d.Info(); infoErr == nil {
-			if removeErr := os.Remove(path); removeErr == nil {
-				dc.subtractUsedBytes(diskCost(info.Size()))
+		if strings.HasPrefix(d.Name(), ".uwas-cache-") {
+			dc.mu.Lock()
+			defer dc.mu.Unlock()
+			if _, err := os.Lstat(path); err == nil { // a Set's, finished since
+				removeOrphanTemp(path, d)
 			}
+			return nil
+		}
+		if filepath.Ext(path) != ".cache" || !deadCacheFile(path) {
+			return nil
+		}
+		dc.mu.Lock()
+		defer dc.mu.Unlock()
+		if info, err := os.Lstat(path); err == nil && deadCacheFile(path) && os.Remove(path) == nil {
+			dc.subtractUsedBytes(diskCost(info.Size()))
 		}
 		return nil
 	})
+}
+
+// deadCacheFile reports whether the entry stored at path is expired or corrupt.
+func deadCacheFile(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	resp, err := Deserialize(data)
+	return err != nil || resp.IsExpired()
 }
 
 // removeOrphanTemp deletes a ".uwas-cache-*" temp file left by a Set that was

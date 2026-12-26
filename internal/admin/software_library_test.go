@@ -1448,6 +1448,9 @@ func TestSoftwareDomainConnectSameDomain(t *testing.T) {
 		WebPort: 5678, HostPort: 5678, Domain: "existing.local",
 	}
 	saveSoftwareInstance(inst)
+	// Still connected: without its proxy domain it is attached again (F72974).
+	s.config.Domains = []config.Domain{{Host: "existing.local", Type: "proxy",
+		Proxy: config.ProxyConfig{Upstreams: []config.Upstream{{Address: "http://127.0.0.1:5678"}}}}}
 
 	rec := httptest.NewRecorder()
 	req := withAdminContext(httptest.NewRequest("POST", "/api/v1/software/same/domain",
@@ -1456,6 +1459,9 @@ func TestSoftwareDomainConnectSameDomain(t *testing.T) {
 	s.handleSoftwareDomainConnect(rec, req)
 	if rec.Code != 200 {
 		t.Errorf("same domain: status = %d, want 200", rec.Code)
+	}
+	if len(s.config.Domains) != 1 {
+		t.Errorf("same domain: %d domains, want 1", len(s.config.Domains))
 	}
 }
 

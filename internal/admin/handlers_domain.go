@@ -163,6 +163,9 @@ func (d *domainDeps) UserFromContext(r *http.Request) (*auth.User, bool) {
 	return auth.UserFromContext(r.Context())
 }
 
+func (d *domainDeps) DefaultRootOwner(r *http.Request, hostname string) string {
+	return d.s.defaultRootOwner(r, hostname)
+}
 func (d *domainDeps) CanManageDomain(user *auth.User, domain string) bool {
 	if d.s.getAuthMgr() != nil {
 		return d.s.getAuthMgr().CanManageDomain(user, domain)

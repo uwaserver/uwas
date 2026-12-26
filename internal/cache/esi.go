@@ -35,7 +35,20 @@ var errESIOutputLimit = fmt.Errorf("ESI: output limit of %d bytes reached", ESIM
 type esiBudget struct {
 	includes int
 	bytes    int
+	sharing  ESISharing
 }
+
+// ESISharing tells who may keep an assembled page: the strictest rule of the
+// fragments in it.
+type ESISharing int
+
+const (
+	ESIPublic  ESISharing = iota // as the template says
+	ESIPrivate                   // only the client it was assembled for
+	ESINoStore                   // nobody
+)
+
+func (b *esiBudget) restrict(s ESISharing) { b.sharing = max(b.sharing, s) }
 
 var (
 	esiCommentRe = regexp.MustCompile(`(?s)<!--esi\s+(.*?)\s*-->`)
@@ -84,7 +97,17 @@ func ContainsESI(body []byte) bool {
 
 // Process scans body for ESI tags, fetches fragments, and returns assembled output.
 func (p *ESIProcessor) Process(body []byte, host string, parentReq *http.Request, tags []string, depth int) ([]byte, error) {
-	return p.process(body, host, parentReq, tags, depth, &esiBudget{includes: ESIMaxIncludes, bytes: ESIMaxOutputBytes})
+	body, _, err := p.Assemble(body, host, parentReq, tags, depth)
+	return body, err
+}
+
+// Assemble is Process that also reports who may keep the result. A page with a
+// fragment made for one client must not go out under its template's public
+// lifetime, or a CDN serves that client's page to others (F72979).
+func (p *ESIProcessor) Assemble(body []byte, host string, parentReq *http.Request, tags []string, depth int) ([]byte, ESISharing, error) {
+	budget := &esiBudget{includes: ESIMaxIncludes, bytes: ESIMaxOutputBytes}
+	out, err := p.process(body, host, parentReq, tags, depth, budget)
+	return out, budget.sharing, err
 }
 
 func (p *ESIProcessor) process(body []byte, host string, parentReq *http.Request, tags []string, depth int, budget *esiBudget) ([]byte, error) {
@@ -152,6 +175,10 @@ func (p *ESIProcessor) fetchFragmentWithin(host, path string, parentReq *http.Re
 	// neither be served from nor stored into the shared cache (F72723).
 	shareable := parentReq == nil || (parentReq.Header.Get("Cookie") == "" && parentReq.Header.Get("Authorization") == "")
 
+	if !shareable {
+		budget.restrict(ESIPrivate)
+	}
+
 	// Check cache first
 	if shareable && p.fragmentAllowed(host, path, parentReq) {
 		if cached, status := p.cache.GetByKey(key); cached != nil && (status == StatusHit || status == StatusStale) {
@@ -175,6 +202,11 @@ func (p *ESIProcessor) fetchFragmentWithin(host, path string, parentReq *http.Re
 	body, statusCode, headers, err := p.fetcher.FetchFragment(host, path, parentReq)
 	if err != nil {
 		return nil, err
+	}
+	if strings.Contains(strings.ToLower(strings.Join(headers.Values("Cache-Control"), ",")), "no-store") {
+		budget.restrict(ESINoStore)
+	} else if !sharedCacheableHeaders(headers) {
+		budget.restrict(ESIPrivate)
 	}
 	if statusCode != http.StatusOK {
 		return nil, fmt.Errorf("fragment %s returned %d", path, statusCode)

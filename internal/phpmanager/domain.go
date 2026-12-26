@@ -389,6 +389,9 @@ func (m *Manager) StartDomain(domain string) error {
 		cmd:        cmd,
 		listenAddr: inst.listenAddr,
 	}
+	// Also for a domain registered on an external address: a reload moved it
+	// back there, away from this worker (F72995).
+	inst.ownWorker = true
 
 	// Place the worker in the domain's cgroup. domain.resources was dead
 	// configuration: internal/rlimit implemented it in full and nothing
@@ -522,22 +525,41 @@ func (m *Manager) StartDomain(domain string) error {
 					"domain", domain, "restarts", maxRapidRestarts)
 				return
 			}
-			time.Sleep(backoff)
-			// A StopDomain/StopAll during the backoff sleep bumps stopGen (or
-			// removes the assignment). Re-check before restarting so an
-			// operator's stop isn't undone by the pending auto-restart.
-			m.domainMu.Lock()
-			cur, ok := m.domainMap[domain]
-			canceled := !ok || cur != di || cur.stopGen != restartGen
-			m.domainMu.Unlock()
-			if canceled {
-				m.logger.Info("PHP-CGI auto-restart canceled by stop", "domain", domain)
-				return
-			}
-			if err := m.StartDomain(domain); err != nil {
+			// A restart that cannot start the worker (a fork failure, a binary
+			// being replaced by a package upgrade) counts as another crash and
+			// is retried with the same backoff and limit; it used to end
+			// supervision and left the site without PHP (F72991).
+			for {
+				time.Sleep(backoff)
+				// A StopDomain/StopAll during the backoff sleep bumps stopGen (or
+				// removes the assignment). Re-check before restarting so an
+				// operator's stop isn't undone by the pending auto-restart. A
+				// worker somebody started meanwhile has its own monitor.
+				m.domainMu.Lock()
+				cur, ok := m.domainMap[domain]
+				canceled := !ok || cur != di || cur.stopGen != restartGen || cur.proc != nil
+				m.domainMu.Unlock()
+				if canceled {
+					m.logger.Info("PHP-CGI auto-restart canceled by stop or start", "domain", domain)
+					return
+				}
+				err := m.StartDomain(domain)
+				if err == nil {
+					m.logger.Info("PHP-CGI auto-restarted", "domain", domain)
+					return
+				}
 				m.logger.Error("PHP-CGI auto-restart failed", "domain", domain, "error", err)
-			} else {
-				m.logger.Info("PHP-CGI auto-restarted", "domain", domain)
+				m.domainMu.Lock()
+				di.restartCount++
+				di.lastRestart = time.Now()
+				giveUp = di.restartCount > maxRapidRestarts
+				backoff = min(baseBackoff<<(di.restartCount-1), maxBackoff)
+				m.domainMu.Unlock()
+				if giveUp {
+					m.logger.Error("PHP-CGI cannot be started, giving up auto-restart",
+						"domain", domain, "restarts", maxRapidRestarts)
+					return
+				}
 			}
 		}
 	})

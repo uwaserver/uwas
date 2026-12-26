@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP: the shared php-fpm process no longer inherits UWAS's own environment, such as the admin API key and DNS tokens (F72941).
 - PHP: a base `php.ini` ending in a `[HOST=]` or `[PATH=]` section no longer limits a site's `open_basedir`, `disable_functions` and overrides to that host or path (F72939).
 - PHP: starting a site while its previous worker is being stopped no longer loses its CPU, memory and process limits, and stopped sites leave no cgroup behind (F72940).
+- Hosting: a customer assigned a hostname that has no domain yet can no longer read, change or serve another site's files through its default directory (F72973).
+- ESI: pages are assembled on every answer, not only on cache hits; the visitor who filled the cache and those with a session got them without their fragments. They no longer answer 304 for outdated fragments, and go out as private when a fragment is, so a CDN does not store them for others (F72979).
+- Headers: `remove` and `response_remove` also remove headers sent by the upstream, such as `X-Powered-By` (F72980).
+- WordPress: security options also take effect when `wp-config.php` already sets them to 0; they were reported as applied (F72993).
 
 ### Added
 
@@ -134,6 +138,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications: stopping an app while it is starting no longer leaves a zombie process (F72862).
 - Cron monitor: sites on a specific port keep their own job history (F72963).
 - SFTP: shutdown waits for a file operation in progress (F72942).
+- Proxy: WebSocket connections work on domains with the page cache on; every handshake was answered 500 (F72985).
+- Proxy: health checks reach `grpc: true` backends over HTTP/2 instead of marking them down (F72984).
+- Proxy: `proxy_pass` locations forward upstream trailers such as gRPC's `grpc-status` (F72983).
+- HTTP/3 starts together with HTTPS when the first SSL domain is added while running (F72982).
+- Cache: background refresh sends the domain's request headers and full vary headers, and applies the cache rule's Cache-Control (F72981).
+- Cache: the periodic disk cleanup no longer holds up lookups while it reads the cached files (F72987).
+- Cache: a conditional request for a cached 404 or 301 is answered with that status, not 304 (F72986).
+- PHP: an automatic restart that cannot start the worker is retried with backoff instead of leaving the site without PHP (F72991).
+- PHP: a refused version or pool change no longer leaves the site pointing at a port where no PHP is running (F72971).
+- PHP: assign, remove, version and pool changes run one at a time; overlapping ones could leave the config and the worker on different versions (F72972).
+- PHP: a worker started for a site configured with an external TCP address keeps serving it after a reload (F72995).
+- WordPress: the debug, HTTPS, file editor and directory listing status, the database name and the site URL ignore commented-out lines and follow the setting PHP uses (F72994).
+- DNS: editing an MX or SRV record keeps its priority, which was reset to 0, and new ones can be given one (F72989).
+- DNS: CNAME, MX and NS records can be saved on DigitalOcean without typing the trailing dot (F72990).
+- Software library: connecting a domain again after deleting it on the Domains page recreates it (F72974).
+- Software library: backup, restore and monitoring of software with a name of 60 characters or more use its real data volume. Earlier backups of such instances are empty and should be made again (F72975).
 
 ## [0.11.45] - 2026-12-07
 

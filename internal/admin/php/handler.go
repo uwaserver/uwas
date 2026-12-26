@@ -64,10 +64,10 @@ type TaskInfo struct {
 // Handler holds PHP admin API handlers.
 type Handler struct {
 	deps Deps
-	// poolMu runs one pool change at a time. A change stores php.pool, sets
-	// the manager's pool flag and then moves the worker; a second change
-	// running in between left the config on one pool and the domain on the
-	// other (F72100).
+	// poolMu runs one assignment, version or pool change at a time. A change
+	// stores php.pool or php.version, sets the manager's state and moves the
+	// worker; a second change running in between left the config on one pool
+	// or version and the domain on the other (F72100, F72972).
 	poolMu sync.Mutex
 }
 
@@ -88,6 +88,25 @@ func (h *Handler) setDomainVersion(domain, version string) (old string, ok bool)
 		return v.SetDomainPHPVersion(domain, version)
 	}
 	return "", false
+}
+
+// restoreAssignment puts a domain back on the PHP assignment it had before a
+// failed change. The worker may have to move to another port (the stopped one
+// can still hold the old address), so the config gets the address it really
+// listens on: storing the old one left the site without PHP (F72971).
+func (h *Handler) restoreAssignment(mgr *phpmanager.Manager, old *phpmanager.DomainPHP, root string, overrides map[string]string) {
+	mgr.UnassignDomain(old.Domain)
+	mgr.RegisterExistingDomain(old.Domain, old.Version, old.ListenAddr, root, overrides)
+	addr := old.ListenAddr
+	if old.Running {
+		if err := mgr.StartDomain(old.Domain); err != nil && mgr.RunningAddrForDomain(old.Domain) == "" {
+			h.deps.LogWarn("PHP could not be restarted after a failed change", "domain", old.Domain, "error", err)
+		}
+		if a := mgr.RunningAddrForDomain(old.Domain); a != "" {
+			addr = a
+		}
+	}
+	h.deps.SetDomainFPMAddress(old.Domain, addr)
 }
 
 func jsonResponse(w http.ResponseWriter, data any) {
@@ -495,6 +514,8 @@ func (h *Handler) DomainAssign(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireDomainAccess(w, r, req.Domain, "php.assign") {
 		return
 	}
+	h.poolMu.Lock()
+	defer h.poolMu.Unlock()
 	domRoot := h.deps.DomainRoot(req.Domain)
 	dp, err := h.deps.PHPManager().AssignDomainWithRoot(req.Domain, req.Version, domRoot)
 	if err != nil {
@@ -554,6 +575,8 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "version is required", http.StatusBadRequest)
 		return
 	}
+	h.poolMu.Lock()
+	defer h.poolMu.Unlock()
 	var old *phpmanager.DomainPHP
 	for _, dp := range mgr.GetDomainInstances() {
 		if dp.Domain == domain {
@@ -584,11 +607,11 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 		return dp, nil
 	}
 	restoreOld := func() {
-		mgr.UnassignDomain(domain)
-		if _, err := reassign(old.Version); err == nil {
-			h.deps.SetDomainFPMAddress(domain, old.ListenAddr)
-			_ = mgr.StartDomain(domain)
+		h.restoreAssignment(mgr, old, root, overrides)
+		if err := h.deps.PersistConfig(); err != nil {
+			h.deps.LogWarn("PHP version rollback not persisted", "domain", domain, "error", err)
 		}
+		h.deps.NotifyDomainChange()
 	}
 
 	mgr.UnassignDomain(domain)
@@ -602,10 +625,10 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 	prevVersion, versionSet := h.setDomainVersion(domain, dp.Version)
 	h.deps.SetDomainFPMAddress(domain, dp.ListenAddr)
 	if err := h.deps.PersistConfig(); err != nil {
-		restoreOld()
 		if versionSet {
 			h.setDomainVersion(domain, prevVersion)
 		}
+		restoreOld()
 		h.deps.RecordAudit(r, "php.change_version", domain+": "+err.Error(), false)
 		jsonError(w, "failed to persist config", http.StatusInternalServerError)
 		return
@@ -715,13 +738,7 @@ func (h *Handler) DomainChangePool(w http.ResponseWriter, r *http.Request) {
 		}
 		cfg.SetDomainPHPPool(domain, oldPool)
 		mgr.SetDomainPool(domain, wasDedicated)
-		mgr.UnassignDomain(domain)
-		if _, err := assign(); err == nil {
-			h.deps.SetDomainFPMAddress(domain, old.ListenAddr)
-			if old.Running {
-				_ = mgr.StartDomain(domain)
-			}
-		}
+		h.restoreAssignment(mgr, old, root, overrides)
 	}
 	fail := func(status int, msg string) {
 		restoreOld()
@@ -776,6 +793,8 @@ func (h *Handler) DomainUnassign(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireDomainAccess(w, r, domain, "php.unassign") {
 		return
 	}
+	h.poolMu.Lock()
+	defer h.poolMu.Unlock()
 	oldAddress := ""
 	for _, dp := range mgr.GetDomainInstances() {
 		if dp.Domain == domain {

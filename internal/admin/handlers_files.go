@@ -22,7 +22,7 @@ func (d *filesDeps) RequirePin(w http.ResponseWriter, r *http.Request) bool {
 	return d.s.requirePin(w, r)
 }
 func (d *filesDeps) RequireDomainAccess(w http.ResponseWriter, r *http.Request, domain, action string) bool {
-	return d.s.requireDomainAccess(w, r, domain, action)
+	return d.s.requireDomainFilesAccess(w, r, domain, action)
 }
 func (d *filesDeps) CronMonitor() *cronjob.Monitor { return d.s.cronMonitor }
 

@@ -31,7 +31,9 @@ func waitWorkersAtMost(t *testing.T, want int) {
 // F181: a task still queued when Stop is called must never start, and Submit
 // after Stop must fail instead of stranding a forever-"queued" task.
 func TestStopNeverStartsQueuedTasks(t *testing.T) {
-	base := queueWorkers()
+	// Workers of earlier tests may still be exiting. Counted as a baseline, they
+	// let the waits below return before this test's own worker had finished.
+	waitWorkersAtMost(t, 0)
 	for i := 0; i < 40; i++ {
 		q := New()
 		gate := make(chan struct{})
@@ -42,7 +44,7 @@ func TestStopNeverStartsQueuedTasks(t *testing.T) {
 		<-running
 		q.Stop()
 		close(gate)
-		waitWorkersAtMost(t, base)
+		waitWorkersAtMost(t, 0)
 
 		if bRan.Load() {
 			t.Fatalf("trial %d: queued task started after Stop", i)
@@ -61,7 +63,7 @@ func TestStopNeverStartsQueuedTasks(t *testing.T) {
 	q := New()
 	q.Stop()
 	q.Stop() // must be a no-op, not a close-of-closed-channel panic
-	waitWorkersAtMost(t, base)
+	waitWorkersAtMost(t, 0)
 	for i := 0; i < 100; i++ {
 		task := q.Submit("package", "p", "install", func(func(string)) error {
 			t.Error("task function ran on a stopped queue")
