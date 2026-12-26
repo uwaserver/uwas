@@ -596,19 +596,24 @@ func (h *Handler) DeployHistory(w http.ResponseWriter, r *http.Request) {
 // generated deploy key directory. Without it an app re-created under the same
 // name inherits the old history and the old private key stays on disk.
 func (h *Handler) ForgetApp(storeDir, name string) {
+	validPath := storeDir != "" && name != "" && name == filepath.Base(name)
+	// The cached history and its file go under one lock: a history view between
+	// the two cached the deleted app's entries again (F72840).
 	h.deployHistoryMu.Lock()
 	delete(h.deployHistory, name)
+	if validPath {
+		if p := deployHistoryPath(storeDir, name); p != "" {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				log.Printf("deploy history remove failed: name=%s error=%v", name, err)
+			}
+		}
+	}
 	h.deployHistoryMu.Unlock()
 	h.lastWebhookMu.Lock()
 	delete(h.lastWebhookByName, name)
 	h.lastWebhookMu.Unlock()
-	if storeDir == "" || name == "" || name != filepath.Base(name) {
+	if !validPath {
 		return
-	}
-	if p := deployHistoryPath(storeDir, name); p != "" {
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-			log.Printf("deploy history remove failed: name=%s error=%v", name, err)
-		}
 	}
 	if err := os.RemoveAll(filepath.Join(storeDir, "deploy-keys", name)); err != nil {
 		log.Printf("deploy key remove failed: name=%s error=%v", name, err)
@@ -632,11 +637,14 @@ func (h *Handler) appDeleted(name string) bool {
 }
 
 func (h *Handler) recordHistory(name string, entry DeployHistoryEntry) {
+	appsMgr := h.deps.AppsManager()
+	// Checked, cached and written under the lock ForgetApp takes, so an entry
+	// is either refused or cleared with the rest (F72840).
+	h.deployHistoryMu.Lock()
+	defer h.deployHistoryMu.Unlock()
 	if h.appDeleted(name) {
 		return
 	}
-	appsMgr := h.deps.AppsManager()
-	h.deployHistoryMu.Lock()
 	prev := h.deployHistory[name]
 	if len(prev) == 0 && appsMgr != nil {
 		// First deploy since the server started: continue the persisted history
@@ -648,7 +656,6 @@ func (h *Handler) recordHistory(name string, entry DeployHistoryEntry) {
 		items = items[:20]
 	}
 	h.deployHistory[name] = items
-	h.deployHistoryMu.Unlock()
 	if appsMgr != nil {
 		if err := persistDeployHistory(appsMgr.Store().Dir, name, items); err != nil {
 			log.Printf("deploy history persist failed: name=%s error=%v", name, err)
@@ -657,12 +664,12 @@ func (h *Handler) recordHistory(name string, entry DeployHistoryEntry) {
 }
 
 func (h *Handler) recordLastWebhook(name string, status *WebhookDeployStatus) {
+	h.lastWebhookMu.Lock()
+	defer h.lastWebhookMu.Unlock()
 	if h.appDeleted(name) {
 		return
 	}
-	h.lastWebhookMu.Lock()
 	h.lastWebhookByName[name] = status
-	h.lastWebhookMu.Unlock()
 }
 
 func (h *Handler) runWebhookDeploy(name, ref string) {

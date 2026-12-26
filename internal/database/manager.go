@@ -555,12 +555,14 @@ func CreateDatabase(name, user, password, host string) (*CreateResult, error) {
 		return nil, fmt.Errorf("create database %q: %w: %s@%s", name, ErrUserExists, user, host)
 	}
 
+	// The account comes first: the client stops at the first error, so a refused
+	// password leaves no schema that makes the retry fail as existing (F72925).
 	sql := fmt.Sprintf(`
-		CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 		CREATE USER '%s'@'%s' IDENTIFIED BY '%s';
+		CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 		GRANT ALL PRIVILEGES ON %s.* TO '%s'@'%s';
 		FLUSH PRIVILEGES;
-	`, backtick(name), escapeSQL(user), escapeSQL(host), escapeSQL(password), grantDBIdent(name), escapeSQL(user), escapeSQL(host))
+	`, escapeSQL(user), escapeSQL(host), escapeSQL(password), backtick(name), grantDBIdent(name), escapeSQL(user), escapeSQL(host))
 
 	_, err := runMySQLFn(sql)
 	if err != nil {

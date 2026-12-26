@@ -159,6 +159,12 @@ func CompressWith(minSize int, policyFor func(*http.Request) CompressionPolicy) 
 				next.ServeHTTP(w, r)
 				return
 			}
+			// Every response of a negotiated resource names what it was chosen
+			// by, a 304 (RFC 9110 §15.4.5) and an identity body included:
+			// without it a shared cache hands the variant to everyone (F72902).
+			if r.Header.Get("Upgrade") == "" {
+				w.Header().Add("Vary", "Accept-Encoding")
+			}
 			// Skip compression for conditional requests (let ServeContent handle 304)
 			if r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Modified-Since") != "" {
 				next.ServeHTTP(w, r)
@@ -205,7 +211,6 @@ func CompressWith(minSize int, policyFor func(*http.Request) CompressionPolicy) 
 				types:          policy.Types,
 			}
 
-			w.Header().Add("Vary", "Accept-Encoding")
 			next.ServeHTTP(cw, r)
 			// Not deferred: run during a panic's unwind, Close committed a 200
 			// for a handler that had written nothing, so Recovery saw a started

@@ -319,7 +319,7 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 		if target := r53FindSet(sets, name, rec.Type); target == old {
 			values := r53WithValue(r53WithoutValue(old.Values, oldRaw), newRaw)
 			ttl := old.TTL
-			if rec.TTL > 0 {
+			if rec.TTL > ttlAutomatic {
 				ttl = rec.TTL
 			}
 			changes = append(changes, r53Replace(old, ttl, values)...)
@@ -426,7 +426,7 @@ func r53FQDN(name string) string {
 }
 
 func r53DefaultTTL(ttl int) int {
-	if ttl == 0 {
+	if ttl <= ttlAutomatic {
 		return 300
 	}
 	return ttl

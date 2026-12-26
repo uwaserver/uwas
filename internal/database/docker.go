@@ -403,11 +403,12 @@ func DockerDBCreateDatabase(containerName, dbName, user, password string) (*Crea
 			return nil, fmt.Errorf("create database %q in container %q: %w: %s@%%", dbName, containerName, ErrUserExists, user)
 		}
 	}
+	// The account comes first, as in CreateDatabase (F72925).
 	sql := fmt.Sprintf(
-		"CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; "+
-			"CREATE USER '%s'@'%%' IDENTIFIED BY '%s'; "+
+		"CREATE USER '%s'@'%%' IDENTIFIED BY '%s'; "+
+			"CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; "+
 			"GRANT ALL ON %s.* TO '%s'@'%%'; FLUSH PRIVILEGES;",
-		backtick(dbName), escapeSQL(user), escapeSQL(password), grantDBIdent(dbName), escapeSQL(user))
+		escapeSQL(user), escapeSQL(password), backtick(dbName), grantDBIdent(dbName), escapeSQL(user))
 
 	if _, err := DockerDBExecSQL(containerName, sql); err != nil {
 		return nil, fmt.Errorf("create database %q (user %q) in container %q: %w", dbName, user, containerName, err)
@@ -488,20 +489,23 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 		fullName = containerPrefix + containerName
 	}
 	dbArg := "--all-databases"
+	pgDump := "pg_dumpall -U postgres"
 	if dbName != dbArg {
 		var err error
 		if dbArg, err = dockerDBNameArg(dbName); err != nil {
 			return "", err
 		}
+		pgDump = "pg_dump -U postgres " + dbArg
 	}
 	// Probe for the client and exec exactly one (same pattern as
 	// DockerDBExecSQL): the old `mysqldump || mariadb-dump` fell back on ANY
 	// non-zero exit, so a mid-dump failure concatenated a partial dump with a
 	// full second dump — a corrupt export reported as success. Stderr is not
-	// discarded so failures stay diagnosable.
+	// discarded so failures stay diagnosable. A PostgreSQL container has neither
+	// MySQL client, only its own (F72923).
 	cmd := dockerExecCommandFn("docker", "exec", fullName, "sh", "-c",
-		fmt.Sprintf(`if command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; else exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; fi`,
-			dbArg, dbArg))
+		fmt.Sprintf(`if command -v pg_dump >/dev/null 2>&1; then exec %s; elif command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; else exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; fi`,
+			pgDump, dbArg, dbArg))
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError

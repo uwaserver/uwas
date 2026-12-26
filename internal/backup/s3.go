@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -116,6 +117,9 @@ func (p *S3Provider) Download(ctx context.Context, filename string) (io.ReadClos
 		// letting a failed download consume unbounded bandwidth or time.
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("s3 download %s: %s: %w", filename, resp.Status, fs.ErrNotExist) // F72920
+		}
 		return nil, fmt.Errorf("s3 download %s: %s", filename, resp.Status)
 	}
 	return resp.Body, nil

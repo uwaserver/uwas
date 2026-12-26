@@ -43,11 +43,11 @@ func (s *Server) applyRewrites(ctx *router.RequestContext, domain *config.Domain
 	result := engine.Process(reqPath, ctx.Request.URL.RawQuery, vars)
 
 	if result.Forbidden {
-		s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
+		s.renderDomainErrorFor(ctx.Request, ctx.Response, refusedStatus(result, http.StatusForbidden), domain)
 		return true
 	}
 	if result.Gone {
-		s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusGone, domain)
+		s.renderDomainErrorFor(ctx.Request, ctx.Response, refusedStatus(result, http.StatusGone), domain)
 		return true
 	}
 	if result.Redirect {
@@ -64,6 +64,15 @@ func (s *Server) applyRewrites(ctx *router.RequestContext, domain *config.Domain
 		ctx.RewrittenURI = result.URI
 	}
 	return false
+}
+
+// refusedStatus is the status of a rule that ended the request: the one an
+// [R=4xx/5xx] flag names, or def for [F] and [G] (F72901).
+func refusedStatus(result *rewrite.Result, def int) int {
+	if result.StatusCode >= http.StatusBadRequest {
+		return result.StatusCode
+	}
+	return def
 }
 
 // applyHtaccess reads and applies .htaccess rewrite rules from the document root.
@@ -389,11 +398,11 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 		// includes, uploads on migrated Apache sites) were computed and then
 		// silently discarded — a fail-open security gap.
 		if result.Forbidden {
-			s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
+			s.renderDomainErrorFor(ctx.Request, ctx.Response, refusedStatus(result, http.StatusForbidden), domain)
 			return true
 		}
 		if result.Gone {
-			s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusGone, domain)
+			s.renderDomainErrorFor(ctx.Request, ctx.Response, refusedStatus(result, http.StatusGone), domain)
 			return true
 		}
 		if result.Redirect {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/admin"
@@ -212,9 +213,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		// RequestsByCode stayed correct and disagreed with their sum.
 		s.metrics.RecordRequest(ctx.Response.StatusCode())
 		s.metrics.RecordLatency(time.Since(start))
-		s.metrics.BytesSent.Add(ctx.Response.BytesWritten())
+		sent := sentBytes(r, ctx.Response)
+		s.metrics.BytesSent.Add(sent)
 		if statsHost != "" {
-			s.metrics.RecordDomain(statsHost, ctx.Response.StatusCode(), ctx.Response.BytesWritten())
+			s.metrics.RecordDomain(statsHost, ctx.Response.StatusCode(), sent)
 		}
 
 		// Record to admin log ring buffer (skip internal health checks and monitor)
@@ -231,7 +233,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				Method:     r.Method,
 				Path:       r.URL.Path,
 				Status:     ctx.Response.StatusCode(),
-				Bytes:      ctx.Response.BytesWritten(),
+				Bytes:      sent,
 				DurationMS: float64(elapsed.Microseconds()) / 1000.0,
 				Duration:   elapsed.Round(time.Millisecond).String(),
 				RemoteAddr: r.RemoteAddr,
@@ -250,14 +252,6 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			if statsHost != "" {
 				bwHost = statsHost
 			}
-			// A HEAD response carries no body: handlers still write one
-			// (error pages, PHP output) and net/http discards it, so the
-			// writer's byte count is not traffic. Billing it let a stream of
-			// HEADs fill the quota and block the domain for free (F13200).
-			sent := ctx.Response.BytesWritten()
-			if r.Method == http.MethodHead {
-				sent = 0
-			}
 			blocked, _ := s.bwMgr.Record(bwHost, sent)
 			_ = blocked // blocking is applied on next request via pre-handler check
 		}
@@ -266,7 +260,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		if s.analytics != nil && statsHost != "" {
 			s.analytics.RecordFull(statsHost, r.URL.Path, r.RemoteAddr,
 				r.Referer(), r.UserAgent(),
-				ctx.Response.StatusCode(), ctx.Response.BytesWritten())
+				ctx.Response.StatusCode(), sent)
 		}
 
 		// Record for alerting (error spike detection)
@@ -283,7 +277,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				"path", r.URL.Path,
 				"status", ctx.Response.StatusCode(),
 				"duration", elapsed.String(),
-				"bytes", ctx.Response.BytesWritten(),
+				"bytes", sent,
 			)
 		}
 	}()
@@ -298,6 +292,23 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	ctx.VHostName = domain.Host
 	ctx.DocumentRoot = domain.Root
 	statsHost = domain.Host
+
+	// Per-domain access log file. Deferred, so that every answer is recorded:
+	// cache hits, location answers, refusals and aborted responses never reach
+	// the end of this function (F72935). Same sensitive-param redaction as the
+	// other sinks: this one writes to an operator-configured file on disk, so a
+	// raw RequestURI would persist a secret to storage that outlives the process.
+	if domain.AccessLog.Path != "" {
+		defer func() {
+			s.domainLogs.Write(
+				r.Host, domain.AccessLog,
+				r.Method, middleware.SanitizeURI(r),
+				r.RemoteAddr, r.UserAgent(),
+				ctx.Response.StatusCode(), int(sentBytes(r, ctx.Response)),
+				time.Since(start),
+			)
+		}()
+	}
 
 	if code := s.clientCertRefusal(domain, r); code != 0 {
 		renderErrorPage(ctx.Response, code)
@@ -665,7 +676,8 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			defer resp.Body.Close()
 			idle := time.AfterFunc(locationProxyTimeout, cancelReq)
 			defer idle.Stop()
-			resp.Body = &idleResetBody{ReadCloser: resp.Body, reset: func() { idle.Reset(locationProxyTimeout) }}
+			upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { idle.Reset(locationProxyTimeout) }}
+			resp.Body = upstreamBody
 			// Vary names headers the response already varies on (compression's
 			// Accept-Encoding, CORS's Origin); the upstream's own Vary must add
 			// to them, not replace them, or a shared cache serves a gzip body
@@ -703,6 +715,9 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.Copy(dst, resp.Body); err != nil {
 				s.logger.Warn("location proxy: response body copy failed",
 					"host", r.Host, "path", r.URL.Path, "error", err)
+				if upstreamBody.err != nil {
+					abortTruncatedLocation(ctx, r)
+				}
 			}
 			return
 		}
@@ -1041,19 +1056,18 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.dispatchHandler(ctx, domain)
 	}
+}
 
-	// Per-domain access log file. Same sensitive-param redaction as the other
-	// sinks: this one writes to an operator-configured file on disk, so a raw
-	// RequestURI would persist a secret to storage that outlives the process.
-	if domain.AccessLog.Path != "" {
-		s.domainLogs.Write(
-			r.Host, domain.AccessLog,
-			r.Method, middleware.SanitizeURI(r),
-			r.RemoteAddr, r.UserAgent(),
-			ctx.Response.StatusCode(), int(ctx.Response.BytesWritten()),
-			time.Since(start),
-		)
+// sentBytes is the size of the body the client was sent. A HEAD response
+// carries none: handlers still write one (error pages, PHP output) and net/http
+// discards it, so the writer's count is not traffic. Billing it let a stream of
+// HEADs fill the bandwidth quota and block the domain for free (F13200), and it
+// inflated the metrics, analytics and logs (F72930).
+func sentBytes(r *http.Request, w *router.ResponseWriter) int64 {
+	if r.Method == http.MethodHead {
+		return 0
 	}
+	return w.BytesWritten()
 }
 
 func normalizedRemoteIP(r *http.Request) string {
@@ -1388,6 +1402,11 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 	// Canary routing: route a percentage of traffic to canary upstreams.
 	// Fall back to the primary pool if the canary couldn't serve (no healthy
 	// canary backend), otherwise the client would get an empty response.
+	var upload *clientBody
+	if cb != nil && ctx.Request.Body != nil && ctx.Request.Body != http.NoBody {
+		upload = &clientBody{ReadCloser: ctx.Request.Body}
+		ctx.Request.Body = upload
+	}
 	served := false
 	if canary != nil && canary.IsCanary(ctx.Request, domain.Proxy.Canary) {
 		served = canary.Serve(ctx, domain, s.proxy)
@@ -1396,8 +1415,9 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 		s.proxy.Serve(ctx, domain, pool, balancer)
 	}
 
-	// Record circuit breaker result
-	if cb != nil {
+	// Record circuit breaker result, unless the request ended through the
+	// client's own doing: the deferred Abandon handles that.
+	if cb != nil && !clientEndedRequest(ctx, upload) {
 		outcomeRecorded = true
 		if ctx.Response.StatusCode() >= 500 {
 			cb.RecordFailure()
@@ -1405,6 +1425,35 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 			cb.RecordSuccess()
 		}
 	}
+}
+
+// clientBody notes that reading the request body failed.
+type clientBody struct {
+	io.ReadCloser
+	failed atomic.Bool
+}
+
+func (b *clientBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF {
+		b.failed.Store(true)
+	}
+	return n, err
+}
+
+// clientEndedRequest reports whether a proxied request got its error status
+// because the client left or its upload broke off, which says nothing about the
+// backend. Three visitors closing a slow page opened the circuit breaker for
+// everyone, and a broken upload closed a half-open one (F72937). A deadline of
+// ours that ran out is not the client's doing.
+func clientEndedRequest(ctx *router.RequestContext, upload *clientBody) bool {
+	switch ctx.Response.StatusCode() {
+	case http.StatusBadGateway:
+		return errors.Is(ctx.Request.Context().Err(), context.Canceled)
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		return upload != nil && upload.failed.Load()
+	}
+	return false
 }
 
 // dispatchHandler routes the request to the appropriate per-domain
@@ -1496,6 +1545,7 @@ func isDeadline(err error) bool {
 type idleResetBody struct {
 	io.ReadCloser
 	reset func()
+	err   error // the error that ended the body early, nil after a clean EOF
 }
 
 func (b *idleResetBody) Read(p []byte) (int, error) {
@@ -1503,7 +1553,25 @@ func (b *idleResetBody) Read(p []byte) (int, error) {
 	if n > 0 {
 		b.reset()
 	}
+	if err != nil && err != io.EOF {
+		b.err = err
+	}
 	return n, err
+}
+
+// abortTruncatedLocation aborts the response after a location's upstream broke
+// off mid-body. Returning normally ended the partial body as a complete one and
+// the client could not tell (F72931; the domain proxy does the same, F72879).
+// The no-store keeps an ESI fragment, which must not take down its page by
+// panicking, out of the fragment cache. A client that is gone needs no abort; a
+// request_timeout that ran out does.
+func abortTruncatedLocation(ctx *router.RequestContext, r *http.Request) {
+	ctx.Response.Header().Set("Cache-Control", "no-store")
+	if errors.Is(r.Context().Err(), context.Canceled) ||
+		r.Context().Value(http.LocalAddrContextKey) == nil || r.Header.Get("X-ESI-Subrequest") != "" {
+		return
+	}
+	panic(http.ErrAbortHandler)
 }
 
 func isEventStreamHeader(h http.Header) bool {

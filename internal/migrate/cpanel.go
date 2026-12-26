@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -108,6 +109,9 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 	)
 	var totalBytes int64
 	var entryCount int
+	// Links are not extracted (a symlink in an uploaded archive can point
+	// anywhere on the host); those inside an imported site are reported (F72892).
+	links := map[string]string{}
 
 	// Phase 1: Extract all files
 	for {
@@ -170,6 +174,13 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 				return nil, invalidArchivef("archive exceeds aggregate extraction limit of %d bytes", maxTotalExtractBytes)
 			}
 			result.FilesCount++
+			// The copy into the site keeps these bits (F72892). Never writable
+			// for everyone, always usable by the owner.
+			if err := os.Chmod(target, os.FileMode(header.Mode)&0o775|0o600); err != nil {
+				result.Errors = append(result.Errors, "chmod "+name+": "+err.Error())
+			}
+		case tar.TypeSymlink, tar.TypeLink:
+			links[target] = header.Linkname
 		}
 	}
 
@@ -258,6 +269,13 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 				result.Errors = append(result.Errors, "copy "+dom.Domain+": "+err.Error()+" (nothing imported for this domain)")
 				continue
 			}
+			reportCPanelLinks(result, dom.Domain, extractDir, srcRoot, links)
+			// PHP runs as the web account, which could not write to a site left
+			// to root; Clone and Migrate hand theirs over too (F72892). Without
+			// root the files already belong to the account UWAS runs as.
+			if err := runChown(dstRoot); err != nil && os.Geteuid() == 0 {
+				result.Errors = append(result.Errors, "set ownership of "+dom.Domain+": "+err.Error())
+			}
 		} else {
 			result.Errors = append(result.Errors, "no files for "+dom.Domain+": "+srcRoot)
 			// Do not advertise an empty site as successfully imported. The
@@ -320,6 +338,29 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 	}
 
 	return result, nil
+}
+
+// maxReportedLinks bounds the per-site list of links an import left out.
+const maxReportedLinks = 20
+
+// reportCPanelLinks names the links (archive path to target) below srcRoot,
+// which the imported site lacks.
+func reportCPanelLinks(result *CPanelResult, domain, extractDir, srcRoot string, links map[string]string) {
+	var found []string
+	for path := range links {
+		if strings.HasPrefix(path, srcRoot+string(filepath.Separator)) {
+			found = append(found, path)
+		}
+	}
+	sort.Strings(found)
+	for i, path := range found {
+		if i == maxReportedLinks {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %d more links not imported", domain, len(found)-i))
+			return
+		}
+		name, _ := filepath.Rel(extractDir, path)
+		result.Errors = append(result.Errors, fmt.Sprintf("%s: link %s -> %s not imported, recreate it if the site needs it", domain, name, links[path]))
+	}
 }
 
 // importCPanelDatabases loads each discovered dump into a database of the same
@@ -708,12 +749,19 @@ func copyFile(src, dst string) error {
 	}
 	defer in.Close()
 
-	out, err := os.Create(dst)
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	// Owner-only until the source's mode is set: it may hold credentials.
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 
-	_, err = io.Copy(out, in)
-	return err
+	if _, err = io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Chmod(info.Mode().Perm())
 }

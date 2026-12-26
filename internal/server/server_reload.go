@@ -2,6 +2,8 @@ package server
 
 import (
 	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/mcp"
@@ -12,6 +14,12 @@ func (s *Server) reload() error {
 	if s.configPath == "" {
 		return fmt.Errorf("no config path set")
 	}
+
+	// One domain list is applied at a time (F72929); released before the apps
+	// refresh, which can take long.
+	s.domainApplyMu.Lock()
+	applied := sync.OnceFunc(s.domainApplyMu.Unlock)
+	defer applied()
 
 	// Load, apply and publish under the config write lock shared with the
 	// admin API (and after any in-flight persist). Loading outside it let an
@@ -166,6 +174,7 @@ func (s *Server) reload() error {
 	// domain CRUDs through the admin API would mutate a config no other
 	// subsystem references and the vhost router would never see them —
 	// every request to a freshly-created domain would 421.
+	obtain := newAutoSSLHost(s.config.Domains, newCfg.Domains)
 	*s.config = *newCfg
 	if s.admin != nil {
 		s.admin.SetAuditRecordIP(newCfg.Global.Audit.RecordIP)
@@ -187,6 +196,14 @@ func (s *Server) reload() error {
 	s.refreshSFTPUsers()
 	s.pruneDomainStats(liveDomains)
 
+	// As a domain change through the API does: certificates for new auto-SSL
+	// domains, and HTTPS when this is the first SSL domain (F72934).
+	if obtain {
+		go s.tlsMgr.ObtainCerts(s.ctx)
+	}
+	s.startTLSFor(liveDomains)
+	applied()
+
 	// Apps refresh — pick up any new YAML files in /etc/uwas/apps.d/
 	// and start every enabled app that is not already running. Existing
 	// running apps are left untouched; command/port changes still take
@@ -204,6 +221,20 @@ func (s *Server) reload() error {
 
 	s.logger.Info("config reloaded", "domains", len(newCfg.Domains))
 	return nil
+}
+
+// newAutoSSLHost reports whether next has an auto-SSL hostname cur did not. Only
+// then does a reload ask for certificates: reloads also follow app deploys, and
+// retrying a failing host on each would use up the CA's rate limit.
+func newAutoSSLHost(cur, next []config.Domain) bool {
+	return slices.ContainsFunc(next, func(d config.Domain) bool {
+		if d.SSL.Mode != "auto" {
+			return false
+		}
+		i := slices.IndexFunc(cur, func(o config.Domain) bool { return o.Host == d.Host })
+		return i < 0 || cur[i].SSL.Mode != "auto" ||
+			slices.ContainsFunc(d.Aliases, func(a string) bool { return !slices.Contains(cur[i].Aliases, a) })
+	})
 }
 
 // applyMCPEnabled builds the MCP server on first enable (it reads the live

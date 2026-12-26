@@ -61,7 +61,7 @@ func TestBufferedRequestBodyAlwaysCloses(t *testing.T) {
 		}
 	}
 	for _, partial := range []bool{false, true} {
-		if got := bufferedInputCase(t, &bufferedInputFailure{partial: partial}, 502); got != 1 {
+		if got := bufferedInputCase(t, &bufferedInputFailure{partial: partial}, 400); got != 1 {
 			t.Fatal(got)
 		}
 	}

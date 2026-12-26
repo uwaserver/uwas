@@ -30,6 +30,11 @@ func NewDiskCache(baseDir string, maxBytes int64) *DiskCache {
 	if err := os.MkdirAll(baseDir, 0750); err != nil {
 		log.Printf("cache: cannot create base dir %q: %v", baseDir, err)
 	}
+	// filepath.WalkDir does not descend into a root that is a symlink, so with a
+	// linked disk_path purges by tag and the cleanup sweep found nothing (F72869).
+	if resolved, err := filepath.EvalSymlinks(baseDir); err == nil {
+		baseDir = resolved
+	}
 	if err := os.Chmod(baseDir, 0750); err != nil {
 		log.Printf("cache: failed to harden base dir permissions: %v", err)
 	}
@@ -118,7 +123,12 @@ func (dc *DiskCache) Set(key string, resp *CachedResponse) error {
 	projectedBytes := currentBytes - accountedOldSize + diskCost(int64(len(data)))
 	// Check disk limit against the projected total after this write.
 	if dc.maxBytes > 0 && projectedBytes > dc.maxBytes {
-		return nil // silently skip if over limit
+		// Silently skip if over limit, but not leave the older response this one
+		// replaces: it was served again once memory dropped the newer (F72911).
+		if oldSize > 0 && os.Remove(path) == nil {
+			dc.subtractUsedBytes(oldSize)
+		}
+		return nil
 	}
 
 	dir := filepath.Dir(path)
@@ -183,8 +193,21 @@ func (dc *DiskCache) PurgeAll() error {
 	dc.mu.Lock()
 	defer dc.mu.Unlock()
 
-	if err := os.RemoveAll(dc.baseDir); err != nil {
+	// Empty the directory but keep it: removing it fails when it is a mount
+	// point or its parent is not writable, and the freed bytes then stayed
+	// charged against the limit (F72871).
+	entries, err := os.ReadDir(dc.baseDir)
+	if err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	var firstErr error
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dc.baseDir, e.Name())); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return firstErr
 	}
 	dc.usedBytes.Store(0)
 	return nil

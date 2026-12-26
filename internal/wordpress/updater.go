@@ -307,8 +307,10 @@ func FixPermissions(webRoot string) (string, error) {
 	}
 	// Directories: 755, files: 644. Done in Go through an os.Root rather than
 	// `find -exec chmod`, which follows a symlink the tenant swaps in (F46001).
+	// wp-config.php is left out, as in the installer: it is locked below and
+	// must not be world-readable until then (F72952).
 	report("chmod dirs 755 and files 644", "Directories set to 755\nFiles set to 644",
-		normalizeTreeModes(webRoot, 0o755, 0o644, nil), "")
+		normalizeTreeModes(webRoot, 0o755, 0o644, isWPConfigName), "")
 	// wp-content writable
 	if pathHasSymlink(webRoot, "wp-content") {
 		log.WriteString("wp-content is a symlink — skipped chmod\n")
@@ -409,7 +411,9 @@ func SetDebugMode(webRoot string, enable bool) error {
 	// Remove existing debug defines
 	// Name quotes and the boolean's case vary in real configs (FALSE,
 	// "WP_DEBUG"); a define this misses survives and, being first, wins in PHP.
-	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]WP_DEBUG(?:_LOG|_DISPLAY)?['"]\s*,\s*(?:true|false)\s*\)\s*;\s*\n?`)
+	// So do the numeric forms 1, '1', 0 and '0' (F72949). A custom WP_DEBUG_LOG
+	// path is not a boolean and is left alone.
+	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]WP_DEBUG(?:_LOG|_DISPLAY)?['"]\s*,\s*(?:true|false|[01]|'[01]'|"[01]")\s*\)\s*;\s*\n?`)
 	content = re.ReplaceAllString(content, "")
 
 	if enable {

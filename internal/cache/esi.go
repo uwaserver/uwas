@@ -254,7 +254,7 @@ func esiFragmentKeyFor(host, path string, parentReq *http.Request, varyKeys []st
 			writePart(acceptEncodingClass(parentReq.Header.Get(name)))
 			continue
 		}
-		writePart(parentReq.Header.Get(name))
+		writePart(varyValue(parentReq.Header, name))
 	}
 	return b.String()
 }

@@ -49,8 +49,12 @@ func NewMirror(cfg MirrorConfig, log *logger.Logger) *Mirror {
 	if maxBytes <= 0 {
 		maxBytes = 2 << 20 // default 2MB
 	}
+	backend := config.NormalizeProxyUpstreamAddress(cfg.Backend)
+	if scheme, rest, ok := strings.Cut(backend, "://"); ok {
+		backend = httpScheme(strings.ToLower(scheme)) + "://" + rest
+	}
 	return &Mirror{
-		backend:               config.NormalizeProxyUpstreamAddress(cfg.Backend),
+		backend:               backend,
 		percent:               cfg.Percent,
 		maxBytes:              maxBytes,
 		allowPrivateUpstreams: cfg.AllowPrivateUpstreams,

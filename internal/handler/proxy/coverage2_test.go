@@ -424,8 +424,8 @@ func TestServeReadBodyError(t *testing.T) {
 
 	h.Serve(ctx, domain, pool, balancer)
 
-	if rec.Code != 502 {
-		t.Errorf("status = %d, want 502 for body read error", rec.Code)
+	if rec.Code != 400 {
+		t.Errorf("status = %d, want 400 for body read error", rec.Code)
 	}
 }
 

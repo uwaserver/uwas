@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/uwaserver/uwas/pkg/rxguard"
 )
@@ -235,15 +237,22 @@ func hasBackref(s string) bool {
 // writeVarRef writes the value of a %{NAME} reference starting at s[i] and
 // returns the number of bytes consumed, or 0 if s[i:] is not a reference.
 func (v *Variables) writeVarRef(b *strings.Builder, s string, i int) int {
+	val, n := v.varRef(s, i)
+	b.WriteString(val)
+	return n
+}
+
+// varRef returns the value of a %{NAME} reference starting at s[i] and its
+// length, 0 if s[i:] is not a reference.
+func (v *Variables) varRef(s string, i int) (string, int) {
 	if !strings.HasPrefix(s[i:], "%{") {
-		return 0
+		return "", 0
 	}
 	end := strings.IndexByte(s[i+2:], '}')
 	if end < 0 {
-		return 0
+		return "", 0
 	}
-	b.WriteString(v.lookup(s[i+2 : i+2+end]))
-	return end + 3
+	return v.lookup(s[i+2 : i+2+end]), end + 3
 }
 
 // lookup returns the value of a bare server variable name.
@@ -292,6 +301,23 @@ func (v *Variables) lookup(name string) string {
 		return v.header("Connection")
 	case "HTTP_PROXY_CONNECTION":
 		return v.header("Proxy-Connection")
+	// The server's local time, as in Apache; documented, but always empty (F72903).
+	case "TIME":
+		return time.Now().Format("20060102150405")
+	case "TIME_YEAR":
+		return time.Now().Format("2006")
+	case "TIME_MON":
+		return time.Now().Format("01")
+	case "TIME_DAY":
+		return time.Now().Format("02")
+	case "TIME_HOUR":
+		return time.Now().Format("15")
+	case "TIME_MIN":
+		return time.Now().Format("04")
+	case "TIME_SEC":
+		return time.Now().Format("05")
+	case "TIME_WDAY":
+		return strconv.Itoa(int(time.Now().Weekday()))
 	default:
 		// %{HTTP:Header-Name} reads any request header, as in Apache; an
 		// unsupported variable used to be silently empty, so a deny rule
@@ -305,5 +331,8 @@ func (v *Variables) lookup(name string) string {
 
 // header returns the request header's values joined as Apache does.
 func (v *Variables) header(name string) string {
+	if strings.EqualFold(name, "Host") {
+		return v.HTTPHost // net/http keeps Host out of the header map (F72903)
+	}
 	return strings.Join(v.Header.Values(name), ", ")
 }

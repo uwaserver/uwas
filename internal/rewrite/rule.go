@@ -2,6 +2,7 @@ package rewrite
 
 import (
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -41,6 +42,7 @@ type Flags struct {
 	PassThrough    bool   // [PT] — pass through to next handler
 	NoEscape       bool   // [NE] — don't escape special chars
 	EnvironmentVar string // [E=VAR:VAL]
+	Status         int    // [R=404] — error status that ends the request (0 = none)
 }
 
 // ParseRule parses a rewrite rule from pattern, target, and optional flags string.
@@ -237,13 +239,16 @@ func ParseFlags(s string) Flags {
 					code = 303
 				}
 			}
-			switch code {
-			case 301, 302, 303, 307, 308:
-				// valid redirect codes
-			default:
-				code = 302
+			if code >= 400 && code <= 599 {
+				// Apache drops the substitution and answers with the status: a
+				// guard, not a redirect. As a 302 it sent the client to the same
+				// URL again (F72901).
+				f.Status = code
+				f.Forbidden = code != http.StatusGone
+				f.Gone = f.Gone || code == http.StatusGone
+				continue
 			}
-			f.Redirect = code
+			f.Redirect = redirectStatus(code)
 		case upper == "R":
 			f.Redirect = 302
 		case strings.HasPrefix(upper, "S="):
@@ -321,15 +326,31 @@ func (r *Rule) apply(target string, ruleMatches, condMatches []string, vars *Var
 // The bound is checked after every piece is written, so no more than one
 // variable or capture is held beyond it.
 func (r *Rule) applyLimited(target string, ruleMatches, condMatches []string, vars *Variables, limit int) (string, bool) {
+	out, _, ok := r.expand(target, ruleMatches, condMatches, vars, limit, nil)
+	return out, ok
+}
+
+// expand is applyLimited that also reports where the target's own first "?"
+// ended up in the result (-1 without one), and passes every inserted capture
+// and variable before it through esc when esc is set.
+func (r *Rule) expand(target string, ruleMatches, condMatches []string, vars *Variables, limit int, esc func(string) string) (string, int, bool) {
 	var b strings.Builder
 	b.Grow(len(target))
+	query := -1
+	insert := func(s string) {
+		if esc != nil && query < 0 {
+			s = esc(s)
+		}
+		b.WriteString(s)
+	}
 	for i := 0; i < len(target); i++ {
 		if limit > 0 && b.Len() > limit {
-			return "", false
+			return "", -1, false
 		}
 		c := target[i]
 		if vars != nil {
-			if n := vars.writeVarRef(&b, target, i); n > 0 {
+			if val, n := vars.varRef(target, i); n > 0 {
+				insert(val)
 				i += n - 1
 				continue
 			}
@@ -341,15 +362,41 @@ func (r *Rule) applyLimited(target string, ruleMatches, condMatches []string, va
 				matches = condMatches
 			}
 			if idx < len(matches) {
-				b.WriteString(matches[idx])
+				insert(matches[idx])
 			}
 			i++ // consume the digit (an out-of-range backref expands to empty)
 			continue
 		}
+		if c == '?' && query < 0 {
+			query = b.Len()
+		}
 		b.WriteByte(c)
 	}
 	if limit > 0 && b.Len() > limit {
-		return "", false
+		return "", -1, false
 	}
-	return b.String(), true
+	return b.String(), query, true
+}
+
+// escapeRedirectText percent-encodes the characters that would change the
+// meaning of a Location path when they come from the decoded request path. A
+// "%XX" is kept: it is text captured in its encoded form (THE_REQUEST, Referer).
+// A "?" is encoded only when it is path data.
+func escapeRedirectText(s string, question bool) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c <= ' ' || c == 0x7f || c == '#' || (c == '?' && question) ||
+			(c == '%' && (i+2 >= len(s) || !isHex(s[i+1]) || !isHex(s[i+2]))) {
+			const hex = "0123456789ABCDEF"
+			b.Write([]byte{'%', hex[c>>4], hex[c&15]})
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }

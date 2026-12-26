@@ -82,6 +82,10 @@ func normalizeTreeModes(webRoot string, dirMode, fileMode fs.FileMode, skipFile 
 	return nil
 }
 
+// isWPConfigName is the skipFile that leaves wp-config.php out of the 644 pass:
+// it holds the database password and would be readable by every local user.
+func isWPConfigName(name string) bool { return name == "wp-config.php" }
+
 // chownDirToWebAccount builds the command that hands rel, a directory under
 // webRoot, to the web account, and a func to call once it has run (F46002).
 // FixPermissions and the installer used `chown www-data:www-data <path>` after a

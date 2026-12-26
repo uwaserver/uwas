@@ -27,6 +27,15 @@ type Pool struct {
 	active           atomic.Int32
 	mu               sync.Mutex
 	closed           bool
+	expiry           *time.Timer // runs expireIdle; nil while no idle connection awaits it
+}
+
+// maxIdleTime is how long a connection may sit unused in the pool.
+const maxIdleTime = 30 * time.Second
+
+// expired reports whether an idle connection must be closed instead of reused.
+func (p *Pool) expired(c *conn) bool {
+	return time.Since(c.usedAt) > maxIdleTime || time.Since(c.createdAt) > p.maxLife
 }
 
 type conn struct {
@@ -94,7 +103,7 @@ func (p *Pool) Get(ctx context.Context) (*conn, error) {
 				return nil, ErrPoolClosed
 			}
 			// Check if stale
-			if time.Since(c.usedAt) > 30*time.Second || time.Since(c.createdAt) > p.maxLife {
+			if p.expired(c) {
 				c.netConn.Close()
 				p.release()
 				continue
@@ -126,7 +135,7 @@ create:
 			// Same lifetime rule as the idle fast path: under sustained
 			// saturation every connection is handed waiter to waiter and
 			// would otherwise never be retired.
-			if time.Since(c.usedAt) > 30*time.Second || time.Since(c.createdAt) > p.maxLife {
+			if p.expired(c) {
 				c.netConn.Close()
 				p.release()
 				continue
@@ -188,10 +197,52 @@ func (p *Pool) Put(c *conn) {
 	}
 	select {
 	case p.idle <- c:
+		p.scheduleExpiry()
 		p.mu.Unlock()
 	default:
 		// Pool full
 		p.mu.Unlock()
+		c.netConn.Close()
+		p.release()
+	}
+}
+
+// scheduleExpiry arranges the next expireIdle run. Callers hold p.mu.
+func (p *Pool) scheduleExpiry() {
+	if p.expiry == nil {
+		p.expiry = time.AfterFunc(min(maxIdleTime, p.maxLife), p.expireIdle)
+	}
+}
+
+// expireIdle closes the idle connections past their lifetime. Get checks it
+// too, but only when a request comes: on a site without traffic the
+// connections stayed open forever, each occupying a php-fpm worker (F72883).
+func (p *Pool) expireIdle() {
+	p.mu.Lock()
+	p.expiry = nil
+	if p.closed {
+		p.mu.Unlock()
+		return
+	}
+	var stale []*conn
+scan:
+	for n := len(p.idle); n > 0; n-- {
+		select {
+		case c := <-p.idle:
+			if p.expired(c) {
+				stale = append(stale, c)
+			} else {
+				p.idle <- c // has room: only Put adds to it, under p.mu
+			}
+		default:
+			break scan // taken by Get meanwhile
+		}
+	}
+	if len(p.idle) > 0 {
+		p.scheduleExpiry()
+	}
+	p.mu.Unlock()
+	for _, c := range stale {
 		c.netConn.Close()
 		p.release()
 	}
@@ -214,6 +265,9 @@ func (p *Pool) Close() {
 		return
 	}
 	p.closed = true
+	if p.expiry != nil {
+		p.expiry.Stop()
+	}
 	p.mu.Unlock()
 
 	close(p.idle)
@@ -244,12 +298,13 @@ func (p *Pool) create(ctx context.Context) (*conn, error) {
 }
 
 // parseAddress splits "unix:/path" or "tcp:host:port" into network and address.
+// The URL forms "unix:///path" and "tcp://host:port" name the same (F72881).
 func parseAddress(addr string) (network, address string) {
 	if strings.HasPrefix(addr, "unix:") {
-		return "unix", addr[5:]
+		return "unix", strings.TrimPrefix(addr[5:], "//")
 	}
 	if strings.HasPrefix(addr, "tcp:") {
-		return "tcp", addr[4:]
+		return "tcp", strings.TrimPrefix(addr[4:], "//")
 	}
 	// Default: if it starts with / it's unix, otherwise tcp
 	if strings.HasPrefix(addr, "/") {

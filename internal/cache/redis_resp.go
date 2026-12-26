@@ -145,7 +145,14 @@ func (c *respClient) command(args ...string) (any, error) {
 		if derr := c.dial(); derr != nil {
 			return nil, derr
 		}
-		return c.commandLocked(args...)
+		reply, err = c.commandLocked(args...)
+		if err != nil && (isNetErr(err) || errors.Is(err, errFramingLost)) {
+			// The reply may still arrive on this connection; the next command
+			// would read it as its own and get another key's value (F72870).
+			c.conn.Close()
+			c.conn = nil
+		}
+		return reply, err
 	}
 	return nil, err
 }

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/uwaserver/uwas/internal/cache"
 	"github.com/uwaserver/uwas/internal/config"
@@ -158,12 +159,24 @@ func (s *Server) registerTools() {
 				return nil, fmt.Errorf("invalid input: %w", err)
 			}
 			// Same lookup as the admin API's domain detail: case, a trailing
-			// dot and the www. spelling all name the configured domain.
+			// dot and the www. spelling all name the configured domain, and the
+			// site wins over a legacy "www." redirect record listed first (F72849).
 			want := domainutil.CanonicalDomainHostname(params.Host)
-			for _, d := range s.config.Domains {
-				if domainutil.CanonicalDomainHostname(d.Host) == want {
-					return sanitizeDomainForMCP(d), nil
+			found := -1
+			for i, d := range s.config.Domains {
+				if domainutil.CanonicalDomainHostname(d.Host) != want {
+					continue
 				}
+				if domainutil.NormalizeDomainHostname(d.Host) == want {
+					found = i
+					break
+				}
+				if found < 0 {
+					found = i
+				}
+			}
+			if found >= 0 {
+				return sanitizeDomainForMCP(s.config.Domains[found]), nil
 			}
 			return nil, fmt.Errorf("domain not found: %s", params.Host)
 		},
@@ -239,12 +252,19 @@ func (s *Server) registerTools() {
 			if total > 0 {
 				hitRate = float64(hits) / float64(total) * 100
 			}
-			return map[string]any{
+			stats := map[string]any{
 				"hits":     hits,
 				"misses":   misses,
 				"total":    total,
 				"hit_rate": fmt.Sprintf("%.1f%%", hitRate),
-			}, nil
+			}
+			// The memory usage the description promises (F72851).
+			if s.cache != nil {
+				cs := s.cache.Stats()
+				stats["memory_used_bytes"] = cs["used_bytes"]
+				stats["memory_entries"] = cs["entries"]
+			}
+			return stats, nil
 		},
 	}
 
@@ -290,10 +310,22 @@ func (s *Server) registerTools() {
 		Description: "Get performance metrics: request rate, latency percentiles, throughput",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
 		Handler: func(_ json.RawMessage) (any, error) {
+			// Rate and throughput are averages since start; latencies cover the
+			// recent requests and are named as in the admin API (F72851).
+			requests, bytesSent := s.metrics.RequestsTotal.Load(), s.metrics.BytesSent.Load()
+			uptime := max(time.Since(s.metrics.StartTime).Seconds(), 1)
+			p50, p95, p99, slowest := s.metrics.Percentiles()
 			return map[string]any{
-				"requests_total":  s.metrics.RequestsTotal.Load(),
+				"requests_per_second": float64(requests) / uptime,
+				"bytes_per_second":    float64(bytesSent) / uptime,
+				"latency_p50_ms":      p50 * 1000,
+				"latency_p95_ms":      p95 * 1000,
+				"latency_p99_ms":      p99 * 1000,
+				"latency_max_ms":      slowest * 1000,
+
+				"requests_total":  requests,
 				"active_conns":    s.metrics.ActiveConns.Load(),
-				"bytes_sent":      s.metrics.BytesSent.Load(),
+				"bytes_sent":      bytesSent,
 				"cache_hits":      s.metrics.CacheHits.Load(),
 				"cache_misses":    s.metrics.CacheMisses.Load(),
 				"slow_requests":   s.metrics.SlowRequests.Load(),

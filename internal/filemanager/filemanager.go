@@ -167,13 +167,14 @@ func ReadFile(baseDir, relPath string) ([]byte, error) {
 }
 
 // openWritable opens fullPath for writing without blocking on a FIFO and
-// refuses anything but a regular file.
-func openWritable(root *os.Root, rel string) (*os.File, error) {
+// refuses anything but a regular file. created reports that rel did not exist
+// before, so the caller can remove it again when the write fails (F72953).
+func openWritable(root *os.Root, rel string) (_ *os.File, created bool, _ error) {
 	_, statErr := root.Lstat(rel)
-	created := os.IsNotExist(statErr)
+	created = os.IsNotExist(statErr)
 	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|nonBlockFlag|noFollowFlag, 0600)
 	if err != nil {
-		return nil, err
+		return nil, created, err
 	}
 	if created {
 		ownNewFile(root, f)
@@ -181,17 +182,17 @@ func openWritable(root *os.Root, rel string) (*os.File, error) {
 	info, err := f.Stat()
 	if err != nil {
 		f.Close()
-		return nil, err
+		return nil, created, err
 	}
 	if !info.Mode().IsRegular() {
 		f.Close()
-		return nil, fmt.Errorf("not a regular file")
+		return nil, created, fmt.Errorf("not a regular file")
 	}
 	if err := f.Truncate(0); err != nil {
 		f.Close()
-		return nil, err
+		return nil, created, err
 	}
-	return f, nil
+	return f, created, nil
 }
 
 // WriteFile writes content to a file.
@@ -211,13 +212,16 @@ func WriteFile(baseDir, relPath string, content []byte) error {
 	if info, err := root.Lstat(rel); err == nil && info.Mode().IsRegular() && canReplaceKeepingOwner(info) {
 		return replaceRegular(root, rel, info, content)
 	}
-	f, err := openWritable(root, rel)
+	f, created, err := openWritable(root, rel)
 	if err != nil {
 		return err
 	}
 	_, err = f.Write(content)
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err != nil && created {
+		_ = root.Remove(rel)
 	}
 	return err
 }
@@ -407,12 +411,15 @@ func SaveUpload(baseDir, relPath string, src io.Reader) (int64, error) {
 	if _, err := staged.Seek(0, io.SeekStart); err != nil {
 		return 0, err
 	}
-	f, err := openWritable(root, rel)
+	f, created, err := openWritable(root, rel)
 	if err != nil {
 		return 0, err
 	}
 	written, copyErr := io.Copy(f, staged)
 	closeErr := f.Close()
+	if created && (copyErr != nil || closeErr != nil) {
+		_ = root.Remove(rel)
+	}
 	if copyErr != nil {
 		return written, copyErr
 	}

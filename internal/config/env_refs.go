@@ -19,7 +19,8 @@ import (
 // previous is the file as it is on disk now and written is the YAML about to
 // replace it. A scalar of previous that contains a reference is put back at
 // the same key path of written when written still holds what the reference
-// expands to; a value the operator changed keeps its new value. Anything that
+// expands to; a value the operator changed keeps its new value. Entries of a
+// list are followed when others are added or removed around them. Anything that
 // cannot be parsed or matched leaves written as it is.
 func PreserveEnvReferences(previous, written []byte) []byte {
 	previous = stripBOM(previous)
@@ -73,11 +74,69 @@ func restoreEnvRefs(old, cur *yaml.Node) bool {
 			}
 		}
 	case yaml.SequenceNode:
-		for i := 0; i < len(cur.Content) && i < len(old.Content); i++ {
-			if restoreEnvRefs(old.Content[i], cur.Content[i]) {
-				restored = true
-			}
+		restored = restoreEnvRefsInList(old.Content, cur.Content)
+	}
+	return restored
+}
+
+// restoreEnvRefsInList pairs the entries of a list by what they name, trying
+// the same position first, and the remaining ones by position. By position
+// alone, removing one webhook wrote the secrets of all later ones to disk
+// (F72962).
+func restoreEnvRefsInList(old, cur []*yaml.Node) bool {
+	restored := false
+	used := make([]bool, len(old))
+	paired := make([]bool, len(cur))
+	try := func(i, j int) {
+		if j < len(old) && !paired[i] && !used[j] && sameListEntry(old[j], cur[i]) && restoreEnvRefs(old[j], cur[i]) {
+			used[j], paired[i], restored = true, true, true
+		}
+	}
+	for i := range cur {
+		try(i, i)
+	}
+	for i := range cur {
+		for j := range old {
+			try(i, j)
+		}
+	}
+	for i := range cur {
+		if i < len(old) && !paired[i] && !used[i] && restoreEnvRefs(old[i], cur[i]) {
+			restored = true
 		}
 	}
 	return restored
+}
+
+// listEntryKeys are the fields that name an entry in the lists of the
+// configuration: domains, webhooks, upstreams, and locations or rules.
+var listEntryKeys = []string{"host", "url", "address", "match"}
+
+// sameListEntry reports whether cur is the entry old was, by value for a scalar
+// and by its naming field for a mapping.
+func sameListEntry(old, cur *yaml.Node) bool {
+	if old.Kind != cur.Kind {
+		return false
+	}
+	switch cur.Kind {
+	case yaml.ScalarNode:
+		return expandEnvVars(old.Value) == cur.Value
+	case yaml.MappingNode:
+		for _, key := range listEntryKeys {
+			if c := mappingScalar(cur, key); c != "" {
+				return expandEnvVars(mappingScalar(old, key)) == c
+			}
+		}
+	}
+	return false
+}
+
+// mappingScalar returns the scalar stored under key in a mapping, or "".
+func mappingScalar(m *yaml.Node, key string) string {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key && m.Content[i+1].Kind == yaml.ScalarNode {
+			return m.Content[i+1].Value
+		}
+	}
+	return ""
 }

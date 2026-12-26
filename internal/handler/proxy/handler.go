@@ -224,16 +224,15 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 	// Buffer the request body so we can retry
 	var bodyBytes []byte
 	if ctx.Request.Body != nil {
-		// For unknown/large bodies, avoid unbounded memory usage and disable retries.
-		if ctx.Request.ContentLength < 0 || ctx.Request.ContentLength > maxRetryBodyBytes {
-			maxRetries = 0
-		} else {
+		// Unknown/large bodies are streamed to avoid unbounded memory usage, and
+		// retried only while nothing of them has been read (see streamedBody).
+		if ctx.Request.ContentLength >= 0 && ctx.Request.ContentLength <= maxRetryBodyBytes {
 			limited := io.LimitReader(ctx.Request.Body, maxRetryBodyBytes+1)
 			var err error
 			bodyBytes, err = io.ReadAll(limited)
 			ctx.Request.Body.Close()
 			if err != nil {
-				ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway")
+				clientBodyError(ctx, err)
 				return
 			}
 			if int64(len(bodyBytes)) > maxRetryBodyBytes {
@@ -323,15 +322,15 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		}
 
 		var body io.Reader
-		streamedBody := false
+		var upload *streamedBody
 		if bodyBytes != nil {
 			body = bytes.NewReader(bodyBytes)
-		} else if attempt == 0 && ctx.Request.Body != nil {
+		} else if ctx.Request.Body != nil {
 			// A streamed upload is silence-bounded like the response: the timer
 			// restarts on every client read, so a slow but steady upload is not
 			// cut off at the read timeout (F4000).
-			body = &idleResetBody{ReadCloser: ctx.Request.Body, reset: func() { readTimer.Reset(readTimeout) }}
-			streamedBody = true
+			upload = &streamedBody{rc: ctx.Request.Body, reset: func() { readTimer.Reset(readTimeout) }}
+			body = upload
 		}
 
 		proxyReq, err := http.NewRequestWithContext(
@@ -351,7 +350,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		// The streamed body's concrete type hides its length from
 		// NewRequestWithContext, which would send it chunked; keep the client's
 		// Content-Length for upstreams that require one (F4001).
-		if streamedBody && ctx.Request.ContentLength > 0 {
+		if upload != nil && ctx.Request.ContentLength > 0 {
 			proxyReq.ContentLength = ctx.Request.ContentLength
 		}
 
@@ -400,6 +399,12 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		if err != nil {
 			cancel()
 			backend.ActiveConns.Add(-1)
+			// The client's own broken or oversized upload says nothing about
+			// the backend (F72959).
+			if bodyErr := upload.clientErr(); bodyErr != nil && !timedOut.Load() {
+				clientBodyError(ctx, bodyErr)
+				return
+			}
 			backend.TotalFails.Add(1)
 			h.logger.Error("upstream error",
 				"backend", backend.URL.String(),
@@ -412,7 +417,10 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			// A deadline — observed on the client context OR surfaced directly
 			// by the transport (this attempt's read-timeout) — is a gateway
 			// timeout, not a bad gateway.
-			if ctx.Request.Context().Err() == context.DeadlineExceeded || isTimeoutErr(err) || timedOut.Load() {
+			// A connect that timed out is the exception: the request was never
+			// sent, so the next backend may take it (F72880).
+			if ctx.Request.Context().Err() == context.DeadlineExceeded || timedOut.Load() ||
+				(isTimeoutErr(err) && !isDialErr(err)) {
 				ctx.Response.Error(http.StatusGatewayTimeout, "504 Gateway Timeout")
 				return
 			}
@@ -422,7 +430,8 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			}
 
 			// If there are more retries available, continue to next backend
-			if attempt < maxRetries && isRetryableError(err) && canReplayRequest(ctx.Request, err) {
+			if attempt < maxRetries && isRetryableError(err) && canReplayRequest(ctx.Request, err) &&
+				(upload == nil || (isDialErr(err) && !upload.touched.Load())) {
 				cancel() // release context from this failed attempt
 				continue
 			}
@@ -436,7 +445,8 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			return
 		}
 
-		resp.Body = &idleResetBody{ReadCloser: resp.Body, reset: func() { readTimer.Reset(readTimeout) }}
+		upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { readTimer.Reset(readTimeout) }}
+		resp.Body = upstreamBody
 
 		// NOTE: cancel() must be called AFTER resp.Body is fully read.
 		// Calling it before io.Copy truncates large responses because the
@@ -483,6 +493,8 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 				h.logger.Error("error reading upstream response body", "backend", backend.URL.String(), "error", readErr)
 				// Do not write partial body — upstream connection was broken.
 				// Headers already sent; cannot change status code.
+				markIncomplete(ctx)
+				abortTruncated(ctx)
 				return
 			}
 			if len(body) > 0 {
@@ -503,6 +515,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 					"backend", backend.URL.String(),
 					"error", err,
 				)
+				markIncomplete(ctx)
 			}
 			// Trailers (e.g. gRPC's grpc-status) are only populated once
 			// the body has been read to EOF.
@@ -510,12 +523,38 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			resp.Body.Close()
 			backend.ActiveConns.Add(-1)
 			cancel() // safe now — body fully consumed
+			if upstreamBody.err != nil {
+				abortTruncated(ctx)
+			}
 		}
 		return
 	}
 
 	// All retries exhausted
 	ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway — all backends failed")
+}
+
+// markIncomplete keeps a response that broke off midway, on either side, out of
+// the page cache, which would serve the partial body to every later visitor.
+// The status line and headers are already sent; only the server reads this.
+func markIncomplete(ctx *router.RequestContext) {
+	ctx.Response.Header().Set("Cache-Control", "no-store")
+}
+
+// abortTruncated aborts the response to a client after the upstream broke off
+// mid-body. Returning normally would end the partial body as a complete one and
+// the client could not tell (F72879).
+//
+// Left alone are a request whose client is gone (nobody to tell), one not
+// served by an HTTP server (background revalidation, tests), and an ESI
+// fragment, whose panic would take down the page that includes it. The address
+// key is the one that both net/http and the HTTP/3 server set.
+func abortTruncated(ctx *router.RequestContext) {
+	r := ctx.Request
+	if r.Context().Err() != nil || r.Context().Value(http.LocalAddrContextKey) == nil || r.Header.Get("X-ESI-Subrequest") != "" {
+		return
+	}
+	panic(http.ErrAbortHandler)
 }
 
 func proxyUpstreamSafetyCheck(domain *config.Domain, rawURL string) error {
@@ -544,13 +583,18 @@ func isTimeoutErr(err error) bool {
 	return false
 }
 
+// isDialErr reports a failure to connect: the request never left UWAS.
+func isDialErr(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
+}
+
 // canReplayRequest reports whether a failed attempt may be sent to another
 // backend. A dial failure means the request never left UWAS; otherwise the
 // upstream may already have acted on it, so only idempotent methods (RFC 9110
 // §9.2.2) or requests carrying an idempotency key are replayed.
 func canReplayRequest(r *http.Request, err error) bool {
-	var op *net.OpError
-	if errors.As(err, &op) && op.Op == "dial" {
+	if isDialErr(err) {
 		return true
 	}
 	switch r.Method {
@@ -601,6 +645,7 @@ func copyTrailers(dst http.Header, trailer http.Header) {
 type idleResetBody struct {
 	io.ReadCloser
 	reset func()
+	err   error // the error that ended the body early, nil after a clean EOF
 }
 
 func (b *idleResetBody) Read(p []byte) (int, error) {
@@ -608,7 +653,68 @@ func (b *idleResetBody) Read(p []byte) (int, error) {
 	if n > 0 {
 		b.reset()
 	}
+	if err != nil && err != io.EOF {
+		b.err = err
+	}
 	return n, err
+}
+
+// streamedBody hands a request body too large (or of unknown length) to buffer
+// to the transport.
+//
+// Until its first Read the body is intact, so Close leaves the client's body
+// open: a backend that refused the connection closes it unread, and the next
+// one can still send it (F72961). The HTTP server closes it in the end.
+type streamedBody struct {
+	rc      io.ReadCloser
+	reset   func() // restarts the read timeout on client data
+	touched atomic.Bool
+	closed  atomic.Bool
+	readErr atomic.Pointer[error]
+}
+
+func (b *streamedBody) Read(p []byte) (int, error) {
+	b.touched.Store(true)
+	n, err := b.rc.Read(p)
+	if n > 0 {
+		b.reset()
+	}
+	// After Close a read fails because the transport gave up, not the client.
+	if err != nil && err != io.EOF && !b.closed.Load() {
+		b.readErr.CompareAndSwap(nil, &err)
+	}
+	return n, err
+}
+
+func (b *streamedBody) Close() error {
+	b.closed.Store(true)
+	if !b.touched.Load() {
+		return nil
+	}
+	return b.rc.Close()
+}
+
+// clientErr is the error that ended the client's upload early, or nil.
+func (b *streamedBody) clientErr() error {
+	if b == nil {
+		return nil
+	}
+	if err := b.readErr.Load(); err != nil {
+		return *err
+	}
+	return nil
+}
+
+// clientBodyError answers a request whose body could not be read from the
+// client: 413 past a size limit, 400 for a malformed or cut-off body. Neither
+// is a gateway failure, which callers count against the upstream (F72959).
+func clientBodyError(ctx *router.RequestContext, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		ctx.Response.Error(http.StatusRequestEntityTooLarge, "413 Request Entity Too Large")
+		return
+	}
+	ctx.Response.Error(http.StatusBadRequest, "400 Bad Request")
 }
 
 func isEventStream(h http.Header) bool {

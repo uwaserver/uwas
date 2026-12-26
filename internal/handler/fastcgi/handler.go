@@ -66,9 +66,11 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 	// Build CGI environment from the explicit env (not domain.PHP.Env, which may be stale)
 	cgiEnv := BuildEnv(ctx, scriptFilename, scriptName, pathInfo, env, h.uploadLimitFor(domain, fpmAddr))
 
-	// Forward request body for non-GET/HEAD methods
+	// Forward the request body. A GET or HEAD rarely has one, but when it does
+	// CONTENT_LENGTH announces it, so PHP must be able to read it (F72882).
+	bodyless := ctx.Request.Method == "GET" || ctx.Request.Method == "HEAD"
 	var stdin io.Reader
-	if ctx.Request.Body != nil && ctx.Request.Method != "GET" && ctx.Request.Method != "HEAD" {
+	if ctx.Request.Body != nil && (!bodyless || ctx.Request.ContentLength != 0) {
 		stdin = ctx.Request.Body
 		// A chunked upload has no Content-Length, and PHP-FPM sizes the request
 		// body from CONTENT_LENGTH, so PHP would see an empty body. Buffer it,
@@ -84,8 +86,12 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 				ctx.Response.Error(413, "413 Request Entity Too Large")
 				return
 			}
-			cgiEnv["CONTENT_LENGTH"] = strconv.Itoa(len(buf))
-			stdin = bytes.NewReader(buf)
+			if bodyless && len(buf) == 0 {
+				stdin = nil // no body after all; keep the request retriable
+			} else {
+				cgiEnv["CONTENT_LENGTH"] = strconv.Itoa(len(buf))
+				stdin = bytes.NewReader(buf)
+			}
 		}
 	}
 

@@ -334,8 +334,7 @@ func updateWPConfigURLs(path, domain string, log *strings.Builder) {
 	// first definition of a constant, so a stale define in any quoting or
 	// spacing the exact-text match missed would win over the one added below.
 	for _, key := range []string{"WP_HOME", "WP_SITEURL"} {
-		re := regexp.MustCompile(`define\(\s*['"]` + key + `['"][^\n]*\n?`)
-		content = re.ReplaceAllString(content, "")
+		content = removePHPDefines(content, key)
 	}
 
 	// Add new static defines before require_once
@@ -349,9 +348,13 @@ func updateWPConfigURLs(path, domain string, log *strings.Builder) {
 	// one, right after the opening tag. Dropping the defines while logging them
 	// as set left the clone on the source site's URL from the database.
 	at := -1
-	if loc := wpRequireABSPATH.FindStringIndex(content); loc != nil {
-		at = loc[0]
-	} else if i := strings.Index(content, "<?php"); i >= 0 {
+	for _, loc := range wpRequireABSPATH.FindAllStringIndex(content, -1) {
+		if !isInsidePHPComment(content, loc[0]) {
+			at = loc[0]
+			break
+		}
+	}
+	if i := strings.Index(content, "<?php"); at < 0 && i >= 0 {
 		if nl := strings.IndexByte(content[i:], '\n'); nl >= 0 {
 			at = i + nl + 1
 		}

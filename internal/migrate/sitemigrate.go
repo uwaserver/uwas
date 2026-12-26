@@ -2,6 +2,7 @@
 package migrate
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -420,69 +421,22 @@ func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder)
 	}
 	content := string(data)
 
-	replacements := map[string]string{
-		"DB_NAME":     dbName,
-		"DB_USER":     dbUser,
-		"DB_PASSWORD": dbPass,
-		"DB_HOST":     "localhost",
-	}
-
-	for key, val := range replacements {
-		// Match: define('DB_NAME', 'anything'); in single- or double-quoted form,
-		// with optional whitespace inside the parentheses. Skip matches inside
-		// PHP comments so a commented-out define never shadows the active one (F72722).
-		re := regexp.MustCompile(`define\(\s*['"]` + key + `['"]\s*,\s*`)
-		var loc []int
-		for _, cand := range re.FindAllStringIndex(content, -1) {
-			if !isInsidePHPComment(content, cand[0]) {
-				loc = cand
-				break
-			}
-		}
-		if loc == nil {
-			continue
-		}
-		idx := loc[0]
-		// Find the end of the define statement: the value's closing quote,
-		// honoring backslash escapes, then the ")" that closes the call.
-		// The previous scan took the first ");" in the text, which lands
-		// inside the OLD value when it contains ");" (a foreign site's
-		// wp-config.php is arbitrary content) — the tail of the old value
-		// then leaked past the rewritten define and corrupted the file.
-		//
-		// loc[1] is the value's opening quote (after the "," and whitespace).
-		i := loc[1]
-		if i >= len(content) || (content[i] != '\'' && content[i] != '"') {
-			continue
-		}
-		quote := content[i]
-		i++ // past the value's opening quote
-		quoteEnd := -1
-		for i < len(content) {
-			if content[i] == '\\' {
-				i += 2 // escaped character: skip it and the backslash
-				continue
-			}
-			if content[i] == quote {
-				quoteEnd = i + 1
-				break
-			}
-			i++
-		}
-		if quoteEnd < 0 {
-			continue
-		}
-		j := quoteEnd
-		for j < len(content) && (content[j] == ' ' || content[j] == '\t') {
-			j++
-		}
-		if j >= len(content) || content[j] != ')' {
-			continue
-		}
-		escapedVal := strings.ReplaceAll(val, "\\", "\\\\")
+	// Every active define is rewritten, in whatever form it is written: one left
+	// behind keeps the site on the source's database (F72830).
+	var unset []string
+	for _, kv := range [][2]string{
+		{"DB_NAME", dbName},
+		{"DB_USER", dbUser},
+		{"DB_PASSWORD", dbPass},
+		{"DB_HOST", "localhost"},
+	} {
+		escapedVal := strings.ReplaceAll(kv[1], "\\", "\\\\")
 		escapedVal = strings.ReplaceAll(escapedVal, "'", "\\'")
-		newLine := fmt.Sprintf("define('%s', '%s');", key, escapedVal)
-		content = content[:idx] + newLine + content[j+1:]
+		out, n, unterminated := replacePHPDefines(content, kv[0], fmt.Sprintf("define('%s', '%s')", kv[0], escapedVal))
+		content = out
+		if unterminated || (n == 0 && kv[0] == "DB_NAME") {
+			unset = append(unset, kv[0])
+		}
 	}
 
 	// 0600: wp-config.php holds DB credentials; the installer writes it 0600 and
@@ -494,6 +448,11 @@ func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder)
 		return fmt.Errorf("write wp-config: %w", err)
 	}
 	log.WriteString("wp-config.php updated with local DB credentials\n")
+	if len(unset) > 0 {
+		message := "no define to rewrite for " + strings.Join(unset, ", ") + "; the site may still use the source database"
+		log.WriteString("WARNING: " + message + "\n")
+		return errors.New(message)
+	}
 	return nil
 }
 

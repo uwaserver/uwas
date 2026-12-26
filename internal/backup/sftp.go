@@ -1,12 +1,14 @@
 package backup
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path"
@@ -191,7 +193,31 @@ func (p *SFTPProvider) Download(ctx context.Context, filename string) (io.ReadCl
 	}
 
 	stop := context.AfterFunc(ctx, func() { client.Close() })
-	return &sshReadCloser{Reader: stdout, session: session, client: client, stop: stop}, nil
+	rc := &sshReadCloser{r: bufio.NewReader(stdout), session: session, client: client, stop: stop}
+	// cat says that the archive is missing or unreadable only by ending without
+	// output, so look at the first byte before handing out a reader (F72920).
+	if _, err := rc.r.Peek(1); err != nil {
+		if err = rc.finish(err); err != io.EOF {
+			missing := !p.remoteExists(client, remoteSrc)
+			rc.Close()
+			if missing && ctx.Err() == nil {
+				err = fs.ErrNotExist
+			}
+			return nil, fmt.Errorf("sftp download %q: %w", remoteSrc, err)
+		}
+	}
+	return rc, nil
+}
+
+// remoteExists reports false only when the remote says that file is not there.
+func (p *SFTPProvider) remoteExists(client *ssh.Client, file string) bool {
+	session, err := client.NewSession()
+	if err != nil {
+		return true
+	}
+	defer session.Close()
+	var exitErr *ssh.ExitError
+	return !errors.As(session.Run("test -e "+shellQuote(file)), &exitErr)
 }
 
 func (p *SFTPProvider) List(ctx context.Context) ([]BackupInfo, error) {
@@ -210,8 +236,10 @@ func (p *SFTPProvider) List(ctx context.Context) ([]BackupInfo, error) {
 
 	// List files with size and modification time.
 	// Use stat-style output: filename size mtime(epoch)
-	quotedRemotePath := shellQuote(p.remotePath)
-	cmd := fmt.Sprintf(`find %s -maxdepth 1 -name '*.tar.gz' -printf '%%f\t%%s\t%%T@\n' 2>/dev/null || ls -1 %s/*.tar.gz 2>/dev/null`,
+	// The trailing slash makes find enter a remote_path that is a symlink, as
+	// Upload does; without it such a remote listed as empty (F72919).
+	quotedRemotePath := shellQuote(strings.TrimRight(p.remotePath, "/") + "/")
+	cmd := fmt.Sprintf(`find %s -maxdepth 1 -name '*.tar.gz' -printf '%%f\t%%s\t%%T@\n' 2>/dev/null || ls -1 %s*.tar.gz 2>/dev/null`,
 		quotedRemotePath, quotedRemotePath)
 	out, err := session.Output(cmd)
 	if err != nil {
@@ -405,10 +433,37 @@ func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 // sshReadCloser wraps an io.Reader from an SSH session so that Close() properly
 // cleans up both the session and the SSH client connection.
 type sshReadCloser struct {
-	io.Reader
+	r       *bufio.Reader
 	session *ssh.Session
 	client  *ssh.Client
 	stop    func() bool // detaches the context watcher
+	end     error       // what the stream ended with, once it has
+}
+
+// Read reports the end of the stream as io.EOF only when the remote command
+// succeeded; a failed read or a dropped connection is an error, not a shorter
+// archive (F72920).
+func (r *sshReadCloser) Read(b []byte) (int, error) {
+	if r.end != nil {
+		return 0, r.end
+	}
+	n, err := r.r.Read(b)
+	if err != nil {
+		err = r.finish(err)
+	}
+	return n, err
+}
+
+// finish records and returns what the stream ended with, given the error that
+// ended the output.
+func (r *sshReadCloser) finish(err error) error {
+	if err == io.EOF {
+		if werr := r.session.Wait(); werr != nil {
+			err = fmt.Errorf("remote read: %w", werr)
+		}
+	}
+	r.end = err
+	return err
 }
 
 func (r *sshReadCloser) Close() error {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -354,6 +355,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		// MySQL/MariaDB native dump (best-effort, but never silent: a failed
 		// dump would otherwise produce a DB-less backup reported as success).
 		dbDump, dumpErr := dumpAllDatabases()
+		dumpErr = m.acceptReducedDump(dumpErr)
 		if dumpErr != nil {
 			m.logger.Warn("backup: database dump failed, backup will not contain databases", "error", dumpErr)
 			// No client installed is the files-only host. A client that ran and
@@ -466,7 +468,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 
 	// Idle-based, not absolute: a large archive that keeps streaming must not
 	// be cut off at a fixed time (F9810).
-	ctx, touch, cancel := newIdleContext(context.Background(), opIdleTimeout)
+	ctx, touch, hold, cancel := newIdleContext(context.Background(), opIdleTimeout)
 	defer cancel()
 
 	body, err := p.Download(ctx, name)
@@ -614,7 +616,12 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 					return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
 				}
 				if len(data) > 0 {
-					if err := importDatabaseDump(data, m.logger); err != nil {
+					// Nothing is read while the client works, however long it
+					// takes; the download is not stalled (F72924).
+					hold()
+					err := importDatabaseDump(data, m.logger)
+					touch()
+					if err != nil {
 						return fmt.Errorf("restore database: %w", err)
 					}
 				}
@@ -1396,6 +1403,9 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 				if err := addDirToTarWith(tw, webRoot, "site", m.logger); err != nil {
 					return fmt.Errorf("archive web root: %w", err)
 				}
+			} else if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+				// Unreadable is not absent, as in CreateBackup (F72926).
+				return fmt.Errorf("archive web root: %w", statErr)
 			}
 		}
 		if domainsDir != "" {
@@ -1404,11 +1414,13 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 				if err := addFileToTar(tw, cfgFile, "config/"+domain+".yaml"); err != nil {
 					return fmt.Errorf("archive domain config: %w", err)
 				}
+			} else if !errors.Is(statErr, fs.ErrNotExist) {
+				return fmt.Errorf("archive domain config: %w", statErr) // F72926
 			}
 		}
 		if dbName != "" {
 			dump, dumpErr := dumpDatabase(dbName)
-			if dumpErr != nil {
+			if dumpErr = m.acceptReducedDump(dumpErr); dumpErr != nil {
 				// Surface the failure: a DB-less archive would be presented
 				// as a complete backup (same no-silent-drop rule as
 				// RestoreBackup's skipped entries).
@@ -1468,10 +1480,60 @@ func dumpDatabaseReal(dbName string) ([]byte, error) {
 	}
 	// The same UWAS_DB_* settings the restore honours: without them a remote or
 	// containerized database is never dumped (F39600).
-	args := append(mysqlConnectArgs(), "--single-transaction", "--quick", dbName)
-	cmd := exec.Command(mysqldump, args...)
-	cmd.Env = mysqlConnectEnv()
-	return cmd.Output()
+	// Routines and events are left out of a dump unless asked for (F72921).
+	args := append(mysqlConnectArgs(), "--single-transaction", "--quick")
+	return runDump(mysqldump, args, []string{"--routines", "--events"}, "stored routines, events", dbName)
+}
+
+// reducedDumpError comes with a usable dump that lacks what missing names.
+type reducedDumpError struct {
+	missing string
+	cause   error // why the complete dump failed
+}
+
+func (e *reducedDumpError) Error() string {
+	msg := fmt.Sprintf("dump lacks %s: %v", e.missing, e.cause)
+	var ee *exec.ExitError
+	if errors.As(e.cause, &ee) && len(ee.Stderr) > 0 {
+		msg += ": " + strings.TrimSpace(string(ee.Stderr))
+	}
+	return msg
+}
+
+func (e *reducedDumpError) Unwrap() error { return e.cause }
+
+// runDump runs the dump client with the extra options. An account without the
+// rights they need fails the whole dump, so a failure is retried once without
+// them: a database without its routines beats a backup without the database
+// (F72921). The dump then comes with a *reducedDumpError. If the retry fails
+// too, the first error is returned. Each attempt has its own output.
+func runDump(bin string, args, extra []string, missing string, tail ...string) ([]byte, error) {
+	run := func(opts ...[]string) ([]byte, error) {
+		cmd := exec.Command(bin, slices.Concat(opts...)...)
+		cmd.Env = mysqlConnectEnv() // F39600
+		return cmd.Output()
+	}
+	out, err := run(args, extra, tail)
+	if err == nil {
+		return out, nil
+	}
+	out, retryErr := run(args, tail)
+	if retryErr != nil {
+		return nil, err
+	}
+	return out, &reducedDumpError{missing: missing, cause: err}
+}
+
+// acceptReducedDump logs what a reduced dump lacks and clears its error; every
+// other error is returned as it is.
+func (m *BackupManager) acceptReducedDump(err error) error {
+	var reduced *reducedDumpError
+	if !errors.As(err, &reduced) {
+		return err
+	}
+	m.logger.Warn("backup: the database dump is incomplete, the dump account may lack the rights for the rest",
+		"missing", reduced.missing, "error", err)
+	return nil
 }
 
 // dumpAllDatabasesFunc is the function used to dump all databases.
@@ -1499,14 +1561,12 @@ func dumpAllDatabasesReal() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Routines and events as in dumpDatabaseReal. The dump holds the grant
+	// tables, which the server it is restored to reads again only after FLUSH
+	// PRIVILEGES: until then the sites' accounts do not exist there (F72922).
 	args := append(mysqlConnectArgs(), "--all-databases", "--single-transaction", "--quick", "--lock-tables=false")
-	cmd := exec.Command(mysqldump, args...)
-	cmd.Env = mysqlConnectEnv() // F39600
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return runDump(mysqldump, args, []string{"--routines", "--events", "--flush-privileges"},
+		"stored routines, events, FLUSH PRIVILEGES")
 }
 
 // Sparse files cost a backup their apparent size: the tar entry must carry
@@ -1865,7 +1925,7 @@ func archiveAndUpload(
 	// The upload is bounded by progress: it is abandoned only after
 	// opIdleTimeout without a byte read, however long the archive took to
 	// build or the transfer takes (F9810).
-	upCtx, touch, cancelUp := newIdleContext(ctx, opIdleTimeout)
+	upCtx, touch, _, cancelUp := newIdleContext(ctx, opIdleTimeout)
 	defer cancelUp()
 	if err := provider.Upload(upCtx, filename, &progressReader{r: f, touch: touch, file: f}); err != nil {
 		return 0, fmt.Errorf("upload backup: %w", err)

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -662,6 +663,12 @@ func (h *Handler) ConfigRawPut(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Content = unmaskYAMLListValue(req.Content, oldContent, "recovery_codes")
 		req.Content = unmaskWebhookHeaderValues(req.Content, oldContent)
+		// A mask with no original to restore was saved as the secret (F72839).
+		if at := leftoverMask(req.Content); at != "" && leftoverMask(oldContent) == "" {
+			h.deps.RecordAudit(r, "config.raw_put", "masked secret refused: "+at, false)
+			jsonError(w, "cannot tell which stored secret the mask in "+at+" stands for: enter its value", http.StatusBadRequest)
+			return
+		}
 	}
 
 	data := []byte(req.Content)
@@ -1451,83 +1458,231 @@ const secretMask = `"********"`
 // The editor shows secrets as "********"; on save, any secret line still
 // holding that mask must be restored from the on-disk value instead of being
 // written literally (which would overwrite the real secret with "********").
-// A line the operator actually changed keeps its new value. Matching is by
-// parent-key path plus occurrence order within that path, so duplicate keys
-// (e.g. `password` under s3, sftp, redis) each restore from their own section,
-// and adding a secret line in one section cannot shift another section's.
+// A line the operator actually changed keeps its new value. See
+// restoreMaskedLines for how a line finds its original.
 func unmaskYAMLValue(newContent, oldContent, key string) string {
-	origs := map[string][]string{}
-	oldLines := strings.Split(oldContent, "\n")
-	oldPaths := yamlParentPaths(oldLines)
-	for i, line := range oldLines {
-		if strings.HasPrefix(strings.TrimSpace(line), key+":") {
-			idx := strings.Index(line, key+":")
-			origs[oldPaths[i]] = append(origs[oldPaths[i]], strings.TrimSpace(line[idx+len(key)+1:]))
-		}
-	}
-	occ := map[string]int{}
-	newLines := strings.Split(newContent, "\n")
-	newPaths := yamlParentPaths(newLines)
-	var out strings.Builder
-	for i, line := range newLines {
-		if strings.HasPrefix(strings.TrimSpace(line), key+":") {
-			idx := strings.Index(line, key+":")
-			val := strings.TrimSpace(line[idx+len(key)+1:])
-			p := newPaths[i]
-			if (val == secretMask || val == "********") && occ[p] < len(origs[p]) {
-				out.WriteString(line[:idx] + key + ": " + origs[p][occ[p]])
-			} else {
-				out.WriteString(line)
-			}
-			occ[p]++
-			out.WriteByte('\n')
-			continue
-		}
-		out.WriteString(line)
-		out.WriteByte('\n')
-	}
-	return strings.TrimSuffix(out.String(), "\n")
+	return restoreMaskedLines(newContent, oldContent, func(_, k string) bool { return k == key })
 }
 
-// yamlParentPaths returns, for each line, the dot-joined keys of the mappings
-// enclosing it, derived from indentation ("-" marks a list item). Blank and
-// comment lines get "".
-func yamlParentPaths(lines []string) []string {
+// isRawMask reports whether a raw config value is the editor's mask.
+func isRawMask(val string) bool { return val == secretMask || val == "********" }
+
+// restoreMaskedLines replaces the mask in every line whose parent path and key
+// match selects by the value of the same key in oldContent: in the same section
+// and, inside a list, in the same item, known by its host, url or name.
+// Position alone gave a webhook or domain its neighbour's secret once one before
+// it was added, moved or removed (F72839). It only decides for items without
+// such a name and for a renamed one, when neither name exists on the other side.
+// Several items of one name are told apart by order while their number is
+// unchanged. A mask without an original is left in place.
+func restoreMaskedLines(newContent, oldContent string, match func(path, key string) bool) string {
+	type original struct {
+		val  string
+		item *yamlItem
+	}
+	byName, byPlace := map[string][]string{}, map[string]original{}
+	oldLines := strings.Split(oldContent, "\n")
+	oldPos, oldItems := yamlPositions(oldLines)
+	for i, line := range oldLines {
+		_, key, val, ok := yamlKeyValue(line)
+		if !ok || !match(oldPos[i].path, key) {
+			continue
+		}
+		at := oldPos[i].item
+		byName[at.label()+oldPos[i].path+"."+key] = append(byName[at.label()+oldPos[i].path+"."+key], val)
+		byPlace[at.placeLabel()+oldPos[i].path+"."+key] = original{val, at}
+	}
+	newLines := strings.Split(newContent, "\n")
+	newPos, newItems := yamlPositions(newLines)
+	occ := map[string]int{}
+	for i, line := range newLines {
+		head, key, val, ok := yamlKeyValue(line)
+		if !ok || !match(newPos[i].path, key) {
+			continue
+		}
+		at := newPos[i].item
+		id := at.label() + newPos[i].path + "." + key
+		n := occ[id]
+		occ[id]++
+		if !isRawMask(val) {
+			continue
+		}
+		if n < len(byName[id]) {
+			newLines[i] = head + ": " + byName[id][n]
+		} else if o, ok := byPlace[at.placeLabel()+newPos[i].path+"."+key]; ok && at != nil &&
+			!oldItems[at.group] && !newItems[o.item.group] {
+			newLines[i] = head + ": " + o.val
+		}
+	}
+	return strings.Join(newLines, "\n")
+}
+
+// leftoverMask returns the path of the first secret in content whose value is
+// the editor's mask, "" when there is none.
+func leftoverMask(content string) string {
+	lines := strings.Split(content, "\n")
+	pos, _ := yamlPositions(lines)
+	for i, line := range lines {
+		_, key, val, ok := yamlKeyValue(line)
+		if ok && isRawMask(val) && (pos[i].path == webhookHeadersPath || slices.Contains(rawSecretKeys, key)) {
+			return strings.TrimPrefix(pos[i].path+"."+key, ".")
+		}
+	}
+	return ""
+}
+
+// yamlKeyValue splits a "key: value" line, also one that starts a list item.
+// head is the line up to the colon, key is without quotes, val is trimmed.
+func yamlKeyValue(line string) (head, key, val string, ok bool) {
+	rest := strings.TrimLeft(line, " \t")
+	for strings.HasPrefix(rest, "- ") {
+		rest = strings.TrimLeft(rest[2:], " ")
+	}
+	if rest == "" || rest[0] == '#' {
+		return "", "", "", false
+	}
+	from := 0
+	if rest[0] == '"' || rest[0] == '\'' {
+		end := strings.IndexByte(rest[1:], rest[0])
+		if end < 0 {
+			return "", "", "", false
+		}
+		from = end + 2
+	}
+	colon := strings.IndexByte(rest[from:], ':')
+	if colon < 0 {
+		return "", "", "", false
+	}
+	colon += from
+	return line[:len(line)-len(rest)+colon], strings.Trim(strings.TrimSpace(rest[:colon]), `"'`), strings.TrimSpace(rest[colon+1:]), true
+}
+
+// yamlItem is one list item of a YAML text.
+type yamlItem struct {
+	parent *yamlItem // the item its list is in
+	path   string    // of the list
+	name   string    // its host, url or name
+	index  int       // place in the list
+	group  string    // shared by the items of one name in one list
+	nth, n int       // which one of the group, and how many there are
+}
+
+func (it *yamlItem) label() string {
+	switch {
+	case it == nil:
+		return ""
+	case it.name == "":
+		return fmt.Sprintf("%s#%d|", it.group, it.index)
+	}
+	return fmt.Sprintf("%s%d/%d|", it.group, it.nth, it.n)
+}
+
+func (it *yamlItem) placeLabel() string {
+	if it == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s%s#%d|", it.parent.placeLabel(), it.path, it.index)
+}
+
+// yamlPosition is where a line stands: the dot-joined keys of the mappings
+// enclosing it ("-" marks a list item) and the innermost list item.
+type yamlPosition struct {
+	path string
+	item *yamlItem
+}
+
+// yamlPositions derives the position of each line from its indentation, and the
+// set of item groups in the text. Blank and comment lines get no position.
+func yamlPositions(lines []string) ([]yamlPosition, map[string]bool) {
 	type level struct {
 		indent int
 		key    string
+		item   *yamlItem // set for a list item
+		items  int       // how many items the list under this key has so far
 	}
 	var stack []level
-	paths := make([]string, len(lines))
+	var all []*yamlItem
+	pos := make([]yamlPosition, len(lines))
+	here := func() yamlPosition {
+		keys := make([]string, len(stack))
+		var item *yamlItem
+		for j, l := range stack {
+			keys[j] = l.key
+			if l.item != nil {
+				item = l.item
+			}
+		}
+		return yamlPosition{strings.Join(keys, "."), item}
+	}
 	for i, line := range lines {
 		content := strings.TrimLeft(line, " \t")
 		if content == "" || strings.HasPrefix(content, "#") {
 			continue
 		}
 		indent := len(line) - len(content)
-		pop := func() {
-			for len(stack) > 0 && stack[len(stack)-1].indent >= indent {
+		for strings.HasPrefix(content, "- ") || content == "-" {
+			// A list may be written at the indentation of its own key, which it
+			// then does not close (F72841).
+			for len(stack) > 0 && (stack[len(stack)-1].indent > indent ||
+				stack[len(stack)-1].indent == indent && stack[len(stack)-1].item != nil) {
 				stack = stack[:len(stack)-1]
 			}
-		}
-		for strings.HasPrefix(content, "- ") || content == "-" {
-			pop()
-			stack = append(stack, level{indent, "-"})
+			at := here()
+			item := &yamlItem{parent: at.item, path: at.path}
+			if len(stack) > 0 {
+				item.index = stack[len(stack)-1].items
+				stack[len(stack)-1].items++
+			} else {
+				item.index = len(all)
+			}
+			all = append(all, item)
+			stack = append(stack, level{indent: indent, key: "-", item: item})
 			rest := strings.TrimLeft(content[1:], " ")
 			indent += len(content) - len(rest)
 			content = rest
 		}
-		pop()
-		keys := make([]string, len(stack))
-		for j, l := range stack {
-			keys[j] = l.key
+		for len(stack) > 0 && stack[len(stack)-1].indent >= indent {
+			stack = stack[:len(stack)-1]
 		}
-		paths[i] = strings.Join(keys, ".")
-		if k, _, ok := strings.Cut(content, ":"); ok {
-			stack = append(stack, level{indent, k})
+		pos[i] = here()
+		if _, key, val, ok := yamlKeyValue(content); ok {
+			if len(stack) > 0 && stack[len(stack)-1].item != nil && (key == "host" || key == "url" || key == "name") {
+				if it := stack[len(stack)-1].item; it.name == "" {
+					val, _, _ = strings.Cut(val, " #")
+					it.name = strings.Trim(strings.TrimSpace(val), `"'`)
+				}
+			}
+			stack = append(stack, level{indent: indent, key: key})
 		}
 	}
-	return paths
+	// Parents come before their children, so a parent's label is final here once
+	// its whole group has been counted.
+	groups := map[string]bool{}
+	for depth := 0; ; depth++ {
+		var same []*yamlItem
+		for _, it := range all {
+			d := 0
+			for p := it.parent; p != nil; p = p.parent {
+				d++
+			}
+			if d == depth {
+				same = append(same, it)
+			}
+		}
+		if len(same) == 0 {
+			return pos, groups
+		}
+		count := map[string]int{}
+		for _, it := range same {
+			it.group = it.parent.label() + it.path + "=" + it.name + "|"
+			it.nth = count[it.group]
+			count[it.group]++
+			groups[it.group] = true
+		}
+		for _, it := range same {
+			it.n = count[it.group]
+		}
+	}
 }
 
 // unmaskYAMLListValue restores masked list items (e.g. recovery_codes) from the
@@ -1664,7 +1819,7 @@ func restoreMaskedHeaders(wh *config.WebhookConfig, live []config.WebhookConfig,
 	return nil
 }
 
-// webhookHeadersPath is the yamlParentPaths path of a webhook's header map
+// webhookHeadersPath is the yamlPositions path of a webhook's header map
 // entries in the config file.
 const webhookHeadersPath = "global.webhooks.-.headers"
 
@@ -1673,69 +1828,32 @@ const webhookHeadersPath = "global.webhooks.-.headers"
 // go through the fixed rawSecretKeys list.
 func maskWebhookHeaderValues(content string) string {
 	lines := strings.Split(content, "\n")
-	paths := yamlParentPaths(lines)
+	pos, _ := yamlPositions(lines)
 	for i, line := range lines {
-		if paths[i] != webhookHeadersPath {
+		if pos[i].path != webhookHeadersPath {
 			continue
 		}
-		if key, val, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(val) != "" {
-			lines[i] = key + `: "********"`
+		if head, _, val, ok := yamlKeyValue(line); ok && val != "" {
+			lines[i] = head + ": " + secretMask
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
 // unmaskWebhookHeaderValues restores masked webhook header values from the
-// on-disk config: the n-th masked occurrence of a header name takes the n-th
-// value that name has in the old file.
+// on-disk config, each from the same header of the same webhook.
 func unmaskWebhookHeaderValues(newContent, oldContent string) string {
-	origs := map[string][]string{}
-	oldLines := strings.Split(oldContent, "\n")
-	oldPaths := yamlParentPaths(oldLines)
-	for i, line := range oldLines {
-		if oldPaths[i] != webhookHeadersPath {
-			continue
-		}
-		if key, val, ok := strings.Cut(line, ":"); ok {
-			k := strings.TrimSpace(key)
-			origs[k] = append(origs[k], strings.TrimSpace(val))
-		}
-	}
-	occ := map[string]int{}
-	newLines := strings.Split(newContent, "\n")
-	newPaths := yamlParentPaths(newLines)
-	for i, line := range newLines {
-		if newPaths[i] != webhookHeadersPath {
-			continue
-		}
-		key, val, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		k := strings.TrimSpace(key)
-		if strings.TrimSpace(val) == secretMask || strings.TrimSpace(val) == "********" {
-			if occ[k] < len(origs[k]) {
-				newLines[i] = key + ": " + origs[k][occ[k]]
-			}
-		}
-		occ[k]++
-	}
-	return strings.Join(newLines, "\n")
+	return restoreMaskedLines(newContent, oldContent, func(path, _ string) bool { return path == webhookHeadersPath })
 }
 
 func maskYAMLValue(content, key string) string {
-	var result strings.Builder
-	for _, line := range strings.Split(content, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, key+":") {
-			idx := strings.Index(line, key+":")
-			result.WriteString(line[:idx] + key + `: "********"`)
-		} else {
-			result.WriteString(line)
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		if head, k, _, ok := yamlKeyValue(line); ok && k == key {
+			lines[i] = head + ": " + secretMask
 		}
-		result.WriteByte('\n')
 	}
-	return strings.TrimSuffix(result.String(), "\n")
+	return strings.Join(lines, "\n")
 }
 
 func maskYAMLListValue(content, key string) string {

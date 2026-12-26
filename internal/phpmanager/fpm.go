@@ -227,6 +227,7 @@ pm.max_requests = 500
 		args = append([]string{"-c", inst.ConfigFile}, args...) // F65600
 	}
 	cmd := m.execCommand(binary, args...)
+	cmd.Env = phpWorkerEnv() // not UWAS's own secrets (F72941)
 	cmd.Stdout = m.logger.Writer(4)
 	cmd.Stderr = m.logger.Writer(8)
 	setProcessGroup(cmd) // pool children die with the master (F15101)

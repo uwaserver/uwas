@@ -54,6 +54,15 @@ func gracefulKill(cmd *exec.Cmd, _ string) error {
 	return nil
 }
 
+// killLeftoverGroup terminates what an exited app left in its process group,
+// with the same grace as a stop. It returns at once when nothing is left.
+func killLeftoverGroup(cmd *exec.Cmd, name string) {
+	if cmd == nil || cmd.Process == nil || syscall.Kill(-cmd.Process.Pid, syscall.Signal(0)) != nil {
+		return
+	}
+	_ = gracefulKill(cmd, name)
+}
+
 // gracefulStopTimeout is how long we wait for SIGTERM to take effect
 // before sending SIGKILL. 3 seconds matches docker's default and the
 // common-case node/python shutdown windows.

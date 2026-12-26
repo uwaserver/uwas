@@ -370,13 +370,11 @@ func (m *Monitor) GetAllStatus() []JobStatus {
 	defer m.mu.RUnlock()
 
 	var statuses []JobStatus
-	for key := range m.history {
-		parts := strings.SplitN(key, ":", 2)
-		if len(parts) != 2 {
+	for key, history := range m.history {
+		domain, command, ok := splitJobKey(key, history)
+		if !ok {
 			continue
 		}
-		domain := parts[0]
-		command := parts[1]
 		if status := m.getStatusUnsafe(domain, command); status != nil {
 			statuses = append(statuses, *status)
 		}
@@ -409,13 +407,10 @@ func (m *Monitor) GetDomainStatus(domain string) []JobStatus {
 
 	var statuses []JobStatus
 	for key, history := range m.history {
-		if !strings.HasPrefix(key, domain+":") {
+		owner, command, ok := splitJobKey(key, history)
+		if !ok || owner != domain || len(history) == 0 {
 			continue
 		}
-		if len(history) == 0 {
-			continue
-		}
-		command := strings.TrimPrefix(key, domain+":")
 		if status := m.getStatusUnsafe(domain, command); status != nil {
 			statuses = append(statuses, *status)
 		}
@@ -500,15 +495,14 @@ func (m *Monitor) ClearDomain(domain string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	prefix := domain + ":"
-	for key, run := range m.running {
-		if strings.HasPrefix(key, prefix) {
+	for _, run := range m.running {
+		if run.domain == domain {
 			run.dropped = true
 		}
 	}
 	changed := false
-	for key := range m.history {
-		if strings.HasPrefix(key, prefix) {
+	for key, history := range m.history {
+		if owner, _, ok := splitJobKey(key, history); ok && owner == domain {
 			delete(m.history, key)
 			changed = true
 		}
@@ -530,7 +524,7 @@ func (m *Monitor) RenameDomain(oldDomain, newDomain string) {
 
 	prefix := oldDomain + ":"
 	for key, run := range m.running {
-		if !strings.HasPrefix(key, prefix) {
+		if run.domain != oldDomain {
 			continue
 		}
 		delete(m.running, key)
@@ -540,8 +534,8 @@ func (m *Monitor) RenameDomain(oldDomain, newDomain string) {
 		}
 	}
 	var keys []string
-	for key := range m.history {
-		if strings.HasPrefix(key, prefix) {
+	for key, history := range m.history {
+		if owner, _, ok := splitJobKey(key, history); ok && owner == oldDomain {
 			keys = append(keys, key)
 		}
 	}
@@ -598,6 +592,19 @@ func runWithTimeout(cmd *exec.Cmd, timeout time.Duration) error {
 
 func (m *Monitor) jobKey(domain, command string) string {
 	return domain + ":" + command
+}
+
+// splitJobKey returns the domain and command a history key stands for. The
+// records name the domain: the key alone is ambiguous, because the domain may
+// carry a port ("shop.example:8443") and the command may contain colons
+// (F72963). A key without such a record is cut at its first colon.
+func splitJobKey(key string, history []ExecutionRecord) (domain, command string, ok bool) {
+	if n := len(history); n > 0 && history[n-1].Domain != "" {
+		if command, ok = strings.CutPrefix(key, history[n-1].Domain+":"); ok {
+			return history[n-1].Domain, command, true
+		}
+	}
+	return strings.Cut(key, ":")
 }
 
 func (m *Monitor) historyFile() string {

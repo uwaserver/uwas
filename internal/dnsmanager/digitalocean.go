@@ -160,8 +160,9 @@ func (p *DigitalOceanProvider) ListRecords(zoneID string) ([]Record, error) {
 func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record, error) {
 	body := map[string]interface{}{
 		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": rec.Content,
-		"ttl": rec.TTL, "priority": rec.Priority,
+		"priority": rec.Priority,
 	}
+	setTTL(body, rec.TTL)
 	data, err := p.doRequest("POST", "/domains/"+url.PathEscape(zoneID)+"/records", body)
 	if err != nil {
 		return nil, err
@@ -181,8 +182,9 @@ func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record,
 func (p *DigitalOceanProvider) UpdateRecord(zoneID, recordID string, rec Record) (*Record, error) {
 	body := map[string]interface{}{
 		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": rec.Content,
-		"ttl": rec.TTL, "priority": rec.Priority,
+		"priority": rec.Priority,
 	}
+	setTTL(body, rec.TTL)
 	_, err := p.doRequest("PUT", "/domains/"+url.PathEscape(zoneID)+"/records/"+url.PathEscape(recordID), body)
 	if err != nil {
 		return nil, err

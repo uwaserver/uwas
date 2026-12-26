@@ -50,7 +50,14 @@ var (
 // final-component symlink. The installer runs as root and writes into the
 // domain user's document root (wp-config.php, .htaccess, ...); a symlink the
 // user planted there would otherwise redirect the write to any file on the host.
+//
+// An existing regular file is replaced through a staged copy that keeps its
+// owner and mode. Truncating it first lost wp-config.php, with the database
+// credentials and salts, when the write then failed (F72950).
 func writeFileNoFollow(name string, data []byte, perm os.FileMode) error {
+	if done, err := replaceConfigFile(name, data); done {
+		return err
+	}
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|noFollowFlag, perm)
 	if err != nil {
 		return err
@@ -60,6 +67,66 @@ func writeFileNoFollow(name string, data []byte, perm os.FileMode) error {
 		err = err1
 	}
 	return err
+}
+
+// replaceConfigFile replaces the existing regular file name with data by way of
+// a staged file and a rename. It reports false, with nothing changed, when the
+// caller has to write in place: name is missing, is not a regular file, is not
+// writable, belongs to someone a non-root UWAS cannot give it back to, or its
+// directory takes no new files.
+func replaceConfigFile(name string, data []byte) (bool, error) {
+	root, err := os.OpenRoot(filepath.Dir(name))
+	if err != nil {
+		return false, nil
+	}
+	defer func() { _ = root.Close() }()
+	base := filepath.Base(name)
+	if li, err := root.Lstat(base); err != nil || !li.Mode().IsRegular() {
+		return false, nil
+	}
+	// Opening for writing keeps a read-only file read-only.
+	cur, err := root.OpenFile(base, os.O_WRONLY|noFollowFlag|nonBlockFlag, 0)
+	if err != nil {
+		return false, nil
+	}
+	old, err := cur.Stat()
+	_ = cur.Close()
+	if err != nil || !old.Mode().IsRegular() {
+		return false, nil
+	}
+	uid, gid, known := fileOwner(old)
+	isRoot := os.Geteuid() == 0
+	if known && !isRoot && (uid != os.Geteuid() || gid != os.Getegid()) {
+		return false, nil
+	}
+
+	suffix, err := generateSecret(16)
+	if err != nil {
+		return false, nil
+	}
+	// Ends in the original name, so a staged .php file is never served as text.
+	stagedName := ".uwas-" + suffix + "-" + base
+	staged, err := root.OpenFile(stagedName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false, nil
+	}
+	_, err = staged.Write(data)
+	if err == nil && known && isRoot {
+		err = staged.Chown(uid, gid)
+	}
+	if err == nil {
+		err = staged.Chmod(old.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky))
+	}
+	if cerr := staged.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = root.Rename(stagedName, base)
+	}
+	if err != nil {
+		_ = root.Remove(stagedName)
+	}
+	return true, err
 }
 
 // maxReadFileSize bounds readFileNoFollow; WordPress config and core files are
@@ -171,6 +238,11 @@ func Install(req InstallRequest) InstallResult {
 	}
 	if req.DBUser == "" {
 		req.DBUser = req.DBName
+		// MySQL refuses account names over 32 characters, which the schema
+		// name of a long host exceeds (F72951).
+		if len(req.DBUser) > maxMySQLUserLen {
+			req.DBUser = database.DisambiguatedName(req.DBName, req.Domain, maxMySQLUserLen)
+		}
 	}
 	// db_pass and db_host come from the request body and end up in SQL string
 	// literals, where a NUL byte cannot be represented (escSQL panics on it).
@@ -641,7 +713,7 @@ func setWordPressPermissions(webRoot string, log *strings.Builder) {
 	// password and salts, and 644 would make it readable by every local user.
 	// Done in Go through an os.Root rather than `find -exec chmod`, which
 	// follows a symlink the tenant swaps in while root runs it (F46001).
-	if err := normalizeTreeModes(webRoot, 0o755, 0o644, func(name string) bool { return name == "wp-config.php" }); err != nil {
+	if err := normalizeTreeModes(webRoot, 0o755, 0o644, isWPConfigName); err != nil {
 		failed++
 		log.WriteString(fmt.Sprintf("  warning: chmod 755/644 failed (%v) — run as a user permitted to chmod this web root, or set the modes manually\n", err))
 	}
@@ -712,6 +784,9 @@ func deriveDBName(domain, webRoot string) string {
 	}
 	return database.DisambiguatedName(name, domain, 32)
 }
+
+// maxMySQLUserLen is MySQL's limit on the user part of an account name.
+const maxMySQLUserLen = 32
 
 func sanitizeDBName(domain string) string {
 	name := strings.ReplaceAll(domain, ".", "_")

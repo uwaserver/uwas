@@ -38,7 +38,7 @@ type Result struct {
 	URI        string // rewritten URI
 	Query      string // rewritten query string
 	Redirect   bool   // should redirect?
-	StatusCode int    // redirect status code
+	StatusCode int    // redirect status code, or the error status of an [R=4xx/5xx] rule
 	Forbidden  bool   // 403
 	Gone       bool   // 410
 	Modified   bool   // was URI actually changed?
@@ -139,7 +139,25 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 			}
 
 			// Apply substitution
-			newURI, ok := rule.applyLimited(rule.Target, ruleCaptures, condCaptures, vars, maxRewriteString)
+			//
+			// A "?" in the path being rewritten was "%3F" in the request: it is
+			// path data, so only the target's own "?" starts a query. Splitting
+			// at the first one served "/secret.key" for "/doc/secret.key%3Fz"
+			// under a "/files/$1.html" target (F72900).
+			dataQuestion := strings.Contains(result.URI, "?")
+			// An absolute-URL substitution is an external redirect even
+			// without [R], as in Apache (F29700).
+			redirect := rule.Flags.Redirect
+			if redirect == 0 && hasLiteralScheme(rule.Target) {
+				redirect = 302
+			}
+			var esc func(string) string
+			if redirect > 0 && !rule.Flags.NoEscape {
+				// Captures are decoded text; a Location needs "#", "%" and "?"
+				// encoded again unless [NE] says otherwise (F72899).
+				esc = func(s string) string { return escapeRedirectText(s, dataQuestion) }
+			}
+			newURI, qIdx, ok := rule.expand(rule.Target, ruleCaptures, condCaptures, vars, maxRewriteString, esc)
 			if !ok {
 				return e.overload(result) // substitution grew past the bound
 			}
@@ -149,7 +167,10 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 				// "-" means no substitution, just apply flags
 			} else {
 				// Handle query string
-				if qIdx := strings.Index(newURI, "?"); qIdx != -1 {
+				if !dataQuestion {
+					qIdx = strings.Index(newURI, "?")
+				}
+				if qIdx != -1 {
 					if rule.Flags.QSAppend && !rule.Flags.QSDiscard && result.Query != "" {
 						result.Query = newURI[qIdx+1:] + "&" + result.Query
 					} else {
@@ -181,6 +202,9 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 			}
 
 			// Handle flags
+			if rule.Flags.Status > 0 {
+				result.StatusCode = rule.Flags.Status
+			}
 			if rule.Flags.Forbidden {
 				result.Forbidden = true
 				return result
@@ -188,12 +212,6 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 			if rule.Flags.Gone {
 				result.Gone = true
 				return result
-			}
-			// An absolute-URL substitution is an external redirect even
-			// without [R], as in Apache (F29700).
-			redirect := rule.Flags.Redirect
-			if redirect == 0 && hasLiteralScheme(rule.Target) {
-				redirect = 302
 			}
 			if redirect > 0 {
 				result.Redirect = true

@@ -142,12 +142,15 @@ func (h *Handler) Serve(ctx *router.RequestContext) {
 	// point of the cache is repeated small assets, not one big download.
 	if h.files != nil && info.Size() <= h.files.maxFileSize {
 		if body, readErr := io.ReadAll(f); readErr == nil && int64(len(body)) == info.Size() {
-			h.files.put(&fileEntry{
-				path:    path,
-				body:    body,
-				size:    info.Size(),
-				modTime: info.ModTime(),
-			})
+			if opened, statErr := f.Stat(); statErr == nil {
+				h.files.put(&fileEntry{
+					path:    path,
+					body:    body,
+					size:    info.Size(),
+					modTime: info.ModTime(),
+					file:    opened,
+				})
+			}
 			http.ServeContent(w, r, filepath.Base(path), info.ModTime(), bytes.NewReader(body))
 			return
 		}

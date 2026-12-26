@@ -417,7 +417,7 @@ func (m *Manager) StartDomain(domain string) error {
 	// Capture callback before releasing lock.
 	changeFn := m.onDomainChange
 	listenAddr := inst.listenAddr
-	workerCgroup := inst.cgroupPath
+	workerCgroup, removeCgroup := inst.cgroupPath, rlimitRemove
 	m.domainMu.Unlock()
 
 	m.logger.Info("started PHP-CGI for domain", "domain", domain, "version", inst.version,
@@ -470,13 +470,13 @@ func (m *Manager) StartDomain(domain string) error {
 		// that field under domainMu.
 		crashFn := m.onCrash
 		giveUp := false
-		// UnassignDomain kills the worker without touching its cgroup (only
-		// StopDomain removes it), so a deleted domain left an empty cgroup
-		// directory behind for good. The worker has exited here, which is the
-		// first moment rmdir can succeed. A domain that is still assigned
-		// keeps its cgroup: a restart reuses the directory (F11800).
-		if !stillAssigned && workerCgroup != "" {
-			if err := rlimitRemove(domain); err != nil {
+		// StopDomain and UnassignDomain kill the worker without touching its
+		// cgroup: the worker has exited here, which is the first moment rmdir
+		// can succeed (F11800). The cgroup is keyed by domain name, so it is
+		// removed under domainMu and only while no newer worker lives in it
+		// (F72940). A crashed worker's cgroup is kept for the restart.
+		if workerCgroup != "" && !shouldRestart && (di == nil || di.proc == nil) {
+			if err := removeCgroup(domain); err != nil {
 				m.logger.Debug("cgroup not removed", "domain", domain, "error", err)
 			}
 		}
@@ -566,20 +566,8 @@ func (m *Manager) StopDomain(domain string) error {
 	inst.proc = nil
 	tmpINI, poolConf := inst.tmpINI, inst.tmpPoolConf
 	inst.tmpINI, inst.tmpPoolConf = "", ""
-	hadCgroup := inst.cgroupPath != ""
-	inst.cgroupPath = ""
+	inst.cgroupPath = "" // the monitor removes the cgroup once the worker is gone (F72940)
 	m.domainMu.Unlock()
-
-	// Remove the cgroup once the worker is gone. rmdir fails while the group
-	// still holds processes, so this is best-effort: the next Apply reuses
-	// the directory anyway.
-	if hadCgroup {
-		defer func() {
-			if err := rlimitRemove(domain); err != nil {
-				m.logger.Debug("cgroup not removed", "domain", domain, "error", err)
-			}
-		}()
-	}
 
 	// System FPM socket: no process to kill (managed by systemd)
 	if proc.cmd == nil || proc.cmd.Process == nil {
@@ -1016,8 +1004,10 @@ func (m *Manager) buildDomainINIFor(domain string, inst PHPInstall, overrides ma
 		var readErr error
 		baseData, readErr = os.ReadFile(inst.ConfigFile)
 		if readErr == nil {
-			lines = append(lines, string(baseData))
-			lines = append(lines, "")
+			// A base file may end in a [HOST=]/[PATH=] section, which would
+			// scope the sandbox below to that host/path; an ordinary header
+			// ends it (F72939).
+			lines = append(lines, string(baseData), "", "[PHP]")
 		}
 	}
 

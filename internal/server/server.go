@@ -231,6 +231,13 @@ type Server struct {
 	// use one lock; cfgMu() returns the shared one (F691).
 	cfgLock     *sync.RWMutex
 	persistLock *sync.Mutex
+	// domainApplyMu is held from reading the domain list until every subsystem
+	// has it. Overlapping domain changes and reloads otherwise finished in any
+	// order and an older list could be applied last (F72929). Taken before the
+	// config locks.
+	domainApplyMu sync.Mutex
+	// renewalOnce starts the certificate renewal loop once (F72933).
+	renewalOnce sync.Once
 }
 
 // locationProxyTimeout bounds the wait for a location upstream's response
@@ -437,6 +444,8 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 					s.logger.Error("panic in onDomainChange", "panic", r)
 				}
 			}()
+			s.domainApplyMu.Lock()
+			defer s.domainApplyMu.Unlock()
 			// Admin and server share the same *config.Config pointer,
 			// so config.Domains is already updated. Sync all subsystems.
 			//
@@ -501,17 +510,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 
 			// Start HTTPS listener dynamically if a new SSL domain was added
 			// and HTTPS isn't running yet (synchronized inside startHTTPS, F72706).
-			for _, d := range domains {
-				if d.SSL.Mode == "auto" || d.SSL.Mode == "manual" {
-					if !s.hasHTTPS() {
-						s.logger.Info("SSL domain added — starting HTTPS listener")
-						if err := s.startHTTPS(); err != nil {
-							s.logger.Error("failed to start HTTPS", "error", err)
-						}
-					}
-					break
-				}
-			}
+			s.startTLSFor(domains)
 		})
 	}
 
@@ -1196,7 +1195,7 @@ func (s *Server) Start() error {
 			return joinOnErr(err)
 		}
 		s.logger.SafeGo("tls.obtain", func() { s.tlsMgr.ObtainCerts(s.ctx) })
-		s.tlsMgr.StartRenewal(s.ctx)
+		s.startRenewal()
 
 		// HTTP/3 (QUIC) listener on same port
 		if s.config.Global.HTTP3Enabled {
@@ -1333,6 +1332,31 @@ func (s *Server) startHTTP() error {
 	}()
 
 	return nil
+}
+
+// startTLSFor brings up what the first SSL domain needs when it arrives after
+// startup: the HTTPS listener and the certificate renewal loop.
+func (s *Server) startTLSFor(domains []config.Domain) {
+	for _, d := range domains {
+		if d.SSL.Mode != "auto" && d.SSL.Mode != "manual" {
+			continue
+		}
+		if !s.hasHTTPS() {
+			s.logger.Info("SSL domain added — starting HTTPS listener")
+			if err := s.startHTTPS(); err != nil {
+				s.logger.Error("failed to start HTTPS", "error", err)
+			}
+		}
+		s.startRenewal()
+		return
+	}
+}
+
+// startRenewal starts the certificate renewal loop unless it already runs. Only
+// Start used to do it, so certificates of a server that booted without an SSL
+// domain were never renewed (F72933).
+func (s *Server) startRenewal() {
+	s.renewalOnce.Do(func() { s.tlsMgr.StartRenewal(s.ctx) })
 }
 
 func (s *Server) hasHTTPS() bool {
@@ -1722,6 +1746,7 @@ func (s *Server) FetchFragment(host, path string, parentReq *http.Request) ([]by
 	}
 
 	result := rec.Result()
+	keepLateNoStore(result.Header, rec.Header())
 	body, readErr := io.ReadAll(result.Body)
 	result.Body.Close()
 	if readErr != nil {
@@ -2050,14 +2075,15 @@ func isAddrReachable(addr string) bool {
 	switch {
 	case strings.HasPrefix(addr, "unix:"):
 		network = "unix"
-		dialAddr = addr[5:]
+		dialAddr = strings.TrimPrefix(addr[5:], "//")
 	case strings.HasPrefix(addr, "/"):
 		network = "unix"
 	case strings.HasPrefix(addr, "tcp:"):
 		// "tcp:php:9000", the form the FastCGI client and the shipped
 		// configs use, was dialled with its prefix and always failed, so a
 		// live pool so named counted as down and the domain was moved off it.
-		dialAddr = addr[4:]
+		// The documented "tcp://host:port" is the same address (F72936).
+		dialAddr = strings.TrimPrefix(addr[4:], "//")
 	}
 	conn, err := net.DialTimeout(network, dialAddr, 2*time.Second)
 	if err != nil {

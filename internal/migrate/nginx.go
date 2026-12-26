@@ -40,6 +40,9 @@ type NginxConfig struct {
 type nginxUpstreamGroup struct {
 	Servers   []nginxUpstreamServer
 	Algorithm string
+	// FastCGI is the address a fastcgi_pass naming the group resolves to: its
+	// first usable server, unix sockets included (F72831).
+	FastCGI string
 }
 
 type nginxUpstreamServer struct {
@@ -69,11 +72,26 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading nginx config: %w", err)
 	}
-	groups := parseNginxUpstreams(string(data))
-	scanner := bufio.NewScanner(strings.NewReader(string(data)))
+	text := joinNginxStatements(string(data))
+	groups := parseNginxUpstreams(text)
+	scanner := bufio.NewScanner(strings.NewReader(text))
 	var configs []NginxConfig
 	var current *NginxConfig
 	var currentLoc *NginxLocation
+	var outerLocs []*NginxLocation // locations currentLoc is nested in, outermost first
+	skipDepth := 0                 // >0 while inside another block of a location
+
+	// closeLocation completes currentLoc and returns to the one around it.
+	closeLocation := func() {
+		var outer *NginxLocation
+		if n := len(outerLocs); n > 0 {
+			outer, outerLocs = outerLocs[n-1], outerLocs[:n-1]
+			scopeNestedLocation(currentLoc, outer)
+		}
+		current.Locations = append(current.Locations, *currentLoc)
+		current.Warnings = append(current.Warnings, locationWarnings(*currentLoc)...)
+		currentLoc = outer
+	}
 
 	inServer := false
 	inLocation := false
@@ -130,6 +148,7 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 			// at once ("…; } }").
 			serverLevel := !inLocation
 			inServer = false
+			skipDepth = 0
 			inLocation = false
 			if current != nil {
 				if serverLevel {
@@ -152,9 +171,9 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 							parseNginxLocationDirective(currentLoc, part)
 						}
 					}
-					current.Locations = append(current.Locations, *currentLoc)
-					current.Warnings = append(current.Warnings, locationWarnings(*currentLoc)...)
-					currentLoc = nil
+					for currentLoc != nil {
+						closeLocation()
+					}
 				}
 				configs = append(configs, *current)
 				current = nil
@@ -210,6 +229,38 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 
 		// Inside location block
 		if inLocation {
+			// Another block of the location (limit_except, types, ...): its
+			// directives are not the location's own (F72890).
+			if skipDepth > 0 {
+				skipDepth += openBraces - closeBraces
+				continue
+			}
+			if openBraces > 0 && (strings.HasSuffix(line, "{") || strings.HasSuffix(line, "}")) {
+				// A nested location is a location of its own. Read as part of
+				// the outer one, its "deny all" blocked the whole outer path,
+				// its closing brace ended the outer location and the rest of
+				// that became server directives (F72890).
+				if strings.HasPrefix(line, "location") {
+					mod, path := extractLocationModifierAndPath(line)
+					outerLocs = append(outerLocs, currentLoc)
+					currentLoc = &NginxLocation{Path: path, Modifier: mod}
+					if openBraces <= closeBraces {
+						end := strings.LastIndex(line, "}")
+						if open := strings.LastIndex(line[:end], "{"); open >= 0 {
+							for _, part := range strings.Split(line[open+1:end], ";") {
+								parseNginxLocationDirective(currentLoc, part)
+							}
+						}
+						closeLocation()
+					}
+					continue
+				}
+				if strings.HasPrefix(line, "limit_except") {
+					currentLoc.Warnings = append(currentLoc.Warnings, "limit_except block")
+				}
+				skipDepth = max(openBraces-closeBraces, 0)
+				continue
+			}
 			if closeBraces > 0 && openBraces == 0 {
 				// The block's last directive may share the closing-brace line
 				// ("proxy_pass http://backend; }", "deny all; }") — parse what
@@ -221,13 +272,12 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 						parseNginxLocationDirective(currentLoc, part)
 					}
 				}
-				// End of location block
-				inLocation = false
-				if current != nil && currentLoc != nil {
-					current.Locations = append(current.Locations, *currentLoc)
-					current.Warnings = append(current.Warnings, locationWarnings(*currentLoc)...)
+				// End of location block, and of the ones around it when their
+				// braces share the line
+				for ; closeBraces > 0 && currentLoc != nil; closeBraces-- {
+					closeLocation()
 				}
-				currentLoc = nil
+				inLocation = currentLoc != nil
 				continue
 			}
 
@@ -251,6 +301,56 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		}
 	}
 	return configs, nil
+}
+
+// joinNginxStatements returns text without comments and with every statement
+// that spans lines joined into one: nginx ends a directive at ";" and a block
+// header at "{", not at the line end. Read line by line, the names on the
+// second line of a server_name were lost, and a location whose "{" stands on
+// the next line had its directives applied to the whole server (F72891).
+func joinNginxStatements(text string) string {
+	var b strings.Builder
+	open := false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(stripNginxComment(line))
+		if line == "" {
+			continue
+		}
+		if open {
+			b.WriteByte(' ')
+		}
+		b.WriteString(line)
+		if open = !strings.ContainsAny(line[len(line)-1:], ";{}"); !open {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// scopeNestedLocation limits a regex location to what holds outside the
+// location around it. nginx tries it only for paths of the outer location; as a
+// location of its own it would apply to the whole site, so what it does is
+// reported instead of carried over. fastcgi_pass stays: it names the PHP address.
+func scopeNestedLocation(loc, outer *NginxLocation) {
+	if (loc.Modifier != "~" && loc.Modifier != "~*") || (outer.Path == "/" && (outer.Modifier == "" || outer.Modifier == "^~")) {
+		return
+	}
+	drop := func(directive string) {
+		loc.Warnings = append(loc.Warnings, directive+" (inside location "+outer.Path+")")
+	}
+	for _, d := range []struct {
+		name string
+		val  *string
+	}{{"proxy_pass", &loc.ProxyPass}, {"return", &loc.Return}, {"root", &loc.Root}, {"alias", &loc.Alias}} {
+		if *d.val != "" {
+			drop(d.name + " " + *d.val)
+			*d.val = ""
+		}
+	}
+	if loc.DenyAll {
+		drop("deny all")
+		loc.DenyAll = false
+	}
 }
 
 // ConvertToUWAS converts parsed NginxConfig blocks to UWAS Domain configs.
@@ -729,7 +829,8 @@ var nginxUpstreamStart = regexp.MustCompile(`^upstream\s+(\S+)\s*\{(.*)$`)
 
 // parseNginxUpstreams collects the "upstream NAME { server …; }" blocks of a
 // config (at any nesting, one-line or multi-line). A server marked down or
-// backup, and a unix: socket (the UWAS proxy dials TCP), is not carried over.
+// backup is not carried over, and a unix: socket only for fastcgi_pass (the UWAS
+// proxy dials TCP).
 func parseNginxUpstreams(text string) map[string]nginxUpstreamGroup {
 	groups := map[string]nginxUpstreamGroup{}
 	cur := ""
@@ -761,7 +862,14 @@ func parseNginxUpstreams(text string) map[string]nginxUpstreamGroup {
 			case "ip_hash":
 				g.Algorithm = "ip-hash"
 			case "server":
-				if srv, ok := parseNginxUpstreamServer(f[1:]); ok {
+				srv, ok := parseNginxUpstreamServer(f[1:])
+				if !ok {
+					continue
+				}
+				if g.FastCGI == "" {
+					g.FastCGI = srv.Address
+				}
+				if !strings.HasPrefix(srv.Address, "unix:") {
 					g.Servers = append(g.Servers, srv)
 				}
 			}
@@ -779,9 +887,6 @@ func parseNginxUpstreamServer(f []string) (nginxUpstreamServer, bool) {
 		return nginxUpstreamServer{}, false
 	}
 	srv := nginxUpstreamServer{Address: nginxUnquote(f[0]), Weight: 1}
-	if strings.HasPrefix(srv.Address, "unix:") {
-		return nginxUpstreamServer{}, false
-	}
 	for _, p := range f[1:] {
 		switch {
 		case p == "down" || p == "backup":
@@ -826,6 +931,10 @@ func nginxIfLine(line string) bool {
 func parseNginxServerDirective(cfg *NginxConfig, line string) {
 	if w := untranslatedAccessDirective(line); w != "" {
 		cfg.Warnings = append(cfg.Warnings, "server "+w)
+	}
+	// Closing a whole site has no equivalent either (F72889).
+	if nginxUnquote(extractDirective(line, "deny")) == "all" {
+		cfg.Warnings = append(cfg.Warnings, "server deny all")
 	}
 	if val := extractDirective(line, "server_name"); val != "" {
 		cfg.ServerNames = cfg.ServerNames[:0]
@@ -1061,6 +1170,10 @@ func buildPHPConfig(nc NginxConfig) config.PHPConfig {
 	for _, loc := range nc.Locations {
 		if loc.FastCGI != "" {
 			php.FPMAddress = loc.FastCGI
+			// UWAS talks to one FPM address, so a group gives its first server.
+			if g, found := nc.upstreams[loc.FastCGI]; found && g.FastCGI != "" {
+				php.FPMAddress = g.FastCGI
+			}
 			break
 		}
 	}

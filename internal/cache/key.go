@@ -119,7 +119,7 @@ func generateKey(r *http.Request, varyHeaders []string, varyByQuery bool) string
 			writeKeyPart(acceptEncodingClass(r.Header.Get(name)))
 			continue
 		}
-		writeKeyPart(r.Header.Get(name))
+		writeKeyPart(varyValue(r.Header, name))
 	}
 
 	// Copy the string before returning the Builder to the pool.
@@ -129,6 +129,13 @@ func generateKey(r *http.Request, varyHeaders []string, varyByQuery bool) string
 	result := strings.Clone(b.String())
 	builderPool.Put(b)
 	return result
+}
+
+// varyValue is a request header's whole field value for the key: a header sent
+// on several lines means the same as one line with the values joined (RFC 9110
+// section 5.3), and the backend sees all of them (F72872).
+func varyValue(h http.Header, name string) string {
+	return strings.Join(h.Values(name), ", ")
 }
 
 // acceptEncodingClass reduces an Accept-Encoding value to the coding the

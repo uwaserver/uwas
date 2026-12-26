@@ -413,7 +413,7 @@ var dockerVolumeOptions = map[string]bool{
 // validateNamedVolumeShape checks the "name:/container/path[:opts]" form the
 // dashboard asks for (#137). Without it a typo such as "data" (no container
 // path) is saved and only fails inside `docker run`, or silently becomes an
-// anonymous volume that --rm deletes with the container.
+// anonymous volume that is deleted with the container.
 func validateNamedVolumeShape(vol string) error {
 	parts := strings.Split(vol, ":")
 	if len(parts) < 2 || len(parts) > 3 {

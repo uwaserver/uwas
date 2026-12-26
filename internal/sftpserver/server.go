@@ -155,7 +155,7 @@ func (s *Server) Stop() {
 }
 
 // Shutdown stops accepting, closes the authenticated connections and waits
-// for every connection goroutine to finish. Waiting for clients to leave on
+// for every connection and session goroutine to finish. Waiting for clients to leave on
 // their own let one idle SFTP session hold UWAS's stop open indefinitely
 // (F67400); handshakes still in progress end within handshakeTimeout.
 func (s *Server) Shutdown() {
@@ -293,7 +293,11 @@ func (s *Server) handleConn(nConn net.Conn) {
 			continue
 		}
 
+		// Shutdown waits for the request a session is running, too. This
+		// goroutine still holds its own count, so Add cannot race Wait (F72942).
+		s.wg.Add(1)
 		go func() {
+			defer s.wg.Done()
 			defer sessions.Add(-1)
 			s.handleSession(ch, requests, sshConn.Permissions, sshConn.User())
 		}()

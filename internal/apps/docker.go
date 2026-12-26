@@ -20,6 +20,10 @@ import (
 // installed at all.
 const dockerProbeTimeout = 3 * time.Second
 
+// dockerRemoveTimeout bounds removing a container, so deleting an app does not
+// hang on a wedged daemon.
+const dockerRemoveTimeout = 30 * time.Second
+
 // containerName is the deterministic name we give docker so an operator
 // can `docker logs uwas-app-<name>` without consulting our records. The
 // prefix matters: it lets the operator distinguish UWAS-managed
@@ -76,12 +80,11 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 	}
 
 	cname := containerName(p.name)
-	// Best-effort prior cleanup. The container should already be gone
-	// thanks to --rm on the previous run, but an abrupt daemon kill
-	// (OOM, panic, sigkill) can leave a leftover named container that
-	// would make this `docker run` fail with "container name already
-	// in use". Force-removing it is harmless when nothing's there.
-	_ = exec.Command("docker", "rm", "-f", cname).Run()
+	// Best-effort prior cleanup. A container that exited on its own is kept
+	// for its log until now, and an abrupt daemon kill (OOM, panic, sigkill)
+	// can leave a running one; either would make this `docker run` fail with
+	// "container name already in use". Harmless when nothing's there.
+	removeContainer(cname)
 
 	containerPort := p.app.Docker.ContainerPort
 	if containerPort == 0 {
@@ -129,6 +132,7 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 	if p.stopped || p.stopCh != expectedStopCh {
 		m.mu.Unlock()
 		_ = exec.Command("docker", "stop", dockerID).Run()
+		removeContainer(dockerID)
 		return nil
 	}
 	p.dockerID = dockerID
@@ -166,9 +170,9 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 		var logsOut bytes.Buffer
 		logsCmd.Stdout = &logsOut
 		logsCmd.Stderr = &logsOut
-		_ = logsCmd.Run()
+		logsErr := logsCmd.Run()
 		tail := strings.TrimSpace(logsOut.String())
-		if tail == "" {
+		if tail == "" || logsErr != nil {
 			tail = "(no container output — check build log)"
 		}
 		m.mu.Lock()
@@ -176,17 +180,27 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 			p.dockerID = ""
 		}
 		m.mu.Unlock()
-		return fmt.Errorf("apps: %s: docker container exited within 500ms of start. Last log:\n%s",
-			p.name, tail)
+		return &exitedEarlyError{fmt.Sprintf("apps: %s: docker container exited within 500ms of start. Last log:\n%s",
+			p.name, tail)}
 	}
 	return nil
 }
 
+// removeContainer force-removes a container, by name or ID, with its anonymous
+// volumes. Best-effort: there may be none.
+func removeContainer(ref string) {
+	ctx, cancel := context.WithTimeout(context.Background(), dockerRemoveTimeout)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "docker", "rm", "-f", "-v", ref).Run()
+}
+
+// dockerRunArgs deliberately has no --rm: docker then deletes the container, and
+// its log with it, the moment it exits, so a failed start could only report "No
+// such container" (F72863). startDocker, Stop and Unregister remove it.
 func dockerRunArgs(p *process, cname, image string, containerPort int) ([]string, []int) {
 	args := []string{
 		"run", "-d",
 		"--name", cname,
-		"--rm",
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", p.port, containerPort),
 		"-e", fmt.Sprintf("PORT=%d", containerPort),
 	}
@@ -448,8 +462,8 @@ func (m *Manager) watchDocker(p *process, id string, stopCh <-chan struct{}) {
 	waitErr := waitCmd.Run()
 
 	// `docker wait` returns immediately after the container exits, or
-	// errors out if the container is unknown (e.g. we --rm'd it via
-	// our own stop path). Treat both as "container is no longer
+	// errors out if the container is unknown (e.g. our own stop path
+	// removed it). Treat both as "container is no longer
 	// running" and let stopCh / autoRestart decide next steps.
 
 	// All p.* state below is shared with readers (Stats, Instances, isRunning,
@@ -518,24 +532,13 @@ func (m *Manager) watchDocker(p *process, id string, stopCh <-chan struct{}) {
 			"app", p.name, "consecutive_crashes", restartCount, "delay", delay)
 	}
 
-	backoff := time.NewTimer(delay)
-	select {
-	case <-stopCh:
-		backoff.Stop()
-		return
-	case <-backoff.C:
-	}
-	if err := m.startDocker(p, stopCh); err != nil && m.logger != nil {
-		m.logger.Error("apps: docker auto-restart failed", "app", p.name, "error", err)
-	}
+	m.autoRestart(p, stopCh, delay, m.startDocker)
 }
 
 // stopDockerLocked tears down the container. Caller MUST hold
-// m.mu.Lock(). The --rm flag on `docker run` means the container
-// removes itself on exit, so `docker stop` is sufficient — we don't
-// need a follow-up `docker rm`. Best-effort: if stop fails (e.g.
-// container already gone) we still clear dockerID so subsequent
-// state checks report stopped.
+// m.mu.Lock(). Best-effort: if stop fails (e.g. container already
+// gone) we still clear dockerID so subsequent state checks report
+// stopped.
 func (m *Manager) stopDockerLocked(p *process) error {
 	if p.dockerID == "" {
 		return nil
@@ -569,4 +572,6 @@ func (m *Manager) stopDockerContainer(name, id string) {
 	} else if m.logger != nil {
 		m.logger.Info("apps: docker container stopped", "app", name, "container", cname)
 	}
+	// By ID: a newer Start may already own the name.
+	removeContainer(id)
 }

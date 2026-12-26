@@ -77,8 +77,12 @@ func (s *CertStorage) Save(domain string, cert *tls.Certificate, keyPEM, certPEM
 	// Keep the pair being replaced under .prev names for the two renames
 	// below; a crash between them leaves a new key beside the old cert, and
 	// Load falls back to this pair instead of losing the certificate (F8500).
+	// A pair such a crash already left mismatched is not kept: it would take the
+	// place of the good .prev pair (F72913).
 	prevKey, prevCert := keyPath+prevSuffix, certPath+prevSuffix
-	_ = linkPrev(keyPath, prevKey) && linkPrev(certPath, prevCert)
+	if _, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
+		_ = linkPrev(keyPath, prevKey) && linkPrev(certPath, prevCert)
+	}
 	if err := os.Rename(keyTmp, keyPath); err != nil {
 		return fmt.Errorf("write key: %w", err)
 	}

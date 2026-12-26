@@ -153,6 +153,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	}
 
 	hdrs := result.Header.Clone()
+	keepLateNoStore(hdrs, rec.Header())
 	if hdrs.Get("Content-Encoding") != "" {
 		// The handler already encoded this body; it cannot enter the
 		// canonical plaintext cache used by the compression middleware.
@@ -185,6 +186,16 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 		Tags:        job.tags,
 		ESITemplate: isESI,
 	})
+}
+
+// keepLateNoStore copies into hdrs, the headers as the response started, a
+// no-store set on the live ones after that: a proxy marks a response the
+// upstream broke off this way, and the partial body was cached without it
+// (F72932).
+func keepLateNoStore(hdrs, live http.Header) {
+	if cc := live.Get("Cache-Control"); strings.Contains(cc, "no-store") {
+		hdrs.Set("Cache-Control", cc)
+	}
 }
 
 // prepareCacheEntry is the part of storing a response that both the request

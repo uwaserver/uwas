@@ -108,7 +108,7 @@ func TestDumpWithoutRemoteSettingsIsUnchanged(t *testing.T) {
 	}
 	got := readRecord(t, rec)
 	lines := strings.Split(strings.TrimSpace(got), "\n")
-	want := []string{"--single-transaction", "--quick", "wp_site", "MYSQL_PWD="}
+	want := []string{"--single-transaction", "--quick", "--routines", "--events", "wp_site", "MYSQL_PWD="}
 	if len(lines) != len(want) {
 		t.Fatalf("argv/env = %q, want %q", lines, want)
 	}

@@ -27,6 +27,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Auto-block: connections from IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) are tracked and blocked under the IPv4 address, so lookups and unblocking find them (F72759).
 - Resource limits: a domain name that is empty, `.` or `..` can no longer address a cgroup outside the domain's own (F72761).
 - SFTP accounts: SSH keys are added, listed and revoked in the right `authorized_keys` when the web directory is given with a trailing slash; a revoke silently missed the file (F72762).
+- Cache: after two failed Redis attempts in a row, a late reply could be taken for the next lookup, so one URL's cached page was served for another (F72870).
+- Cache: a `vary_by_headers` header sent on several lines is keyed by its whole value; its response landed in another variant's entry (F72872).
+- Rewrite rules: an encoded question mark (`%3F`) in the request path stays part of the path. It cut the rewritten path short, so a rule adding `.html` could be made to serve another file (F72900).
+- Domains: overlapping domain changes and reloads are applied one at a time; an older domain list could undo a newer security setting such as `ip_blacklist` (F72929).
+- Proxy: visitors who close a slow page, or whose upload is cut off or too large, no longer open the site's circuit breaker for everyone. Broken uploads are answered 400 or 413 instead of 502 (F72937, F72959).
+- Settings: removing, adding or moving a webhook or domain in the raw config editor no longer gives the others their neighbour's secret. A masked value that matches no stored secret is refused instead of being saved as the secret (F72839).
+- Settings: the raw config view also masks webhook headers in lists not indented below `webhooks:`, secrets that are the first key of a list item, and secrets with a quoted key (F72841).
+- Config: removing or reordering webhooks no longer writes `${VAR}` secrets to `uwas.yaml` in clear text (F72962).
+- WordPress: Fix Permissions no longer makes `wp-config.php` world-readable while it runs (F72952).
+- cPanel import: imported sites belong to the web account, so PHP can write to them; file modes are kept (a 0600 `wp-config.php` became readable by everyone), and links left out are listed (F72892).
+- PHP: the shared php-fpm process no longer inherits UWAS's own environment, such as the admin API key and DNS tokens (F72941).
+- PHP: a base `php.ini` ending in a `[HOST=]` or `[PATH=]` section no longer limits a site's `open_basedir`, `disable_functions` and overrides to that host or path (F72939).
+- PHP: starting a site while its previous worker is being stopped no longer loses its CPU, memory and process limits, and stopped sites leave no cgroup behind (F72940).
 
 ### Added
 
@@ -74,6 +87,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Watchdog: a zero or negative timeout falls back to the default instead of failing every probe (F72760).
 - Rewrite rules: a leading negative lookahead applies only to its own alternative, and a character class starting with `]` is parsed correctly (F72763).
 - SFTP: a missing `Subsystem sftp` line is no longer added inside a `Match` block, which sshd refuses (F72764).
+- Proxy: a response the upstream cuts short is aborted instead of being delivered as complete, for proxy domains and `proxy_pass` locations, and is never cached, also not by background refresh or ESI (F72879, F72931, F72932).
+- Proxy: a backend that times out on connect fails over to the next one, and so do HTTP/3 and streamed requests when a backend refuses the connection (F72880, F72961).
+- Proxy: `ws://` and `wss://` upstreams serve ordinary requests, health checks and mirroring (F72960).
+- PHP: `fpm_address: tcp://host:port` works and is recognised as reachable at startup (F72881, F72936).
+- PHP: the body of a GET or HEAD request reaches the script (F72882).
+- PHP: idle FastCGI connections are closed on time on sites without traffic; each kept a php-fpm worker busy (F72883).
+- TLS: certificates are renewed on servers that got their first SSL domain while running (F72933).
+- TLS: a reload that adds an SSL domain obtains its certificate and starts HTTPS (F72934).
+- TLS: a certificate uploaded while an ACME order for the same host is running is no longer replaced when the order completes (F72909).
+- TLS: an on-demand host refused because the per-minute limit was used up is tried again in the next minute instead of being backed off like a failed order (F72910).
+- TLS: two domain changes applied at the same time no longer leave a client-certificate domain rejecting every client (F72912).
+- TLS: saving a renewed certificate that is interrupted twice in a row no longer loses the last working pair (F72913).
+- Cache: purging and expiry cleanup work when `cache.disk_path` is a symlink; purged pages were served again from disk (F72869).
+- Cache: "Purge all" works when the disk cache directory is a mount point or its parent is not writable; a full cache stored nothing more afterwards (F72871).
+- Cache: when a refreshed page no longer fits the disk cache limit, its older copy is dropped instead of being served again later (F72911).
+- Static files: a file replaced by one with the same size and modification time is served with its new content (F72873).
+- Compression: 304 and uncompressed responses also carry `Vary: Accept-Encoding` (F72902).
+- Rewrite rules: `[R=404]` and other 4xx/5xx statuses refuse the request with that status; they redirected the client to the same URL in a loop (F72901).
+- Rewrite rules: a redirect encodes `#`, `%`, `?` and spaces taken from the request path again, unless `[NE]` is set (F72899).
+- Rewrite rules: `%{HTTP:Host}`, `%{TIME}` and the `%{TIME_*}` variables have their values; they were always empty (F72903).
+- Access log: per-domain logs record every answer, including cache hits, redirects, blocked and aborted requests; expect larger files (F72935).
+- Metrics: HEAD responses count 0 bytes in metrics, analytics and logs (F72930).
+- Analytics: clicks inside a site opened on its `www` (or apex) name no longer list the site as its own referrer (F72850).
+- AI tools: `domain_get` returns the site, not a `www` redirect record listed before it; `performance` reports request rate, throughput and latency percentiles, and `cache_stats` memory use, as documented (F72849, F72851).
+- Backups: dumps include stored procedures, functions and events. If the dump account lacks the rights for them, the backup is made without them and a warning says so (F72921).
+- Backups: database accounts work right after a full restore (F72922).
+- Backups: restoring a remote backup no longer fails when the database import takes longer than five minutes (F72924).
+- Backups: a missing S3 or SFTP backup is reported as not found, and a failed SFTP read as an error instead of a shorter archive (F72920).
+- Backups: SFTP backups are listed and pruned when `remote_path` is a symlink (F72919).
+- Backups: a domain backup fails instead of silently leaving out an unreadable web root or config (F72926).
+- Database: PostgreSQL containers can be exported (F72923).
+- Database: a refused database password no longer leaves an empty database that blocks the retry (F72925).
+- Site clone and migration: every active `DB_*` define in `wp-config.php` is rewritten, whatever its form, and a config without a `DB_NAME` define is reported. The clone kept using the source site's database while reporting success (F72830).
+- Site clone: setting `WP_HOME`/`WP_SITEURL` no longer damages the code around an existing define in `wp-config.php` (F72829).
+- `uwas migrate nginx`: nested locations are read as locations of their own, directives and block headers that span lines are read whole, a server-level `deny all` is reported as not migrated, and a `fastcgi_pass` naming an upstream block becomes its first usable server (F72831, F72889, F72890, F72891).
+- DNS: a record with an automatic TTL gets the provider's default (300 s on Route53) instead of one second on Route53, Hetzner and DigitalOcean (F72893).
+- WordPress: a failed write (for example a full disk) while changing settings no longer destroys `wp-config.php` or `.htaccess` (F72950).
+- WordPress: turning debug mode on or off also replaces numeric and quoted `WP_DEBUG` defines, which kept the old setting in effect (F72949).
+- WordPress: installs on long domain names no longer fail on MySQL because the generated database user exceeds 32 characters (F72951).
+- File manager: a failed save or upload no longer leaves a truncated new file in the site (F72953).
+- Applications: when an app crashes, child processes it leaves behind are stopped before the restart; they kept the port and no Stop could reach them (F72859).
+- Applications: an automatic restart that cannot start the app (for example while Docker itself restarts) is retried with backoff instead of leaving the app down for good (F72860).
+- Applications: an app deleted while the configuration reloads no longer comes back (F72861), and its deploy history no longer passes to an app re-created under the same name (F72840).
+- Applications: a Docker app that exits right after starting reports its container log. Its stopped container is kept until the next start, stop or delete (F72863).
+- Applications: stopping an app while it is starting no longer leaves a zombie process (F72862).
+- Cron monitor: sites on a specific port keep their own job history (F72963).
+- SFTP: shutdown waits for a file operation in progress (F72942).
 
 ## [0.11.45] - 2026-12-07
 

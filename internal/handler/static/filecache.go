@@ -23,8 +23,9 @@ import (
 // pre-compressed variants and domains that deliberately cache nothing.
 //
 // Staleness is bounded by revalidateAfter: once an entry is older than that,
-// a single Stat confirms size and mtime before the bytes are reused, and a
-// changed file is dropped. Inside that window a hit costs no syscall at all.
+// a single Stat confirms identity, size and mtime before the bytes are reused,
+// and a changed file is dropped. Inside that window a hit costs no syscall at
+// all.
 type fileCache struct {
 	maxFileSize int64
 	maxBytes    int64
@@ -49,6 +50,8 @@ type fileEntry struct {
 	body    []byte
 	size    int64
 	modTime time.Time
+	// file identifies the file the bytes were read from; nil when unknown.
+	file os.FileInfo
 
 	// checkedAt is the unix-nano time of the last successful revalidation.
 	// Atomic because several requests can decide to revalidate at once and
@@ -93,7 +96,7 @@ func (fc *fileCache) get(path string, info os.FileInfo) *fileEntry {
 	// The caller often already holds a fresh FileInfo from ResolveRequest. When
 	// it does, trust it over the clock: it is strictly better evidence.
 	if info != nil {
-		if info.Size() != e.size || !info.ModTime().Equal(e.modTime) {
+		if !e.matches(info) {
 			fc.remove(path, e)
 			return nil
 		}
@@ -105,12 +108,21 @@ func (fc *fileCache) get(path string, info os.FileInfo) *fileEntry {
 		return e
 	}
 	st, err := os.Stat(path)
-	if err != nil || st.Size() != e.size || !st.ModTime().Equal(e.modTime) {
+	if err != nil || !e.matches(st) {
 		fc.remove(path, e)
 		return nil
 	}
 	e.checkedAt.Store(time.Now().UnixNano())
 	return e
+}
+
+// matches reports whether info still describes the cached file. Size and mtime
+// alone miss a file replaced by another with the same ones, as a deploy that
+// preserves or pins mtimes does, and the old bytes were served until the entry
+// was evicted (F72873).
+func (e *fileEntry) matches(info os.FileInfo) bool {
+	return info.Size() == e.size && info.ModTime().Equal(e.modTime) &&
+		(e.file == nil || os.SameFile(e.file, info))
 }
 
 // put stores a file. Oversized files are skipped rather than evicting the

@@ -56,6 +56,7 @@ func NewUpstreamPool(upstreams []UpstreamConfig) *UpstreamPool {
 		if err != nil || parsed.Host == "" {
 			continue
 		}
+		parsed.Scheme = httpScheme(parsed.Scheme)
 		b := &Backend{
 			URL:    parsed,
 			Weight: u.Weight,
@@ -66,6 +67,20 @@ func NewUpstreamPool(upstreams []UpstreamConfig) *UpstreamPool {
 		pool.backends = append(pool.backends, b)
 	}
 	return pool
+}
+
+// httpScheme maps a WebSocket scheme to the HTTP scheme it is an upgrade of
+// (RFC 6455 §3); the transports know only the latter. Configurations may name a
+// backend ws:// or wss://, and ordinary requests and health probes reach that
+// backend too (F72960).
+func httpScheme(scheme string) string {
+	switch scheme {
+	case "ws":
+		return "http"
+	case "wss":
+		return "https"
+	}
+	return scheme
 }
 
 // UpstreamConfig is the config input for an upstream.

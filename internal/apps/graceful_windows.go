@@ -47,3 +47,7 @@ func gracefulKill(cmd *exec.Cmd, _ string) error {
 	}
 	return nil
 }
+
+// killLeftoverGroup does nothing on Windows: taskkill finds a tree only through
+// its root process, which has exited by now.
+func killLeftoverGroup(_ *exec.Cmd, _ string) {}

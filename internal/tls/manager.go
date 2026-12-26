@@ -43,6 +43,7 @@ type Manager struct {
 	config      config.ACMEConfig
 	storage     *CertStorage
 	logger      *logger.Logger
+	updateMu    sync.Mutex // serializes UpdateDomains
 	domainsMu   sync.RWMutex
 	domains     []config.Domain
 	// policyRouter resolves an SNI name to the domain whose TLS policy
@@ -125,6 +126,10 @@ const (
 	onDemandBackoffMax     = time.Hour
 	maxOnDemandFailTracked = 4096
 )
+
+// errOnDemandBudget is a handshake refused because the on-demand orders of the
+// current minute are used up.
+var errOnDemandBudget = errors.New("on-demand rate limit exceeded")
 
 type onDemandFailure struct {
 	until    time.Time
@@ -486,7 +491,9 @@ func (m *Manager) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, 
 		cert, err := m.obtainOnDemandCert(obtainCtx, name)
 		if err != nil {
 			m.logger.Error("on-demand cert failed", "domain", name, "error", err)
-			if !errors.Is(err, context.Canceled) { // a dropped handshake is not the CA's verdict
+			// Neither a dropped handshake nor a refusal by the budget, which makes
+			// no order (F72910), is the CA's verdict.
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, errOnDemandBudget) {
 				m.recordOnDemandFailure(name)
 			}
 			return nil, err
@@ -876,11 +883,14 @@ func (m *Manager) issueFlight(ctx context.Context, host string, names []string, 
 				return cert.(*tls.Certificate), nil
 			}
 		}
+		if cert := m.configuredManualCert(host); cert != nil {
+			return cert, nil // the domain became manual since this was queued
+		}
 
 		// Rate-limit on-demand issuance once per coalesced flight, not once per
 		// concurrent handshake (F72726).
 		if rateLimitOnDemand && !m.onDemandAllow() {
-			return nil, fmt.Errorf("on-demand rate limit exceeded for %s", host)
+			return nil, fmt.Errorf("%w for %s", errOnDemandBudget, host)
 		}
 
 		var cert *tls.Certificate
@@ -897,6 +907,17 @@ func (m *Manager) issueFlight(ctx context.Context, host string, names []string, 
 		// OCSP staple (best-effort)
 		m.stapleOCSP(cert, host)
 
+		// The order takes seconds to minutes. A certificate the operator
+		// configured meanwhile stays: storing this one replaced it in memory and,
+		// when uploaded, on disk, where both use one directory (F72909).
+		// manualMu keeps LoadManualCerts out until the pair is stored.
+		m.manualMu.Lock()
+		defer m.manualMu.Unlock()
+		if manual := m.configuredManualCert(host); manual != nil {
+			m.logger.Warn("domain switched to a manual certificate during its ACME order; the new certificate is not used", "domain", host)
+			return manual, nil
+		}
+
 		// Store in memory
 		m.certs.Store(host, cert)
 		m.manualCerts.Delete(host)
@@ -909,6 +930,22 @@ func (m *Manager) issueFlight(ctx context.Context, host string, names []string, 
 		m.logger.Info("certificate obtained", "domain", host)
 		return cert, nil
 	}
+}
+
+// configuredManualCert returns the loaded certificate of a host whose domain is
+// ssl.mode manual, or nil. One held over after a switch to auto does not count.
+func (m *Manager) configuredManualCert(host string) *tls.Certificate {
+	cert, ok := m.manualCerts.Load(host)
+	if !ok {
+		return nil
+	}
+	m.domainsMu.RLock()
+	owner := tlsOwner(m.policyRouter, m.domains, host)
+	m.domainsMu.RUnlock()
+	if owner == nil || owner.SSL.Mode != "manual" {
+		return nil
+	}
+	return cert.(*tls.Certificate)
 }
 
 func (m *Manager) onDemandBackedOff(host string) bool {
@@ -1157,6 +1194,11 @@ func (m *Manager) renewOne(ctx context.Context, c renewalCandidate) {
 
 // UpdateDomains updates the domain list (for hot reload).
 func (m *Manager) UpdateDomains(domains []config.Domain) {
+	// One update at a time: an older one finishing last left its allowlist and
+	// client CA pools beside the newer domain list (F72912).
+	m.updateMu.Lock()
+	defer m.updateMu.Unlock()
+
 	allowlist := buildDomainAllowlist(domains)
 	m.domainsMu.Lock()
 	m.domains = cloneTLSManagedDomains(domains)

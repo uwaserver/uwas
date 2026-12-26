@@ -15,12 +15,13 @@ import (
 var opIdleTimeout = 5 * time.Minute
 
 // newIdleContext returns a context that is cancelled once idle has passed
-// without touch being called, a touch func that restarts the countdown, and a
-// cancel func that releases the timer.
-func newIdleContext(parent context.Context, idle time.Duration) (context.Context, func(), context.CancelFunc) {
+// without touch being called, a touch func that restarts the countdown, a hold
+// func that suspends it until the next touch, and a cancel func that releases
+// the timer.
+func newIdleContext(parent context.Context, idle time.Duration) (ctx context.Context, touch, hold func(), stop context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	timer := time.AfterFunc(idle, cancel)
-	return ctx, func() { timer.Reset(idle) }, func() {
+	return ctx, func() { timer.Reset(idle) }, func() { timer.Stop() }, func() {
 		timer.Stop()
 		cancel()
 	}

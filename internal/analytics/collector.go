@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/domainutil"
 )
 
 // Collector tracks per-domain analytics: page views, unique IPs,
@@ -186,7 +187,8 @@ func (c *Collector) RecordFull(host, path, remoteAddr, referrer, userAgent strin
 			stats.Referrers = make(map[string]int64)
 		}
 		ref, refOK := statsHost(extractRefDomain(referrer))
-		if refOK && ref != "" && ref != host {
+		// The site's own www/apex twin is not a referrer either (F72850).
+		if refOK && ref != "" && domainutil.CanonicalDomainHostname(ref) != domainutil.CanonicalDomainHostname(host) {
 			if _, ok := stats.Referrers[ref]; ok || len(stats.Referrers) < maxDistinct {
 				stats.Referrers[ref]++
 			}

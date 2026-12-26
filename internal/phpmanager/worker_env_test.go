@@ -23,6 +23,13 @@ func TestPHPWorkersDoNotInheritUWASSecrets(t *testing.T) {
 			}
 			return func() { _ = m.StopDomain("tenant.test") }, m.StartDomain("tenant.test")
 		},
+		// F72941: the php-fpm master inherited all of it.
+		"StartFPM php-fpm": func(m *Manager) (func(), error) {
+			t.Setenv("TMPDIR", t.TempDir()) // startFPMDaemon writes its config there
+			m.installations[0].Binary = "/x/php-fpm"
+			m.installations[0].SAPI = "fpm-fcgi"
+			return func() { _ = m.StopFPM("8.4") }, m.StartFPM("8.4", "127.0.0.1:9000")
+		},
 		"StartFPM": func(m *Manager) (func(), error) {
 			return func() { _ = m.StopFPM("8.4") }, m.StartFPM("8.4", "127.0.0.1:0")
 		},
@@ -55,7 +62,11 @@ func TestPHPWorkersDoNotInheritUWASSecrets(t *testing.T) {
 			if strings.Contains(env, "UWAS_ADMIN_KEY=") {
 				t.Error("UWAS_ADMIN_KEY reached the PHP worker environment")
 			}
-			for _, want := range []string{"PHP_FCGI_CHILDREN=8", "LANG=C.UTF-8", "PATH="} {
+			wants := []string{"LANG=C.UTF-8", "PATH="}
+			if m.installations[0].SAPI == "cgi-fcgi" {
+				wants = append(wants, "PHP_FCGI_CHILDREN=8")
+			}
+			for _, want := range wants {
 				if !strings.Contains(env, want) {
 					t.Errorf("worker environment is missing %q", want)
 				}

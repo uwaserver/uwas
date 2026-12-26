@@ -2,6 +2,7 @@ package apps
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -199,12 +200,16 @@ func (m *Manager) Store() *Store { return m.store }
 // invalid schema, name mismatch). A non-nil error in the third return
 // is a fatal-to-the-call problem (e.g. apps.d unreadable).
 func (m *Manager) LoadAll() ([]*App, []error, error) {
+	// Read under m.mu, which Unregister and Register's swap also hold: with a
+	// list read before the lock, an app deleted meanwhile was registered again
+	// and started by the StartAll that follows a config reload (F72861).
+	m.mu.Lock()
 	apps, skipErrs, err := m.store.Load()
 	if err != nil {
+		m.mu.Unlock()
 		return nil, skipErrs, err
 	}
 
-	m.mu.Lock()
 	for _, a := range apps {
 		if _, exists := m.procs[a.Name]; exists {
 			// Existing process: refresh the immutable snapshot only.
@@ -403,16 +408,21 @@ func (m *Manager) Unregister(name string) error {
 	// Grace window outside m.mu, as in Register (F68800).
 	m.mu.Lock()
 	existing := m.procs[name]
+	isDocker := existing != nil && existing.runtimeKind == RuntimeDocker
 	m.mu.Unlock()
 	if existing != nil {
 		_ = m.stop(existing)
 	}
+	if isDocker {
+		removeContainer(containerName(name)) // an exited one kept for its log (F72863)
+	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if p, ok := m.procs[name]; ok {
 		m.stopLocked(p) // already down unless restarted meanwhile
 		delete(m.procs, name)
 	}
-	m.mu.Unlock()
+	// Still under m.mu, so a concurrent LoadAll sees both or neither (F72861).
 	return m.store.Delete(name)
 }
 
@@ -1134,6 +1144,9 @@ func (m *Manager) startNative(p *process, expectedStopCh <-chan struct{}) error 
 	// process pointer and orphan the one holding the port.
 	if p.stopped || p.stopCh != expectedStopCh {
 		m.mu.Unlock()
+		// No monitor will wait on it: reap it here, or it stays a zombie that
+		// gracefulKill also takes for a live process (F72862).
+		go func() { _ = cmd.Wait() }()
 		_ = gracefulKill(cmd, p.name)
 		if logFile != nil {
 			_ = logFile.Close()
@@ -1182,8 +1195,8 @@ func (m *Manager) startNative(p *process, expectedStopCh <-chan struct{}) error 
 		if tail == "" {
 			tail = "(no log output)"
 		}
-		return fmt.Errorf("apps: %s: process exited within 500ms of start — startup error. Log tail:\n%s",
-			p.name, tail)
+		return &exitedEarlyError{fmt.Sprintf("apps: %s: process exited within 500ms of start — startup error. Log tail:\n%s",
+			p.name, tail)}
 	}
 	return nil
 }
@@ -1232,8 +1245,17 @@ func (m *Manager) monitorNative(p *process, cmd *exec.Cmd, logFile *os.File, sto
 		return
 	}
 	waitErr := cmd.Wait()
+	exitedAt := time.Now()
 	if logFile != nil {
 		_ = logFile.Close()
+	}
+	select {
+	case <-stopCh: // Stop is taking the whole group down itself
+	default:
+		// Only the shell is waited on. Children it left behind (node under a
+		// killed npm) hold the port the restart needs, and once p.cmd is cleared
+		// no Stop could reach them (F72859).
+		killLeftoverGroup(cmd, p.name)
 	}
 
 	select {
@@ -1267,11 +1289,10 @@ func (m *Manager) monitorNative(p *process, cmd *exec.Cmd, logFile *os.File, sto
 	// the previous start means we're crash-looping; escalate the
 	// backoff and increment the counter. A longer uptime means the
 	// app recovered, so reset.
-	now := time.Now()
-	uptime := now.Sub(p.startedAt)
+	uptime := exitedAt.Sub(p.startedAt)
 	if uptime < crashloopHealthyWindow {
 		p.restartCount++
-		p.lastCrashAt = now
+		p.lastCrashAt = exitedAt
 	} else {
 		p.restartCount = 0
 	}
@@ -1296,23 +1317,69 @@ func (m *Manager) monitorNative(p *process, cmd *exec.Cmd, logFile *os.File, sto
 			"app", p.name, "consecutive_crashes", restartCount, "delay", delay)
 	}
 
-	backoff := time.NewTimer(delay)
-	select {
-	case <-stopCh:
-		backoff.Stop()
-		return
-	case <-backoff.C:
-	}
-	if stopCh == nil {
-		return
-	}
-	select {
-	case <-stopCh:
-		return
-	default:
-	}
-	if err := m.startNative(p, stopCh); err != nil && m.logger != nil {
-		m.logger.Error("apps: auto-restart failed", "app", p.name, "error", err)
+	m.autoRestart(p, stopCh, delay, m.startNative)
+}
+
+// exitedEarlyError is a start whose process or container ran but exited within
+// the liveness probe. Its monitor is already running and owns the next restart.
+type exitedEarlyError struct{ msg string }
+
+func (e *exitedEarlyError) Error() string { return e.msg }
+
+// autoRestart starts a crashed app again after delay. A start that fails before
+// there is anything to monitor (`docker run` while dockerd restarts, a fork
+// failure) counts as another crash and is retried with the same backoff and
+// limit; it used to end supervision, leaving the app down with no sign that
+// the supervisor had given up (F72860).
+func (m *Manager) autoRestart(p *process, stopCh <-chan struct{}, delay time.Duration, start func(*process, <-chan struct{}) error) {
+	for {
+		backoff := time.NewTimer(delay)
+		select {
+		case <-stopCh:
+			backoff.Stop()
+			return
+		case <-backoff.C:
+		}
+		if stopCh == nil {
+			return
+		}
+		select {
+		case <-stopCh:
+			return
+		default:
+		}
+		err := start(p, stopCh)
+		if err == nil {
+			return
+		}
+		if m.logger != nil {
+			m.logger.Error("apps: auto-restart failed", "app", p.name, "error", err)
+		}
+		var exited *exitedEarlyError
+		if errors.As(err, &exited) {
+			return
+		}
+
+		m.mu.Lock()
+		if p.stopped || p.stopCh != stopCh {
+			m.mu.Unlock()
+			return
+		}
+		p.restartCount++
+		p.lastCrashAt = time.Now()
+		restartCount := p.restartCount
+		p.crashloopGave = restartCount >= crashloopMaxRestarts
+		gaveUp := p.crashloopGave
+		m.mu.Unlock()
+		if gaveUp {
+			if m.logger != nil {
+				m.logger.Error("apps: giving up auto-restart after repeated failed starts",
+					"app", p.name, "consecutive_failures", restartCount,
+					"hint", "fix the underlying issue and click Start in the dashboard")
+			}
+			return
+		}
+		delay = computeBackoff(restartCount)
 	}
 }
 

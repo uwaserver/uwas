@@ -8,8 +8,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -1175,10 +1177,8 @@ func TestSFTPDeleteInvalidFilename(t *testing.T) {
 	}
 }
 
-// TestSFTPDownloadRunError covers the Download path where the remote `cat`
-// reports a non-existent file via a non-zero exit status when the reader is
-// drained. The error surfaces on read/close, not on Download itself, so we
-// validate the round trip completes and yields empty content for a missing file.
+// TestSFTPDownloadMissingFile: a missing remote file is reported by Download
+// itself, not handed out as an empty archive (F72920).
 func TestSFTPDownloadMissingFile(t *testing.T) {
 	storageDir := t.TempDir()
 	host, port, cleanup := startTestSSHServer(t, storageDir)
@@ -1186,13 +1186,11 @@ func TestSFTPDownloadMissingFile(t *testing.T) {
 
 	p := NewSFTPProvider(host, port, "testuser", "", "testpass", "/backups", true)
 	rc, err := p.Download(context.Background(), "missing.tar.gz")
-	if err != nil {
-		t.Fatalf("Download setup error: %v", err)
+	if err == nil {
+		rc.Close()
 	}
-	data, _ := io.ReadAll(rc)
-	rc.Close()
-	if len(data) != 0 {
-		t.Errorf("expected empty content for missing file, got %d bytes", len(data))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Download of a missing file: err = %v, want fs.ErrNotExist", err)
 	}
 }
 
