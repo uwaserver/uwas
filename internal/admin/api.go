@@ -1099,7 +1099,11 @@ func (s *Server) handleCachePurge(w http.ResponseWriter, r *http.Request) {
 		s.recordAuditR(r, "cache.purge", scope, true)
 		jsonResponse(w, CachePurgeResponse{Status: "purged", Tag: tag, Host: req.Host, Count: count})
 	} else {
-		s.cache.PurgeAll()
+		if err := s.cache.PurgeAll(); err != nil {
+			s.recordAuditR(r, "cache.purge", "all: "+err.Error(), false)
+			jsonError(w, "cache not fully purged: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 		s.recordAuditR(r, "cache.purge", "all", true)
 		jsonResponse(w, map[string]string{"status": "all purged"})
 	}

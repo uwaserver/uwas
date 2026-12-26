@@ -915,7 +915,7 @@ func TestSendWebhookRedirectAllowed(t *testing.T) {
 	defer final.Close()
 
 	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, final.URL, http.StatusFound)
+		http.Redirect(w, r, final.URL, http.StatusTemporaryRedirect)
 	}))
 	defer src.Close()
 

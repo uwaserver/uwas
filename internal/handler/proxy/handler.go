@@ -20,6 +20,7 @@ import (
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
 	"github.com/uwaserver/uwas/internal/router"
+	"golang.org/x/net/http/httpguts"
 )
 
 // Handler handles reverse proxy requests with load balancing.
@@ -500,7 +501,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			if len(body) > 0 {
 				ctx.Response.Write(body)
 			}
-			copyTrailers(ctx.Response.Header(), resp.Trailer)
+			ForwardTrailers(ctx.Response.Header(), resp.Trailer)
 		} else {
 			// Streaming mode (default): pipe upstream → client directly.
 			// Unknown-length and event-stream bodies are flushed per write,
@@ -519,7 +520,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			}
 			// Trailers (e.g. gRPC's grpc-status) are only populated once
 			// the body has been read to EOF.
-			copyTrailers(ctx.Response.Header(), resp.Trailer)
+			ForwardTrailers(ctx.Response.Header(), resp.Trailer)
 			resp.Body.Close()
 			backend.ActiveConns.Add(-1)
 			cancel() // safe now — body fully consumed
@@ -629,13 +630,23 @@ func mergeVary(h http.Header, upstream []string) {
 	}
 }
 
-// copyTrailers forwards upstream response trailers to the client using the
-// net/http TrailerPrefix convention, which works after WriteHeader for both
-// HTTP/1.1 chunked and HTTP/2 responses.
-func copyTrailers(dst http.Header, trailer http.Header) {
-	for key, vals := range trailer {
-		for _, v := range vals {
-			dst.Add(http.TrailerPrefix+key, v)
+// ForwardTrailers sends on the upstream's trailers (gRPC's grpc-status), which
+// are known once the body has been read, using net/http's TrailerPrefix so they
+// work after WriteHeader. Hop-by-hop fields and names a trailer must not carry
+// (RFC 9110 section 6.5.1) are left out: a client merging them would change
+// framing, caching or authentication after the fact (F72983, F73022).
+func ForwardTrailers(dst, trailer http.Header) {
+	if len(trailer) == 0 {
+		return
+	}
+	trailer = trailer.Clone()
+	removeHopByHop(trailer)
+	for k, vv := range trailer {
+		if !httpguts.ValidTrailerHeader(k) || k == "Set-Cookie" {
+			continue
+		}
+		for _, v := range vv {
+			dst.Add(http.TrailerPrefix+k, v)
 		}
 	}
 }

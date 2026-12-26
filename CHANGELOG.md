@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ESI: pages are assembled on every answer, not only on cache hits; the visitor who filled the cache and those with a session got them without their fragments. They no longer answer 304 for outdated fragments, and go out as private when a fragment is, so a CDN does not store them for others (F72979).
 - Headers: `remove` and `response_remove` also remove headers sent by the upstream, such as `X-Powered-By` (F72980).
 - WordPress: security options also take effect when `wp-config.php` already sets them to 0; they were reported as applied (F72993).
+- Rewrite rules: `RewriteCond` supports string and integer comparisons (`<`, `>=`, `-eq`, `-gt` and the like) and the `-h`, `-L` and `-x` tests. Rules guarded by them never fired, so an access block written that way did nothing. Check old `.htaccess` files: such rules take effect now (F73021).
+- Firewall: enabling it also allows the ports sshd is configured to listen on, not only 22, so SSH on another port is not cut off (F73006).
+- Site clone, bulk import and cPanel import: a new PHP site gets its own PHP assignment, as Add Domain gives. A clone ran in its source's PHP worker, and imported PHP sites had no PHP address until a restart (F72999).
+- Database explorer: the read-only SQL console refuses executable comments (`/*! ... */`, `/*M! ... */`), which bypassed its write guards (F73010).
+- Settings: the raw config editor also masks secrets written in flow style or over several lines, and basic-auth password hashes. A file with such secrets is shown, and saved, in block style with its comments kept; one with inline recovery codes can be saved again (F73011).
+- Metrics and analytics: a site configured on a port is kept separate from the plain host, whose owner saw its visitors and paths (F73024).
+- Proxy: domain proxies no longer forward hop-by-hop and forbidden fields as trailers (F73022).
 
 ### Added
 
@@ -154,6 +161,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DNS: CNAME, MX and NS records can be saved on DigitalOcean without typing the trailing dot (F72990).
 - Software library: connecting a domain again after deleting it on the Domains page recreates it (F72974).
 - Software library: backup, restore and monitoring of software with a name of 60 characters or more use its real data volume. Earlier backups of such instances are empty and should be made again (F72975).
+- Monitoring: a site that goes down sends a `domain_down` alert, once per outage, when alerting is enabled; it was only logged (F73023).
+- Alerts and notifications: a 301, 302 or 303 redirect that drops the message is a failed delivery instead of a success (F73019).
+- Alerts: email recipients can be written as `Name <address>` (F73020).
+- Settings: "Send Test Notification" works again and tests every configured alert channel (F73014).
+- Cache: Purge All reports a failure when the disk or Redis cache could not be emptied, in the panel, the CLI and the MCP tool; it always answered "all purged" (F73005).
+- Cloudflare: purging a URL is sent only to the zone it belongs to, and a URL outside the account's zones is reported as an error (F73016).
+- Certificates: a manual certificate whose files did not load is reported as `error`, not `active` (F73004).
+- Backups: a download the remote storage breaks off fails instead of saving a truncated archive as complete (F73012).
+- Import: sites from a bulk or cPanel import whose configuration could not be saved are taken back, so a retry adds them (F73003).
+- Database explorer: the last column of a table and empty cells at the end of a result are no longer dropped (F73009).
+- Database explorer: the automatic row limit is no longer switched off by the word LIMIT in a string, comment or subquery, and a single statement ending in `;` is accepted (F73015).
+- Applications: the edit form shows the stored startup timeout (F73013).
+- Software library: a backup that fails part-way no longer leaves a truncated archive in the backup list (F73000).
+- Software library: a failed install removes the containers it had started, and its new volumes; volumes that existed before are kept (F73001).
+- Software library: connecting or disconnecting a domain recreates a running n8n container, so its webhook URLs use the new name (F73002).
 
 ## [0.11.45] - 2026-12-07
 

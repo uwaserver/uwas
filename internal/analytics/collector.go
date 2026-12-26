@@ -26,6 +26,10 @@ type Collector struct {
 	// re-added the hostname for another tenant, it kept that entry and showed
 	// them the previous owner's request (F67001).
 	removed sync.Map
+	// portHosts holds every host configured with a port so far ("host:port"
+	// → struct{}). One that was removed stays, so a request still in flight
+	// is dropped as removed rather than counted for the plain host.
+	portHosts sync.Map
 	// retained is the host set of the last RetainHosts call (nil before it).
 	retainMu sync.Mutex
 	retained map[string]bool
@@ -99,6 +103,30 @@ func statsHost(host string) (string, bool) {
 	return host, true
 }
 
+// statsKey is statsHost for a site's own host: one configured with a port is a
+// site of its own to the router, so it keeps the port (F73024). Any other port
+// is just a spelling of the plain host.
+func (c *Collector) statsKey(host string) (string, bool) {
+	if k, ok := portKey(host); ok {
+		if _, configured := c.portHosts.Load(k); configured {
+			return k, true
+		}
+	}
+	return statsHost(host)
+}
+
+// portKey returns the canonical "host:port", if host carries a port.
+func portKey(host string) (string, bool) {
+	if len(host) > maxHostLen+len("[]:65535") {
+		return "", false
+	}
+	h, p, err := net.SplitHostPort(host)
+	if err != nil || p == "" {
+		return "", false
+	}
+	return net.JoinHostPort(config.CanonicalHost(h), p), true
+}
+
 // truncateKey shortens s to at most maxKeyLen bytes on a rune boundary.
 func truncateKey(s string) string {
 	if len(s) <= maxKeyLen {
@@ -113,7 +141,7 @@ func truncateKey(s string) string {
 
 // RecordFull records a request with full context including referrer and user agent.
 func (c *Collector) RecordFull(host, path, remoteAddr, referrer, userAgent string, statusCode int, bytesSent int64) {
-	host, ok := statsHost(host)
+	host, ok := c.statsKey(host)
 	if !ok {
 		return
 	}
@@ -188,7 +216,8 @@ func (c *Collector) RecordFull(host, path, remoteAddr, referrer, userAgent strin
 		}
 		ref, refOK := statsHost(extractRefDomain(referrer))
 		// The site's own www/apex twin is not a referrer either (F72850).
-		if refOK && ref != "" && domainutil.CanonicalDomainHostname(ref) != domainutil.CanonicalDomainHostname(host) {
+		own, _ := statsHost(host) // without the port, like ref
+		if refOK && ref != "" && domainutil.CanonicalDomainHostname(ref) != domainutil.CanonicalDomainHostname(own) {
 			if _, ok := stats.Referrers[ref]; ok || len(stats.Referrers) < maxDistinct {
 				stats.Referrers[ref]++
 			}
@@ -339,7 +368,10 @@ type Snapshot struct {
 func (c *Collector) RetainHosts(hosts []string) {
 	keep := make(map[string]bool, len(hosts))
 	for _, h := range hosts {
-		if k, ok := statsHost(h); ok {
+		if k, ok := portKey(h); ok {
+			c.portHosts.Store(k, struct{}{})
+		}
+		if k, ok := c.statsKey(h); ok {
 			keep[k] = true
 		}
 	}
@@ -393,7 +425,7 @@ func (c *Collector) GetAll() []Snapshot {
 // GetHost returns the analytics snapshot for a single domain.
 // Returns nil if the domain has no recorded data.
 func (c *Collector) GetHost(host string) *Snapshot {
-	host, ok := statsHost(host)
+	host, ok := c.statsKey(host)
 	if !ok {
 		return nil
 	}

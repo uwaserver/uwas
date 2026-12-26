@@ -7,9 +7,11 @@ package cloudflare
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -382,7 +384,11 @@ func (h *Handler) CachePurge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.PurgeCache(st.Token, req.URL, req.Everything); err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		code := http.StatusInternalServerError
+		if errors.Is(err, errNoZoneForURL) {
+			code = http.StatusBadRequest
+		}
+		jsonError(w, err.Error(), code)
 		return
 	}
 	h.deps.RecordAudit(r, "cloudflare.cache.purge", "url: "+req.URL+", everything: "+fmt.Sprintf("%v", req.Everything), true)
@@ -1001,7 +1007,36 @@ func FetchDNSRecordsWithClient(client *http.Client, token, zoneID string) ([]DNS
 	return records, nil
 }
 
-// PurgeCache purges cache for a URL or everything across all zones.
+// errNoZoneForURL answers a URL purge whose host is in none of the zones.
+var errNoZoneForURL = errors.New("no Cloudflare zone of this account covers the url")
+
+// zoneForURL returns the zone rawURL belongs to: the longest zone name its host
+// equals or is under. A name may be listed twice (a zone moved to another
+// account); the active one wins.
+func zoneForURL(zones []Zone, rawURL string) (Zone, error) {
+	u, err := neturl.Parse(rawURL)
+	if err != nil || u.Hostname() == "" {
+		return Zone{}, fmt.Errorf("%w: a full URL such as https://example.com/style.css is needed", errNoZoneForURL)
+	}
+	host := config.CanonicalHost(u.Hostname())
+	var best Zone
+	bestName := ""
+	for _, z := range zones {
+		name := config.CanonicalHost(z.Name)
+		if name == "" || (host != name && !strings.HasSuffix(host, "."+name)) {
+			continue
+		}
+		if len(name) > len(bestName) || (name == bestName && best.Status != "active" && z.Status == "active") {
+			best, bestName = z, name
+		}
+	}
+	if bestName == "" {
+		return Zone{}, fmt.Errorf("%w: %s", errNoZoneForURL, host)
+	}
+	return best, nil
+}
+
+// PurgeCache purges cache for a URL in its zone, or everything across all zones.
 func PurgeCache(token, url string, everything bool) error {
 	return PurgeCacheWithClient(cfHTTPClient, token, url, everything)
 }
@@ -1014,14 +1049,21 @@ func PurgeCacheWithClient(client *http.Client, token, url string, everything boo
 	if err != nil {
 		return err
 	}
+	if !everything {
+		// Another zone refuses the URL, which ended the purge before the URL's
+		// own zone was reached (F73016).
+		zone, err := zoneForURL(zones, url)
+		if err != nil {
+			return err
+		}
+		zones = []Zone{zone}
+	}
 	for _, zone := range zones {
 		var payload []byte
 		if everything {
 			payload = []byte(`{"purge_everything":true}`)
-		} else if url != "" {
-			payload, _ = json.Marshal(map[string][]string{"files": {url}})
 		} else {
-			continue
+			payload, _ = json.Marshal(map[string][]string{"files": {url}})
 		}
 		req, err := http.NewRequest("POST", "https://api.cloudflare.com/client/v4/zones/"+zone.ID+"/purge_cache", bytes.NewReader(payload))
 		if err != nil {

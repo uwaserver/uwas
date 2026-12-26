@@ -114,11 +114,13 @@ func New(enabled bool, webhookURL string, channels []notify.Channel, log *logger
 	}
 	a.client = &http.Client{
 		Timeout: 10 * time.Second,
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-			if a.urlSafetyCheck == nil {
-				return nil
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if a.urlSafetyCheck != nil {
+				if err := a.urlSafetyCheck(req.URL.String()); err != nil {
+					return err
+				}
 			}
-			return a.urlSafetyCheck(req.URL.String())
+			return notify.CheckRedirectKeepsBody(req, via)
 		},
 		Transport: &http.Transport{
 			DialContext: (&net.Dialer{

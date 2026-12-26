@@ -138,15 +138,16 @@ func appDefinitionForResponse(a *apps.App) *apps.App {
 	// Build args and extra docker args can carry secrets (tokens, -e KEY=...),
 	// so they are left out like the deploy credentials below.
 	return &apps.App{
-		Name:        a.Name,
-		Description: a.Description,
-		Runtime:     a.Runtime,
-		Command:     a.Command,
-		WorkDir:     a.WorkDir,
-		Port:        a.Port,
-		Ports:       append([]int(nil), a.Ports...),
-		AutoRestart: a.AutoRestart,
-		Disabled:    a.Disabled,
+		Name:           a.Name,
+		Description:    a.Description,
+		Runtime:        a.Runtime,
+		Command:        a.Command,
+		WorkDir:        a.WorkDir,
+		Port:           a.Port,
+		Ports:          append([]int(nil), a.Ports...),
+		AutoRestart:    a.AutoRestart,
+		Disabled:       a.Disabled,
+		StartupTimeout: a.StartupTimeout,
 		Docker: apps.DockerSpec{
 			Image: a.Docker.Image,
 			Build: apps.DockerBuild{

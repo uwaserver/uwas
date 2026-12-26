@@ -469,9 +469,10 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	newVolumes := softwareVolumesAbsent(inst)
 	out, err := runSoftwareComposeEnsuringInstalled(inst, "up", "-d")
 	if err != nil {
-		_ = removeSoftwareInstanceDir(inst)
+		out += s.discardFailedSoftwareInstall(inst, newVolumes)
 		jsonError(w, "docker compose up failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	}
@@ -482,6 +483,8 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 			inst.Domain = ""
 			if cerr := updateSoftwareComposeDomain(inst); cerr != nil {
 				s.logger.Error("software install: clear compose domain failed", "name", inst.Name, "error", cerr.Error())
+			} else if rerr := recreateForSoftwareDomain(inst); rerr != nil {
+				s.logger.Error("software install: apply cleared domain failed", "name", inst.Name, "error", rerr.Error())
 			}
 			if serr := saveSoftwareInstance(inst); serr != nil {
 				s.logger.Error("software install: clear metadata domain failed", "name", inst.Name, "error", serr.Error())
@@ -616,6 +619,10 @@ func (s *Server) handleSoftwareDomainConnect(w http.ResponseWriter, r *http.Requ
 		s.detachSoftwareDomain(oldDomain, inst.HostPort)
 	}
 	s.recordAuditR(r, "software.domain.connect", inst.Name+" -> "+host, true)
+	if err := recreateForSoftwareDomain(inst); err != nil {
+		jsonError(w, "domain connected, but "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	jsonResponse(w, inst)
 }
 
@@ -652,6 +659,10 @@ func (s *Server) handleSoftwareDomainDisconnect(w http.ResponseWriter, r *http.R
 	}
 	s.detachSoftwareDomain(oldDomain, inst.HostPort)
 	s.recordAuditR(r, "software.domain.disconnect", inst.Name+" -> "+oldDomain, true)
+	if err := recreateForSoftwareDomain(inst); err != nil {
+		jsonError(w, "domain disconnected, but "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	jsonResponse(w, inst)
 }
 

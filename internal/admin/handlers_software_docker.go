@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -519,6 +520,51 @@ func softwareBackupVolumeKey(inst softwareInstance, fileName string) string {
 // and backups of a long instance name read a new empty volume (F72975).
 func softwareVolumeName(inst softwareInstance, key string) string {
 	return inst.Project + "_" + sanitizeSoftwareName(key)
+}
+
+// softwareVolumesAbsent reports whether Docker says that none of the instance's
+// volumes exists. A failed listing is not that answer.
+func softwareVolumesAbsent(inst softwareInstance) bool {
+	out, err := runSoftwareDocker("volume", "ls", "-q")
+	if err != nil {
+		return false
+	}
+	return !slices.ContainsFunc(strings.Fields(out), func(volume string) bool {
+		return strings.HasPrefix(volume, inst.Project+"_")
+	})
+}
+
+// discardFailedSoftwareInstall undoes an install whose "compose up" failed and
+// returns the output of a failed cleanup. Compose may have started some of the
+// services; with only the directory removed they kept running, unknown to the
+// panel, and a retry met their volumes with a new password (F73001). Volumes
+// are removed only when they did not exist before this install.
+func (s *Server) discardFailedSoftwareInstall(inst softwareInstance, newVolumes bool) string {
+	args := []string{"down", "--remove-orphans"}
+	if newVolumes {
+		args = append(args, "-v")
+	}
+	msg := ""
+	if out, err := runSoftwareCompose(inst, args...); err != nil && !isSoftwareComposeMissing(err) {
+		msg = "\ncleaning up the containers also failed: " + err.Error() + "\n" + out
+		s.logger.Error("software install: cleanup failed", "name", inst.Name, "error", err)
+	}
+	_ = removeSoftwareInstanceDir(inst)
+	return msg
+}
+
+// recreateForSoftwareDomain hands a changed domain to a running container. Only
+// n8n has it in its environment, which is fixed when the container is created:
+// it kept building webhook URLs with the old name (F73002). A stopped instance
+// reads the compose file when it is started.
+func recreateForSoftwareDomain(inst softwareInstance) error {
+	if inst.TemplateID != "n8n" || softwareComposeStatus(inst) != "running" {
+		return nil
+	}
+	if out, err := runSoftwareCompose(inst, "up", "-d"); err != nil {
+		return fmt.Errorf("the container could not be recreated with it; press Start to retry: %w\n%s", err, out)
+	}
+	return nil
 }
 
 func parseDockerPercent(raw string) float64 {

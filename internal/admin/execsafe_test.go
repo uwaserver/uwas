@@ -36,6 +36,7 @@ func (noNetworkTransport) RoundTrip(*http.Request) (*http.Response, error) {
 func TestMain(m *testing.M) {
 	systemExecCommand = safeNoExecCmd
 	softwareComposeCommand = safeNoExecCmd
+	sshdConfigFile = "" // never this machine's sshd_config
 
 	databaseStartService = func() error { return nil }
 	databaseStopService = func() error { return nil }

@@ -399,10 +399,29 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 	// A site archive can take longer than the admin server's WriteTimeout to
 	// send; lift the deadline for this response like the log streams do.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
-	// A copy error after the headers went out can only mean the client left
-	// or the remote provider stalled; the truncated body is all that can be
-	// reported, and Content-Length (when known) lets the client notice it.
-	_, _ = io.Copy(w, rc)
+	src := &sourceReader{r: rc}
+	_, _ = io.Copy(w, src)
+	if src.err != nil {
+		// The provider broke off after the headers went out. Without a
+		// Content-Length a normal return ends the response as if it were
+		// complete, so drop the connection instead (F73012).
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// sourceReader remembers a read error, which io.Copy does not tell apart from a
+// client that left.
+type sourceReader struct {
+	r   io.Reader
+	err error
+}
+
+func (s *sourceReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if err != nil && err != io.EOF {
+		s.err = err
+	}
+	return n, err
 }
 
 // ScheduleGet returns the current backup schedule configuration.

@@ -1,6 +1,7 @@
 package rewrite
 
 import (
+	"cmp"
 	"net/http"
 	"os"
 	"regexp"
@@ -17,10 +18,10 @@ type Condition struct {
 	Pattern    *regexp.Regexp // regex pattern (nil for special tests)
 	Negated    bool           // "!" prefix
 	OrNext     bool           // [OR] flag — OR with next condition
-	TestType   string         // "", "-f", "-d", "-l", "-s" (special file tests), "=" (lexical equality)
+	TestType   string         // "", file test ("-f", "-d", "-l", "-s", "-x"), string ("=", "<", "<=", ">", ">=") or integer ("-eq", "-lt", "-le", "-gt", "-ge") comparison
 	RawPattern string
 	NoCase     bool   // [NC] flag — case-insensitive pattern / comparison
-	Literal    string // comparison string for TestType "="
+	Literal    string // right-hand side of a comparison
 }
 
 // condFlagNames are RewriteCond's long flag spellings.
@@ -64,12 +65,32 @@ func ParseCondition(variable, pattern, flags string) (*Condition, error) {
 	case "-d":
 		c.TestType = "-d"
 		return c, nil
-	case "-l":
+	case "-l", "-h", "-L": // one test, as in Apache
 		c.TestType = "-l"
 		return c, nil
-	case "-s":
-		c.TestType = "-s"
+	case "-s", "-x":
+		c.TestType = pattern
 		return c, nil
+	}
+
+	// Comparisons, which used to compile as regular expressions that match
+	// next to nothing, so the rule they guard never fired (F73021).
+	if len(pattern) > 3 {
+		switch op := pattern[:3]; op {
+		case "-ne": // "-ne" is "!-eq"
+			c.Negated = !c.Negated
+			c.TestType, c.Literal = "-eq", pattern[3:]
+			return c, nil
+		case "-eq", "-lt", "-le", "-gt", "-ge":
+			c.TestType, c.Literal = op, pattern[3:]
+			return c, nil
+		}
+	}
+	for _, op := range []string{"<=", ">=", "<", ">"} {
+		if lit, ok := strings.CutPrefix(pattern, op); ok {
+			c.TestType, c.Literal = op, lit
+			return c, nil
+		}
 	}
 
 	// "=string" is Apache's lexical equality test, not a regex; `=""`
@@ -129,6 +150,13 @@ func (c *Condition) evaluate(vars *Variables, ruleMatches, condMatches []string,
 	case "-s":
 		info, err := os.Stat(testValue)
 		matched = err == nil && info.Mode().IsRegular() && info.Size() > 0
+	case "-x":
+		info, err := os.Stat(testValue)
+		matched = err == nil && info.Mode().Perm()&0o111 != 0
+	case "<", "<=", ">", ">=":
+		matched = compares(c.TestType, compareStrings(testValue, c.Literal, c.NoCase))
+	case "-eq", "-lt", "-le", "-gt", "-ge":
+		matched = compares(c.TestType, cmp.Compare(atoi(testValue), atoi(c.Literal)))
 	case "=":
 		if c.NoCase {
 			matched = strings.EqualFold(testValue, c.Literal)
@@ -153,6 +181,49 @@ func (c *Condition) evaluate(vars *Variables, ruleMatches, condMatches []string,
 	}
 
 	return matched, captures, true
+}
+
+// compares reports whether an ordering (negative, 0, positive) satisfies op.
+func compares(op string, order int) bool {
+	switch op {
+	case "<", "-lt":
+		return order < 0
+	case "<=", "-le":
+		return order <= 0
+	case ">", "-gt":
+		return order > 0
+	case ">=", "-ge":
+		return order >= 0
+	default: // "-eq"
+		return order == 0
+	}
+}
+
+// compareStrings orders strings as mod_rewrite does: without NC a longer
+// string is the greater one, whatever it contains ("1000" > "900").
+func compareStrings(a, b string, noCase bool) int {
+	if noCase {
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	}
+	if len(a) != len(b) {
+		return cmp.Compare(len(a), len(b))
+	}
+	return strings.Compare(a, b)
+}
+
+// atoi is C's atoi: leading blanks, a sign and digits; anything else ends the
+// number, and no digits at all is 0. An overlong number stays at the limit.
+func atoi(s string) int64 {
+	s = strings.TrimLeft(s, " \t\r\n\v\f")
+	end := 0
+	if end < len(s) && (s[end] == '-' || s[end] == '+') {
+		end++
+	}
+	for end < len(s) && s[end] >= '0' && s[end] <= '9' {
+		end++
+	}
+	n, _ := strconv.ParseInt(s[:end], 10, 64)
+	return n
 }
 
 // Variables holds server variables for rewrite condition evaluation.

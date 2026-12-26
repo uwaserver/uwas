@@ -79,9 +79,12 @@ func createSoftwareBackup(inst softwareInstance) (softwareBackupResponse, error)
 			"-v", volume+":/data:ro",
 			"-v", backupDir+":/backup",
 			"alpine:3.20",
-			"sh", "-c", "tar -czf /backup/"+fileName+" -C /data .")
+			// Under a name that is not a backup's until the archive is complete:
+			// a failed run left a truncated file that was listed as one (F73000).
+			"sh", "-c", "tar -czf /backup/"+fileName+".partial -C /data . && mv /backup/"+fileName+".partial /backup/"+fileName)
 		resp.Output += out
 		if err != nil {
+			_ = os.Remove(filepath.Join(backupDir, fileName+".partial"))
 			return resp, fmt.Errorf("backup volume %s failed: %w\n%s", volume, err, out)
 		}
 		resp.Files = append(resp.Files, filepath.Join(backupDir, fileName))

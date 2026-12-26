@@ -2,6 +2,8 @@ package cache
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -273,20 +275,28 @@ func (e *Engine) PurgeByTag(tags ...string) int {
 	return count
 }
 
-// PurgeAll clears all caches.
-func (e *Engine) PurgeAll() {
+// PurgeAll clears all caches. A tier that fails does not keep the others from
+// being purged; its error is returned, because entries it still holds go on
+// being served (F73005).
+func (e *Engine) PurgeAll() error {
 	e.beginPurge()
 	defer e.endPurge()
 	e.memory.PurgeAll()
+	var diskErr, redisErr error
 	if e.disk != nil {
-		e.disk.PurgeAll()
+		if err := e.disk.PurgeAll(); err != nil {
+			diskErr = fmt.Errorf("disk cache: %w", err)
+		}
 	}
 	if e.redis != nil {
 		// Delete the keys — NOT Close(): closing only drops the connection
 		// (which auto-reconnects), leaving every cached entry intact so the
 		// purge would silently do nothing and stale content would be served.
-		_ = e.redis.PurgeAll()
+		if err := e.redis.PurgeAll(); err != nil {
+			redisErr = fmt.Errorf("redis cache: %w", err)
+		}
 	}
+	return errors.Join(diskErr, redisErr)
 }
 
 // SetRedis attaches a Redis cache to the engine.

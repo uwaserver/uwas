@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"reflect"
@@ -92,30 +93,82 @@ func jsonError(w http.ResponseWriter, msg string, code int) {
 
 // ── Notifications ──
 
+// sendNotification delivers a test message (test seam).
+var sendNotification = notify.Send
+
 func (h *Handler) NotifyTest(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var ch notify.Channel
-	if err := json.NewDecoder(r.Body).Decode(&ch); err != nil {
+	err := json.NewDecoder(r.Body).Decode(&ch)
+	if err != nil && err != io.EOF {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	ch.Enabled = true
+	channels := []notify.Channel{ch}
+	if err == io.EOF { // no body: the panel's button tests what is configured (F73014)
+		h.deps.RLockConfig()
+		channels = configuredChannels(h.deps.ConfigPtr().Global.Alerting)
+		h.deps.RUnlockConfig()
+		if len(channels) == 0 {
+			jsonError(w, "no notification channel is configured", http.StatusBadRequest)
+			return
+		}
+	}
 	msg := notify.Message{
 		Level: "info", Title: "UWAS Test Notification",
 		Body: "This is a test notification from your UWAS server.", Source: "uwas_test",
 	}
-	if err := notify.Send(ch, msg); err != nil {
-		code := http.StatusInternalServerError
-		if errors.Is(err, notify.ErrInvalidConfig) {
-			code = http.StatusBadRequest // the submitted channel is wrong, not the server
+	var failed []string
+	code := http.StatusBadRequest // the channel is wrong, not the server
+	for _, ch := range channels {
+		err := sendNotification(ch, msg)
+		if err == nil {
+			continue
 		}
-		jsonError(w, "send failed: "+err.Error(), code)
+		if !errors.Is(err, notify.ErrInvalidConfig) {
+			code = http.StatusInternalServerError
+		}
+		text := err.Error()
+		if len(channels) > 1 {
+			text = ch.Type + ": " + text
+		}
+		failed = append(failed, text)
+	}
+	if len(failed) > 0 {
+		jsonError(w, "send failed: "+strings.Join(failed, "; "), code)
 		return
 	}
 	jsonResponse(w, map[string]string{"status": "sent"})
+}
+
+// configuredChannels returns the channels alerts go to: the alert webhook and
+// the ones the server's alertChannels builds from the same block.
+func configuredChannels(cfg config.AlertingConfig) []notify.Channel {
+	var out []notify.Channel
+	add := func(typ string, conf map[string]string) {
+		out = append(out, notify.Channel{Type: typ, Enabled: true, Config: conf})
+	}
+	if cfg.WebhookURL != "" {
+		add("webhook", map[string]string{"url": cfg.WebhookURL})
+	}
+	if cfg.SlackURL != "" {
+		add("slack", map[string]string{"webhook_url": cfg.SlackURL})
+	}
+	if cfg.TelegramToken != "" && cfg.TelegramChatID != "" {
+		add("telegram", map[string]string{"bot_token": cfg.TelegramToken, "chat_id": cfg.TelegramChatID})
+	}
+	if cfg.EmailSMTP != "" && cfg.EmailTo != "" {
+		host, port, err := net.SplitHostPort(cfg.EmailSMTP)
+		if err != nil {
+			host, port = cfg.EmailSMTP, "587"
+		}
+		add("email", map[string]string{"smtp_host": host, "smtp_port": port, "from": cfg.EmailFrom, "to": cfg.EmailTo})
+	}
+	return out
 }
 
 // ── 2FA Recovery Codes ──
@@ -624,12 +677,12 @@ func (h *Handler) ConfigRawGet(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "failed to read config: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	content := string(data)
+	content := exposeRawSecrets(string(data))
 	for _, key := range rawSecretKeys {
 		content = maskYAMLValue(content, key)
 	}
 	content = maskYAMLListValue(content, "recovery_codes")
-	content = maskWebhookHeaderValues(content)
+	content = maskSecretMapValues(content)
 	jsonResponse(w, map[string]string{"content": content})
 }
 
@@ -657,14 +710,14 @@ func (h *Handler) ConfigRawPut(w http.ResponseWriter, r *http.Request) {
 	// secrets survive and only values the operator actually changed take effect.
 	original, rerr := os.ReadFile(configPath)
 	if rerr == nil {
-		oldContent := string(original)
+		oldContent := exposeRawSecrets(string(original))
 		for _, key := range rawSecretKeys {
 			req.Content = unmaskYAMLValue(req.Content, oldContent, key)
 		}
 		req.Content = unmaskYAMLListValue(req.Content, oldContent, "recovery_codes")
-		req.Content = unmaskWebhookHeaderValues(req.Content, oldContent)
+		req.Content = unmaskSecretMapValues(req.Content, oldContent)
 		// A mask with no original to restore was saved as the secret (F72839).
-		if at := leftoverMask(req.Content); at != "" && leftoverMask(oldContent) == "" {
+		if at := leftoverMask(exposeRawSecrets(req.Content)); at != "" && leftoverMask(oldContent) == "" {
 			h.deps.RecordAudit(r, "config.raw_put", "masked secret refused: "+at, false)
 			jsonError(w, "cannot tell which stored secret the mask in "+at+" stands for: enter its value", http.StatusBadRequest)
 			return
@@ -1469,7 +1522,7 @@ func isRawMask(val string) bool { return val == secretMask || val == "********" 
 
 // restoreMaskedLines replaces the mask in every line whose parent path and key
 // match selects by the value of the same key in oldContent: in the same section
-// and, inside a list, in the same item, known by its host, url or name.
+// and, inside a list, in the same item, known by its host, url, name or (a location) match.
 // Position alone gave a webhook or domain its neighbour's secret once one before
 // it was added, moved or removed (F72839). It only decides for items without
 // such a name and for a renamed one, when neither name exists on the other side.
@@ -1524,7 +1577,7 @@ func leftoverMask(content string) string {
 	pos, _ := yamlPositions(lines)
 	for i, line := range lines {
 		_, key, val, ok := yamlKeyValue(line)
-		if ok && isRawMask(val) && (pos[i].path == webhookHeadersPath || slices.Contains(rawSecretKeys, key)) {
+		if ok && isRawMask(val) && (isSecretMapPath(pos[i].path) || slices.Contains(rawSecretKeys, key)) {
 			return strings.TrimPrefix(pos[i].path+"."+key, ".")
 		}
 	}
@@ -1561,7 +1614,7 @@ func yamlKeyValue(line string) (head, key, val string, ok bool) {
 type yamlItem struct {
 	parent *yamlItem // the item its list is in
 	path   string    // of the list
-	name   string    // its host, url or name
+	name   string    // its host, url, name or match
 	index  int       // place in the list
 	group  string    // shared by the items of one name in one list
 	nth, n int       // which one of the group, and how many there are
@@ -1646,7 +1699,7 @@ func yamlPositions(lines []string) ([]yamlPosition, map[string]bool) {
 		}
 		pos[i] = here()
 		if _, key, val, ok := yamlKeyValue(content); ok {
-			if len(stack) > 0 && stack[len(stack)-1].item != nil && (key == "host" || key == "url" || key == "name") {
+			if len(stack) > 0 && stack[len(stack)-1].item != nil && (key == "host" || key == "url" || key == "name" || key == "match") {
 				if it := stack[len(stack)-1].item; it.name == "" {
 					val, _, _ = strings.Cut(val, " #")
 					it.name = strings.Trim(strings.TrimSpace(val), `"'`)
@@ -1819,18 +1872,103 @@ func restoreMaskedHeaders(wh *config.WebhookConfig, live []config.WebhookConfig,
 	return nil
 }
 
-// webhookHeadersPath is the yamlPositions path of a webhook's header map
-// entries in the config file.
-const webhookHeadersPath = "global.webhooks.-.headers"
+// isSecretMapPath reports whether path (as yamlPositions gives it) is a map
+// whose values are all secrets under arbitrary keys, which cannot go through the
+// fixed rawSecretKeys list: a webhook's custom headers (F10100) and the password
+// hashes of basic-auth users (F73011).
+func isSecretMapPath(path string) bool {
+	switch path {
+	case "global.webhooks.-.headers", "domains.-.basic_auth.users", "domains.-.locations.-.basic_auth.users":
+		return true
+	}
+	return false
+}
 
-// maskWebhookHeaderValues masks every value of a webhook's custom headers in
-// the raw config text (F10100). The header names are arbitrary, so they cannot
-// go through the fixed rawSecretKeys list.
-func maskWebhookHeaderValues(content string) string {
+// exposeRawSecrets returns content with every secret on a "key: value" line of
+// its own, which is what the masking below works on. A secret in flow style, or
+// one whose value goes on over further lines, was shown in clear text (F73011).
+// Such a file is written again in block style, comments included; any other
+// content is returned as it is.
+func exposeRawSecrets(content string) string {
+	dec := yaml.NewDecoder(strings.NewReader(content))
+	var doc, more yaml.Node
+	if dec.Decode(&doc) != nil || dec.Decode(&more) != io.EOF {
+		return content
+	}
+	lines := strings.Split(content, "\n")
+	hidden := false
+	// walk reports whether n holds a secret, and takes the flow style off every
+	// collection that does.
+	var walk func(n *yaml.Node, path string) bool
+	walk = func(n *yaml.Node, path string) bool {
+		found := false
+		switch n.Kind {
+		case yaml.DocumentNode:
+			return walk(n.Content[0], path)
+		case yaml.SequenceNode:
+			for _, c := range n.Content {
+				found = walk(c, strings.TrimPrefix(path+".-", ".")) || found
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k, v := n.Content[i], n.Content[i+1]
+				switch {
+				case v.Kind == yaml.ScalarNode && (isSecretMapPath(path) || slices.Contains(rawSecretKeys, k.Value)):
+					found = true
+					if !onOwnLine(lines, k, v) {
+						hidden = true
+						if v.Tag == "!!str" {
+							v.Style = yaml.DoubleQuotedStyle // keeps a line break on the line
+						}
+					}
+				case v.Kind == yaml.SequenceNode && k.Value == "recovery_codes" && len(v.Content) > 0:
+					found = true
+					hidden = hidden || v.Style&yaml.FlowStyle != 0 || n.Style&yaml.FlowStyle != 0
+					v.Style &^= yaml.FlowStyle
+				default:
+					found = walk(v, strings.TrimPrefix(path+"."+k.Value, ".")) || found
+				}
+			}
+		}
+		if found {
+			n.Style &^= yaml.FlowStyle
+		}
+		return found
+	}
+	walk(&doc, "")
+	if !hidden {
+		return content
+	}
+	var out bytes.Buffer
+	enc := yaml.NewEncoder(&out)
+	enc.SetIndent(2)
+	if enc.Encode(&doc) != nil || enc.Close() != nil {
+		return content
+	}
+	return out.String()
+}
+
+// onOwnLine reports whether the line of k holds just k and all of v.
+func onOwnLine(lines []string, k, v *yaml.Node) bool {
+	if v.Value == "" {
+		return true // nothing to hide
+	}
+	if k.Line < 1 || k.Line > len(lines) {
+		return false
+	}
+	_, key, val, ok := yamlKeyValue(lines[k.Line-1])
+	var alone yaml.Node
+	return ok && key == k.Value && yaml.Unmarshal([]byte(val), &alone) == nil && len(alone.Content) == 1 &&
+		alone.Content[0].Kind == yaml.ScalarNode && alone.Content[0].Value == v.Value
+}
+
+// maskSecretMapValues masks every value of the maps isSecretMapPath names in
+// the raw config text.
+func maskSecretMapValues(content string) string {
 	lines := strings.Split(content, "\n")
 	pos, _ := yamlPositions(lines)
 	for i, line := range lines {
-		if pos[i].path != webhookHeadersPath {
+		if !isSecretMapPath(pos[i].path) {
 			continue
 		}
 		if head, _, val, ok := yamlKeyValue(line); ok && val != "" {
@@ -1840,10 +1978,10 @@ func maskWebhookHeaderValues(content string) string {
 	return strings.Join(lines, "\n")
 }
 
-// unmaskWebhookHeaderValues restores masked webhook header values from the
-// on-disk config, each from the same header of the same webhook.
-func unmaskWebhookHeaderValues(newContent, oldContent string) string {
-	return restoreMaskedLines(newContent, oldContent, func(path, _ string) bool { return path == webhookHeadersPath })
+// unmaskSecretMapValues restores the values maskSecretMapValues masked from the
+// on-disk config, each from the same key of the same webhook, domain or location.
+func unmaskSecretMapValues(newContent, oldContent string) string {
+	return restoreMaskedLines(newContent, oldContent, func(path, _ string) bool { return isSecretMapPath(path) })
 }
 
 func maskYAMLValue(content, key string) string {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -211,7 +212,7 @@ func (s *Server) autoCreateDomainForClone(req *migrate.CloneRequest, result *mig
 	// Find source domain config to copy settings
 	var sourceCfg *config.Domain
 	for i := range s.config.Domains {
-		if s.config.Domains[i].Host == req.SourceDomain {
+		if sameConfiguredHost(s.config.Domains[i].Host, req.SourceDomain) {
 			sourceCfg = &s.config.Domains[i]
 			break
 		}
@@ -233,25 +234,23 @@ func (s *Server) autoCreateDomainForClone(req *migrate.CloneRequest, result *mig
 		Htaccess: config.HtaccessConfig{Mode: "import"},
 	}
 	// Copy settings from source if available
+	sourceHost := ""
 	if sourceCfg != nil {
+		sourceHost = sourceCfg.Host
 		newDomain.Type = sourceCfg.Type
 		newDomain.PHP = sourceCfg.PHP
+		newDomain.PHP.ConfigOverrides = maps.Clone(sourceCfg.PHP.ConfigOverrides)
+		newDomain.PHP.Env = maps.Clone(sourceCfg.PHP.Env)
 		newDomain.Cache = sourceCfg.Cache
 		newDomain.Security = sourceCfg.Security
 	}
 	s.config.Domains = append(s.config.Domains, newDomain)
 	s.configMu.Unlock()
+	s.assignPHPToNewSite(req.TargetDomain, sourceHost)
 	if err := s.persistConfig(); err != nil {
 		// Keep memory and disk in step: a site that is not saved would vanish on
 		// restart while the clone reported success.
-		s.configMu.Lock()
-		for i := range s.config.Domains {
-			if s.config.Domains[i].Host == req.TargetDomain {
-				s.config.Domains = append(s.config.Domains[:i:i], s.config.Domains[i+1:]...)
-				break
-			}
-		}
-		s.configMu.Unlock()
+		s.dropUnsavedSites([]string{req.TargetDomain})
 		result.Status = "error"
 		result.Error = "clone finished but the domain could not be saved: " + err.Error()
 		s.logger.Error("clone: failed to persist auto-created domain", "domain", req.TargetDomain, "error", err)
@@ -411,7 +410,11 @@ func (s *Server) handleMigrateCPanel(w http.ResponseWriter, r *http.Request) {
 	added, skipped := s.createDomainsFromMigrationChecked(result, webRoot)
 	result.Errors = append(result.Errors, skipped...)
 	if len(added) > 0 {
+		for _, host := range added {
+			s.assignPHPToNewSite(host, "")
+		}
 		if err := s.persistConfig(); err != nil {
+			s.dropUnsavedSites(added)
 			s.recordAuditR(r, "migrate.cpanel.domains", err.Error(), false)
 			jsonError(w, "imported but config could not be persisted: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -650,7 +653,11 @@ func (s *Server) handleBulkDomainImport(w http.ResponseWriter, r *http.Request) 
 		// Same contract as the settings/cloudflare/php handlers: a config that
 		// could not be written is a failed request, not a silent success that
 		// vanishes on restart (F2080).
+		for _, host := range added {
+			s.assignPHPToNewSite(host, "")
+		}
 		if err := s.persistConfig(); err != nil {
+			s.dropUnsavedSites(added)
 			s.recordAuditR(r, "domain.bulk_import", err.Error(), false)
 			jsonError(w, "failed to persist config: "+err.Error(), http.StatusInternalServerError)
 			return

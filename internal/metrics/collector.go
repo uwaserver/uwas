@@ -56,8 +56,12 @@ type Collector struct {
 	// change re-added the hostname for another tenant, it kept that entry and
 	// the new owner inherited the old one's counters (F67200).
 	removedDomains sync.Map
-	retainMu       sync.Mutex
-	retained       map[string]bool // host set of the last RetainDomains call
+	// portHosts holds every host configured with a port so far ("host:port"
+	// → struct{}). One that was removed stays, so a request still in flight
+	// is dropped as removed rather than counted for the plain host.
+	portHosts sync.Map
+	retainMu  sync.Mutex
+	retained  map[string]bool // host set of the last RetainDomains call
 }
 
 const handlerLatencyBufSize = 2048
@@ -269,12 +273,39 @@ func statsHost(host string) (string, bool) {
 	return host, true
 }
 
+// statsKey is statsHost for a site's own host: one configured with a port is a
+// site of its own to the router, so it keeps the port (F73024). Any other port
+// is just a spelling of the plain host.
+func (c *Collector) statsKey(host string) (string, bool) {
+	if k, ok := portKey(host); ok {
+		if _, configured := c.portHosts.Load(k); configured {
+			return k, true
+		}
+	}
+	return statsHost(host)
+}
+
+// portKey returns the canonical "host:port", if host carries a port.
+func portKey(host string) (string, bool) {
+	if len(host) > maxHostLen+len("[]:65535") {
+		return "", false
+	}
+	h, p, err := net.SplitHostPort(host)
+	if err != nil || p == "" {
+		return "", false
+	}
+	return net.JoinHostPort(config.CanonicalHost(h), p), true
+}
+
 // RetainDomains drops the per-domain stats of every host not in hosts, so a
 // deleted domain's counters are not inherited by a re-added hostname.
 func (c *Collector) RetainDomains(hosts []string) {
 	keep := make(map[string]bool, len(hosts))
 	for _, h := range hosts {
-		if k, ok := statsHost(h); ok {
+		if k, ok := portKey(h); ok {
+			c.portHosts.Store(k, struct{}{})
+		}
+		if k, ok := c.statsKey(h); ok {
 			keep[k] = true
 		}
 	}
@@ -306,7 +337,7 @@ func (c *Collector) RetainDomains(hosts []string) {
 
 // RecordDomain tracks per-domain request and bandwidth.
 func (c *Collector) RecordDomain(host string, statusCode int, bytesOut int64) {
-	host, ok := statsHost(host)
+	host, ok := c.statsKey(host)
 	if !ok {
 		return
 	}

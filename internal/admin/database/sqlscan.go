@@ -35,6 +35,13 @@ type sqlTok struct {
 type sqlScan struct {
 	toks       []sqlTok
 	hasComment bool
+	// execComment is set by /*! ... */ and MariaDB's /*M! ... */: the server runs
+	// their content, which is not in toks.
+	execComment bool
+	// hiddenSemi is set by a ";" in a comment or in a string that also holds a
+	// backslash: whether the client splits the statement there depends on its
+	// version and on NO_BACKSLASH_ESCAPES.
+	hiddenSemi bool
 	// oneLine is the statement with every line break outside a string literal
 	// turned into a space and a trailing ";" dropped, so it reaches the client
 	// as a single line: the client's long-form commands (system, source, tee)
@@ -45,6 +52,12 @@ type sqlScan struct {
 func isWordByte(c byte) bool {
 	return c == '_' || c == '$' || c >= 0x80 ||
 		(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+// isExecComment reports whether s starts with a comment whose content the server
+// executes.
+func isExecComment(s string) bool {
+	return strings.HasPrefix(s, "/*!") || strings.HasPrefix(s, "/*M!")
 }
 
 // scanSQL tokenizes one statement. It fails on any backslash outside a quoted
@@ -87,6 +100,9 @@ func scanSQL(s string) (*sqlScan, error) {
 				return nil, errUnterminated
 			}
 			sc.toks = append(sc.toks, sqlTok{tokString, s[i : j+1]})
+			if strings.Contains(s[i:j], ";") && strings.Contains(s[i:j], "\\") {
+				sc.hiddenSemi = true
+			}
 			out.WriteString(s[i : j+1])
 			i = j + 1
 		case c == '`':
@@ -126,6 +142,9 @@ func scanSQL(s string) (*sqlScan, error) {
 			if strings.IndexByte(s[i:i+nl], '\\') >= 0 {
 				return nil, errClientCommand
 			}
+			if strings.Contains(s[i:i+nl], ";") {
+				sc.hiddenSemi = true
+			}
 			i += nl
 		case c == '/' && strings.HasPrefix(s[i:], "/*"):
 			sc.hasComment = true
@@ -135,6 +154,12 @@ func scanSQL(s string) (*sqlScan, error) {
 			}
 			if strings.IndexByte(s[i:i+2+end], '\\') >= 0 {
 				return nil, errClientCommand
+			}
+			if strings.Contains(s[i:i+2+end], ";") {
+				sc.hiddenSemi = true
+			}
+			if isExecComment(s[i:]) {
+				sc.execComment = true
 			}
 			out.WriteString(s[i : i+2+end+2])
 			i += 2 + end + 2
@@ -154,6 +179,26 @@ func scanSQL(s string) (*sqlScan, error) {
 	}
 	sc.oneLine = strings.TrimSpace(out.String())
 	return sc, nil
+}
+
+// hasTopLevelLimit reports whether the statement itself has a LIMIT clause: not
+// one of a subquery, nor the word in a string, comment or name.
+func (sc *sqlScan) hasTopLevelLimit() bool {
+	depth := 0
+	for i, t := range sc.toks {
+		switch {
+		case t.kind == tokPunct && t.text == "(":
+			depth++
+		case t.kind == tokPunct && t.text == ")":
+			depth--
+		case t.kind == tokWord && depth == 0 && strings.EqualFold(t.text, "LIMIT"):
+			// t.limit is a column and @limit a variable.
+			if i == 0 || sc.toks[i-1].kind != tokPunct || (sc.toks[i-1].text != "." && sc.toks[i-1].text != "@") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // upperWords returns the upper-cased word tokens (keywords and bare names).

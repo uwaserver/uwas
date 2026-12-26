@@ -142,7 +142,9 @@ func (s *Server) registerTools() {
 				count := s.cache.PurgeByTag(tag)
 				return map[string]any{"status": "purged", "tag": tag, "count": count}, nil
 			}
-			s.cache.PurgeAll()
+			if err := s.cache.PurgeAll(); err != nil {
+				return nil, fmt.Errorf("cache not fully purged: %w", err)
+			}
 			return map[string]string{"status": "all purged"}, nil
 		},
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,42 @@ var (
 // confirm access before the firewall auto-disables. Long enough to click the
 // button, short enough that a locked-out operator is not stranded.
 const firewallRollbackWindow = 60 * time.Second
+
+// sshdConfigFile is read to learn where sshd listens; tests point it elsewhere.
+var sshdConfigFile = "/etc/ssh/sshd_config"
+
+// extraSSHPorts returns the ports besides 22 on which sshd is configured to
+// listen. Enabling the firewall opened 22 only: with sshd on another port no
+// new SSH session got in, and the rollback did not help, because the panel's
+// confirmation works without SSH (F73006). A port that a rule already names is
+// left to that rule, so a source restriction chosen by the operator is not
+// widened.
+func extraSSHPorts(rules []firewall.Rule) []string {
+	var ports []string
+	for _, p := range siteuser.SSHPorts(sshdConfigFile) {
+		if p != 22 && !slices.ContainsFunc(rules, func(r firewall.Rule) bool { return ruleNamesPort(r, p) }) {
+			ports = append(ports, strconv.Itoa(p))
+		}
+	}
+	return ports
+}
+
+// ruleNamesPort reports whether r's port, comma list or lo:hi range holds port.
+func ruleNamesPort(r firewall.Rule, port int) bool {
+	spec, _, _ := strings.Cut(r.Port, "/")
+	for _, part := range strings.Split(spec, ",") {
+		lo, hi, isRange := strings.Cut(strings.TrimSpace(part), ":")
+		if !isRange {
+			hi = lo
+		}
+		from, err1 := strconv.Atoi(lo)
+		to, err2 := strconv.Atoi(hi)
+		if err1 == nil && err2 == nil && from <= port && port <= to {
+			return true
+		}
+	}
+	return false
+}
 
 // uwasFirewallPorts returns the ports UWAS needs open when enabling the
 // firewall. Entries are "port" (tcp) or "port/proto". SSH (22) and the web
@@ -324,6 +361,11 @@ func (s *Server) handleFirewallEnable(w http.ResponseWriter, r *http.Request) {
 	s.configMu.RLock()
 	ports := uwasFirewallPorts(s.config.Global)
 	s.configMu.RUnlock()
+	for _, p := range extraSSHPorts(firewallGetStatus().Rules) {
+		if !slices.Contains(ports, p) {
+			ports = append(ports, p)
+		}
+	}
 
 	// Allow UWAS's own ports first, then enable with an automatic rollback: if
 	// the enable drops the operator's connection they cannot confirm, and the

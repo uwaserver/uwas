@@ -82,6 +82,10 @@ func (s *Server) handleCerts(w http.ResponseWriter, r *http.Request) {
 						if info.DaysLeft <= 0 {
 							ci.Status = "expired"
 						}
+					} else {
+						// The configured files did not load, so the site has
+						// no certificate to answer TLS with (F73004).
+						ci.Status = "error"
 					}
 				}
 			}

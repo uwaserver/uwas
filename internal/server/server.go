@@ -514,6 +514,14 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		})
 	}
 
+	// Tell the per-domain stats which hosts are configured (F73024).
+	hosts := make([]string, 0, len(cfg.Domains))
+	for _, d := range cfg.Domains {
+		hosts = append(hosts, d.Host)
+	}
+	s.analytics.RetainHosts(hosts)
+	s.metrics.RetainDomains(hosts)
+
 	s.cacheHosts = make(map[string]struct{}, len(cfg.Domains))
 	s.cacheSigs = make(map[string]string, len(cfg.Domains))
 	for _, d := range cfg.Domains {
@@ -524,6 +532,14 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 
 	// Uptime monitor
 	s.monitor = monitor.New(cfg.Domains, log)
+	s.monitor.SetOnDown(func(host, reason string) {
+		s.alerter.Alert(alerting.Alert{
+			Level:   "critical",
+			Type:    "domain_down",
+			Host:    host,
+			Message: "site is down: " + reason,
+		})
+	})
 	if s.admin != nil {
 		s.admin.SetMonitor(s.monitor)
 	}

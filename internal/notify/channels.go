@@ -41,8 +41,11 @@ var (
 		// Re-validate every redirect hop against the SSRF policy so a
 		// 302 Location: http://169.254.169.254/ can't smuggle the request to an
 		// internal target after the initial URL passed the check.
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
-			return notifyURLSafetyCheck(req.URL.String())
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if err := notifyURLSafetyCheck(req.URL.String()); err != nil {
+				return err
+			}
+			return CheckRedirectKeepsBody(req, via)
 		},
 		// Validate the IP at dial time too — closes the DNS-rebinding window
 		// where the hostname re-resolves to an internal address between the
@@ -69,6 +72,20 @@ var (
 	serverHost   string
 	serverIP     string
 )
+
+// CheckRedirectKeepsBody refuses a redirect that would lose the message: a
+// 301/302/303 turns the POST into a GET without a body, and a 2xx from that hop
+// is not a delivery (F73019). It also keeps net/http's limit of 10 hops, which
+// a client with its own CheckRedirect loses.
+func CheckRedirectKeepsBody(req *http.Request, via []*http.Request) error {
+	if req.Method != http.MethodPost {
+		return errors.New("redirect drops the POST body")
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
+}
 
 // Channel is a notification destination.
 type Channel struct {
@@ -445,10 +462,21 @@ func sendEmail(cfg map[string]string, msg Message) error {
 			msgIDHost = a.Address[i+1:]
 		}
 	}
+	// So must the envelope recipients (F73020).
+	envTo, hdrTo := make([]string, len(recipients)), make([]string, len(recipients))
+	for i, r := range recipients {
+		envTo[i], hdrTo[i] = r, r
+		if a, err := mail.ParseAddress(r); err == nil {
+			envTo[i] = a.Address
+			if a.Name != "" {
+				hdrTo[i] = a.String() // encodes a non-ASCII name
+			}
+		}
+	}
 	var rnd [12]byte
 	_, _ = rand.Read(rnd[:])
 	body := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\n\nSource: %s",
-		from, strings.Join(recipients, ", "), mime.QEncoding.Encode("utf-8", subject),
+		from, strings.Join(hdrTo, ", "), mime.QEncoding.Encode("utf-8", subject),
 		time.Now().Format(time.RFC1123Z), hex.EncodeToString(rnd[:]), msgIDHost, msg.Body, msg.Source)
 
 	addr := net.JoinHostPort(host, port)
@@ -456,7 +484,7 @@ func sendEmail(cfg map[string]string, msg Message) error {
 	if user != "" {
 		auth = smtp.PlainAuth("", user, pass, host)
 	}
-	return smtpSendMailFn(addr, auth, envFrom, recipients, []byte(body))
+	return smtpSendMailFn(addr, auth, envFrom, envTo, []byte(body))
 }
 
 // stripCRLF removes carriage returns and line feeds so a value cannot break out
@@ -466,10 +494,28 @@ func stripCRLF(s string) string {
 }
 
 // splitRecipients splits a comma-separated address list, trimming whitespace and
-// CR/LF from each and dropping empties.
+// CR/LF from each and dropping empties. A comma inside a quoted display name
+// ("Ops, Team" <ops@example.com>) does not split.
 func splitRecipients(to string) []string {
+	var parts []string
+	start, quoted := 0, false
+	for i := 0; i < len(to); i++ {
+		switch {
+		case quoted && to[i] == '\\':
+			i++
+		case to[i] == '"':
+			quoted = !quoted
+		case to[i] == ',' && !quoted:
+			parts = append(parts, to[start:i])
+			start = i + 1
+		}
+	}
+	parts = append(parts, to[start:])
+	if quoted { // a stray quote must not swallow the rest of the list
+		parts = strings.Split(to, ",")
+	}
 	var out []string
-	for _, r := range strings.Split(to, ",") {
+	for _, r := range parts {
 		if r = strings.TrimSpace(stripCRLF(r)); r != "" {
 			out = append(out, r)
 		}

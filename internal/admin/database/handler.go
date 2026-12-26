@@ -16,7 +16,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -786,6 +785,13 @@ func (h *Handler) DockerImport(w http.ResponseWriter, r *http.Request) {
 
 // ── Database Explorer ──
 
+// clientLines splits the client's batch output into its lines. Only the final
+// line break goes: trimming the whole output also cut the tabs in front of the
+// last row's empty cells (F73009).
+func clientLines(out string) []string {
+	return strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+}
+
 func (h *Handler) ExploreTables(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
 		return
@@ -815,7 +821,7 @@ func (h *Handler) ExploreTables(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tables := []map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range clientLines(out) {
 		if line == "" {
 			continue
 		}
@@ -847,7 +853,7 @@ func (h *Handler) ExploreColumns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	columns := []map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range clientLines(out) {
 		if line == "" {
 			continue
 		}
@@ -865,10 +871,6 @@ func (h *Handler) ExploreColumns(w http.ResponseWriter, r *http.Request) {
 // runExplorerQuery runs the read console's statement keeping the header line,
 // which ExploreQuery reports as the column names (test seam).
 var runExplorerQuery = func(sql string) (string, error) { return dbpkg.RunExplorerSQL(sql, true) }
-
-// limitClauseRe matches a real LIMIT clause token rather than the substring
-// LIMIT inside an identifier ("limited_at", "rate_limit").
-var limitClauseRe = regexp.MustCompile(`\bLIMIT\b`)
 
 func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
@@ -893,7 +895,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clean := strings.TrimSpace(req.SQL)
-	for strings.HasPrefix(clean, "/*") {
+	for strings.HasPrefix(clean, "/*") && !isExecComment(clean) {
 		if end := strings.Index(clean, "*/"); end >= 0 {
 			clean = strings.TrimSpace(clean[end+2:])
 		} else {
@@ -908,10 +910,6 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	upper := strings.ToUpper(clean)
-	if strings.Contains(clean, ";") {
-		jsonError(w, "multi-statement queries not allowed", http.StatusForbidden)
-		return
-	}
 	// The client runs "\! cmd" as a shell command (see sqlscan.go): refuse a
 	// backslash anywhere outside a string literal. Keep the scan so the
 	// keyword guards below see normalized tokens rather than raw spacing or
@@ -919,10 +917,22 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 	sc, err := scanSQL(clean)
 	if err != nil {
 		code := http.StatusBadRequest
-		if errors.Is(err, errClientCommand) {
+		if errors.Is(err, errClientCommand) || errors.Is(err, errMultiStatement) {
 			code = http.StatusForbidden
 		}
 		jsonError(w, err.Error(), code)
+		return
+	}
+	if sc.hiddenSemi {
+		jsonError(w, errMultiStatement.Error(), http.StatusForbidden)
+		return
+	}
+	// Any ";" left ends the statement; the LIMIT below goes before it (F73015).
+	clean = strings.TrimSpace(strings.TrimSuffix(clean, ";"))
+	// The guards below do not see what the server would run inside /*! ... */
+	// (F73010).
+	if sc.execComment {
+		jsonError(w, "executable comments (/*! ... */) are not allowed in explorer", http.StatusForbidden)
 		return
 	}
 	words := sc.upperWords()
@@ -949,11 +959,10 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "EXPLAIN ANALYZE is not allowed in explorer (it executes the statement)", http.StatusForbidden)
 		return
 	}
-	// A real LIMIT clause token ends the auto-limit. Substring matching also
-	// matched LIMIT inside an identifier — "limited_at", "rate_limit" — and
-	// silently ran the statement unbounded, with RunSQL buffering the whole
-	// result into server memory.
-	if strings.HasPrefix(upper, "SELECT") && !limitClauseRe.MatchString(upper) {
+	// Only the statement's own LIMIT clause ends the auto-limit. The word in an
+	// identifier, string, comment or subquery bounds nothing, and RunSQL would
+	// buffer the whole result in server memory (F73015).
+	if strings.HasPrefix(upper, "SELECT") && !sc.hasTopLevelLimit() {
 		limit := req.Limit
 		if limit <= 0 || limit > 500 {
 			limit = 100
@@ -992,7 +1001,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "query execution failed", http.StatusBadRequest)
 		return
 	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
+	lines := clientLines(out)
 	if len(lines) == 0 {
 		jsonResponse(w, map[string]any{"columns": []string{}, "rows": [][]string{}, "affected": out})
 		return
@@ -1004,11 +1013,9 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 	rows := [][]string{}
 	maxRows := 500
 	for _, line := range lines[1:] {
-		if line != "" {
-			rows = append(rows, strings.Split(line, "\t"))
-			if len(rows) >= maxRows {
-				break
-			}
+		rows = append(rows, strings.Split(line, "\t"))
+		if len(rows) >= maxRows {
+			break
 		}
 	}
 	jsonResponse(w, map[string]any{

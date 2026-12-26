@@ -84,6 +84,7 @@ type Monitor struct {
 	resultsMu      sync.RWMutex
 	results        map[string]*HealthResult // host -> *HealthResult
 	client         *http.Client
+	onDown         func(host, reason string) // set before Start
 }
 
 // HealthResult holds the health status of a single domain.
@@ -100,6 +101,9 @@ type HealthResult struct {
 	// changes once it reaches failThreshold, so a single slow or challenged
 	// reply does not flip a healthy site to down.
 	consecutiveFail int
+
+	// alerted is set once onDown was called for the current outage.
+	alerted bool
 
 	// uptimeBuckets summarise every check of the last 24h in uptimeBucket
 	// slices. Checks holds only the last maxChecks results (about 50
@@ -207,6 +211,10 @@ func New(domains []config.Domain, log *logger.Logger) *Monitor {
 		},
 	}
 }
+
+// SetOnDown sets the function called once per outage, when a site has failed
+// failThreshold checks in a row. Call it before Start.
+func (m *Monitor) SetOnDown(fn func(host, reason string)) { m.onDown = fn }
 
 // UpdateDomains updates the domain list for health monitoring and drops the
 // stored results of domains that are no longer configured, so a deleted
@@ -412,6 +420,7 @@ func (m *Monitor) checkDomainGeneration(ctx context.Context, d config.Domain, st
 	// only the headline status waits for confirmation.
 	if status == "up" {
 		result.consecutiveFail = 0
+		result.alerted = false
 		result.Status = status
 	} else {
 		result.consecutiveFail++
@@ -425,8 +434,23 @@ func (m *Monitor) checkDomainGeneration(ctx context.Context, d config.Domain, st
 	result.recordUptime(check)
 	result.Uptime = result.uptimePercent(check.Time)
 	fails := result.consecutiveFail
+	// A site in maintenance answers 503 on purpose, and a check cut short by
+	// the shutdown says nothing about the site.
+	alert := m.onDown != nil && status == "down" && fails >= failThreshold &&
+		!result.alerted && !d.Maintenance.Enabled && ctx.Err() == nil
+	if alert {
+		result.alerted = true
+	}
 	m.resultsMu.Unlock()
 	m.domainsMu.RUnlock()
+
+	if alert {
+		reason := check.Error
+		if reason == "" {
+			reason = fmt.Sprintf("HTTP status %d", statusCode)
+		}
+		m.onDown(d.Host, reason)
+	}
 
 	if status != "up" {
 		m.logger.Warn("domain health check",

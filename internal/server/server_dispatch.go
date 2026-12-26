@@ -27,7 +27,6 @@ import (
 	"github.com/uwaserver/uwas/internal/pathsafe"
 	"github.com/uwaserver/uwas/internal/preview"
 	"github.com/uwaserver/uwas/internal/router"
-	"golang.org/x/net/http/httpguts"
 )
 
 // graceTTL is how long past its TTL an entry may still be served while a
@@ -720,7 +719,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 					abortTruncatedLocation(ctx, r)
 				}
 			}
-			forwardTrailers(ctx.Response.Header(), resp.Trailer)
+			proxyhandler.ForwardTrailers(ctx.Response.Header(), resp.Trailer)
 			return
 		}
 
@@ -1646,28 +1645,6 @@ func abortTruncatedLocation(ctx *router.RequestContext, r *http.Request) {
 		return
 	}
 	panic(http.ErrAbortHandler)
-}
-
-// forwardTrailers sends on the upstream's trailers (gRPC's grpc-status), which
-// are known once the body has been read; a location proxy dropped them (F72983).
-// The upstream's own announcement was removed with the hop-by-hop headers, so
-// each goes out once. Names that may not travel in a trailer (RFC 9110 section
-// 6.5.1) are left out: a client merging them would change framing, caching or
-// authentication after the fact.
-func forwardTrailers(dst, trailer http.Header) {
-	if len(trailer) == 0 {
-		return
-	}
-	trailer = trailer.Clone()
-	proxyhandler.RemoveHopByHop(trailer)
-	for k, vv := range trailer {
-		if !httpguts.ValidTrailerHeader(k) || k == "Set-Cookie" {
-			continue
-		}
-		for _, v := range vv {
-			dst.Add(http.TrailerPrefix+k, v)
-		}
-	}
 }
 
 func isEventStreamHeader(h http.Header) bool {
