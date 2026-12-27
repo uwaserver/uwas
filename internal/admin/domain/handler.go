@@ -1080,6 +1080,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.deps.RecordAudit(r, "domain.update", persistDetail("domain: "+host, perr), perr == nil)
+	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": d.Host, "type": d.Type, "root": d.Root})
 	if perr != nil {
 		jsonError(w, "domain updated but could not be persisted: "+perr.Error(), http.StatusInternalServerError)
 		return
@@ -1712,6 +1713,7 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "reload failed, previous domain file restored: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": probe.Host, "type": probe.Type, "root": probe.Root})
 	jsonResponse(w, map[string]string{"status": "saved"})
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,9 @@ type DockerDBContainer struct {
 }
 
 const containerPrefix = "uwas-db-"
+
+// createdContainerRe finds the container ID `docker run -d` prints.
+var createdContainerRe = regexp.MustCompile(`(?m)^[0-9a-f]{64}$`)
 
 // DockerAvailable checks if Docker is installed and running.
 func DockerAvailable() bool {
@@ -136,6 +140,13 @@ func CreateDockerDB(engine DockerDBEngine, name string, port int, rootPass, data
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		// With the port taken the container was created but not started, and
+		// its name made every retry fail as existing. Docker prints the ID of
+		// what this run created on a line of its own; without -f a running
+		// container is never removed, and -v takes only its unnamed volume (F73042).
+		if id := createdContainerRe.Find(out); id != nil {
+			dockerExecCommandFn("docker", "rm", "-v", string(id)).Run()
+		}
 		return nil, fmt.Errorf("docker run: %s — %w", strings.TrimSpace(string(out)), err)
 	}
 
@@ -504,7 +515,7 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 	// discarded so failures stay diagnosable. A PostgreSQL container has neither
 	// MySQL client, only its own (F72923).
 	cmd := dockerExecCommandFn("docker", "exec", fullName, "sh", "-c",
-		fmt.Sprintf(`if command -v pg_dump >/dev/null 2>&1; then exec %s; elif command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; else exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers %s; fi`,
+		fmt.Sprintf(`if command -v pg_dump >/dev/null 2>&1; then exec %s; elif command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --events --triggers %s; else exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --events --triggers %s; fi`,
 			pgDump, dbArg, dbArg))
 	out, err := cmd.Output()
 	if err != nil {

@@ -118,7 +118,7 @@ export default function Firewall() {
       if (!hasSSH) {
         const ok = await confirmAction({
           title: 'Enable the firewall?',
-          message: 'UWAS will first allow its own ports (SSH 22, HTTP 80, HTTPS 443/tcp + 443/udp for QUIC, and the admin port), set default incoming deny (policy — not a numbered rule), then turn the firewall on with a 60-second safety timer. Duplicate allow rules are skipped.',
+          message: 'UWAS will first allow its own ports (SSH 22 and any other port sshd is configured on, HTTP 80, HTTPS 443/tcp + 443/udp for QUIC, and the admin port), set default incoming deny (policy — not a numbered rule), then turn the firewall on with a 60-second safety timer. Duplicate allow rules are skipped.',
           confirmLabel: 'Enable firewall',
         });
         if (!ok) {

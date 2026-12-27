@@ -697,6 +697,8 @@ func readCPanelUserdata(path string) string {
 // (/home, /home2, ...).
 var homeDirName = regexp.MustCompile(`^home\d*$`)
 
+var cpanelHomeDirRe = regexp.MustCompile(`(?m)^homedir:\s*(\S+)\s*$`)
+
 // readCPanelDocRoot reads the document root from a cPanel userdata domain file.
 func readCPanelDocRoot(path string) string {
 	data, err := os.ReadFile(path)
@@ -706,7 +708,21 @@ func readCPanelDocRoot(path string) string {
 	re := regexp.MustCompile(`(?m)^documentroot:\s*(.+)$`)
 	if m := re.FindSubmatch(data); len(m) > 1 {
 		docRoot := strings.TrimSpace(string(m[1]))
-		// Convert absolute path to relative (strip /home/user/)
+		docRoot = strings.Trim(docRoot, `"'`)
+		// The document root is relative to the account's home, which the file
+		// names. Cutting at the first "/public_html" turned
+		// /home/alice/shop.test/public_html into the main site's directory, and
+		// the domain got a copy of that site (F73040).
+		if h := cpanelHomeDirRe.FindSubmatch(data); len(h) > 1 {
+			if rel, ok := strings.CutPrefix(docRoot, strings.TrimRight(strings.Trim(string(h[1]), `"'`), "/")+"/"); ok && rel != "" {
+				return rel
+			}
+		}
+		// Without it: /home/<user>/..., where a one-character component is a
+		// hashed home (/home/a/alice), resolved by the rule below.
+		if p := strings.Split(strings.Trim(docRoot, "/"), "/"); len(p) >= 3 && homeDirName.MatchString(p[0]) && len(p[1]) > 1 {
+			return strings.Join(p[2:], "/")
+		}
 		if idx := strings.Index(docRoot, "/public_html"); idx >= 0 {
 			return docRoot[idx+1:]
 		}

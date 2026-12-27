@@ -215,9 +215,18 @@ func buildSSHArgs(port, sshKey, sourceHost, remoteCmd string) []string {
 // passed via MYSQL_PWD in the remote environment (the login shell evaluates the
 // leading VAR=value assignment) instead of -p<pass>, so it does not appear in
 // the long-lived mysqldump process's /proc/<pid>/cmdline on the source host.
-func buildMysqldumpCmd(dbHost, dbUser, dbPass, dbName string) string {
+func buildMysqldumpCmd(dbHost, dbUser, dbPass, dbName string, extra ...string) string {
 	return fmt.Sprintf("MYSQL_PWD=%s mysqldump -h %s -u %s --single-transaction --quick %s",
-		shellQuote(dbPass), shellQuote(dbHost), shellQuote(dbUser), shellQuote(dbName))
+		shellQuote(dbPass), shellQuote(dbHost), shellQuote(dbUser), strings.Join(append(extra, shellQuote(dbName)), " "))
+}
+
+// dumpErrorText is a failed dump's error with what the client printed.
+func dumpErrorText(err error) string {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+		return fmt.Sprintf("%s — %s", err, strings.TrimSpace(string(ee.Stderr)))
+	}
+	return err.Error()
 }
 
 // syncFilesReal uses rsync to copy files from remote server.
@@ -273,16 +282,16 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 		dbHost = "localhost"
 	}
 
-	dumpCmd := buildMysqldumpCmd(dbHost, req.DBUser, req.DBPass, req.DBName)
-	sshArgs := buildSSHArgs(req.SourcePort, req.SSHKey, req.SourceHost, dumpCmd)
-
 	// Dump via SSH
-	var cmd *exec.Cmd
-	if req.SSHPass != "" && req.SSHKey == "" {
-		cmd = execCommandFn("sshpass", append([]string{"-e", "ssh"}, sshArgs...)...)
-		cmd.Env = append(os.Environ(), "SSHPASS="+req.SSHPass)
-	} else {
-		cmd = execCommandFn("ssh", sshArgs...)
+	remoteDump := func(extra ...string) ([]byte, error) {
+		dumpCmd := buildMysqldumpCmd(dbHost, req.DBUser, req.DBPass, req.DBName, extra...)
+		sshArgs := buildSSHArgs(req.SourcePort, req.SSHKey, req.SourceHost, dumpCmd)
+		if req.SSHPass != "" && req.SSHKey == "" {
+			cmd := execCommandFn("sshpass", append([]string{"-e", "ssh"}, sshArgs...)...)
+			cmd.Env = append(os.Environ(), "SSHPASS="+req.SSHPass)
+			return cmd.Output()
+		}
+		return execCommandFn("ssh", sshArgs...).Output()
 	}
 
 	// Unique temp file via CreateTemp — a name built from only (DBName, unix
@@ -305,13 +314,17 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 	_ = dumpF.Close()
 	defer os.Remove(dumpFile)
 
-	dump, err := cmd.Output()
+	// Routines and events are left out of a dump unless asked for. A site's
+	// account often may not read them; then the tables alone are copied (F73041).
+	dump, err := remoteDump("--routines", "--events")
 	if err != nil {
-		stderr := ""
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			stderr = string(exitErr.Stderr)
+		fullErr := err
+		if dump, err = remoteDump(); err == nil {
+			log.WriteString(fmt.Sprintf("WARNING: stored routines and events are not copied: %s\n", dumpErrorText(fullErr)))
 		}
-		log.WriteString(fmt.Sprintf("mysqldump failed: %s — %s\n", err, stderr))
+	}
+	if err != nil {
+		log.WriteString(fmt.Sprintf("mysqldump failed: %s\n", dumpErrorText(err)))
 		return "error: dump failed"
 	}
 

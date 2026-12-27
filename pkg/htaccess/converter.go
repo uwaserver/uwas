@@ -73,7 +73,12 @@ func AuthUserFileRequiresAuth(rules *RuleSet) bool {
 
 // RuleSet represents the converted internal rules from .htaccess directives.
 type RuleSet struct {
-	RewriteEnabled   bool
+	RewriteEnabled bool
+	// RewriteEngineSet records a RewriteEngine directive, On or Off: in Apache
+	// this directory's rules then replace those of the directories above it,
+	// unless RewriteInherit (RewriteOptions Inherit...) keeps them (F73034).
+	RewriteEngineSet bool
+	RewriteInherit   bool
 	RewriteBase      string // base path for rewrites (e.g. "/" or "/subdir/")
 	Rewrites         []RewriteRule
 	Redirects        []RedirectRule
@@ -249,6 +254,14 @@ func Convert(directives []Directive) *RuleSet {
 		case "rewriteengine":
 			if len(d.Args) > 0 {
 				rules.RewriteEnabled = strings.EqualFold(d.Args[0], "on")
+				rules.RewriteEngineSet = true
+			}
+
+		case "rewriteoptions":
+			for _, a := range d.Args {
+				if strings.EqualFold(a, "inherit") || strings.EqualFold(a, "inheritbefore") {
+					rules.RewriteInherit = true
+				}
 			}
 
 		case "rewritebase":
@@ -425,6 +438,18 @@ func Convert(directives []Directive) *RuleSet {
 				if isPHPHandlerExt(a) {
 					t := true
 					rules.PHPDisabled = &t
+				}
+			}
+
+		case "addhandler":
+			// "AddHandler cgi-script .php" with ExecCGI off refuses the scripts
+			// of an upload directory in Apache (F73030).
+			if len(d.Args) >= 2 && takesPHPAway(d.Args[0], directives) {
+				for _, a := range d.Args[1:] {
+					if strings.EqualFold(strings.TrimPrefix(a, "."), "php") {
+						t := true
+						rules.PHPDisabled = &t
+					}
 				}
 			}
 
@@ -1306,6 +1331,8 @@ func (rs *RuleSet) Merge(other *RuleSet) {
 	if other.RewriteEnabled {
 		rs.RewriteEnabled = true
 	}
+	rs.RewriteEngineSet = rs.RewriteEngineSet || other.RewriteEngineSet
+	rs.RewriteInherit = rs.RewriteInherit || other.RewriteInherit
 	if other.RewriteBase != "" {
 		rs.RewriteBase = other.RewriteBase // was lost inside <IfModule> (F72801)
 	}
@@ -1714,6 +1741,33 @@ func isPHPHandler(name string) bool {
 		}
 	}
 	return strings.HasPrefix(name, "proxy:")
+}
+
+// takesPHPAway reports whether mapping .php to handler stops PHP from running
+// it: any handler that is not PHP's, and "cgi-script" unless ds, the directives
+// written beside it, switch ExecCGI on.
+func takesPHPAway(handler string, ds []Directive) bool {
+	if !strings.EqualFold(handler, "cgi-script") {
+		return !isPHPHandler(handler)
+	}
+	exec := false
+	for _, d := range ds {
+		if !strings.EqualFold(d.Name, "options") {
+			continue
+		}
+		if optionsAbsolute(d.Args) {
+			exec = false
+		}
+		for _, a := range d.Args {
+			switch strings.ToLower(a) {
+			case "execcgi", "+execcgi", "all", "+all":
+				exec = true
+			case "-execcgi", "-all":
+				exec = false
+			}
+		}
+	}
+	return !exec
 }
 
 // PHPDisabledForFile is PHPDisabledFor for the script filename in the deepest

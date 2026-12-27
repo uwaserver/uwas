@@ -5,12 +5,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
@@ -617,23 +620,50 @@ var (
 	doctorOsStat       = os.Stat
 )
 
+// doctorDial connects to a php-fpm socket.
+var doctorDial = func(path string) (net.Conn, error) { return net.DialTimeout("unix", path, 2*time.Second) }
+
 func checkCLI_PHPFPM(autoFix bool) cliCheck {
-	sockets := []string{"/run/php/php8.4-fpm.sock", "/run/php/php8.3-fpm.sock", "/run/php/php8.2-fpm.sock"}
-	for _, sock := range sockets {
-		if _, err := doctorOsStat(sock); err == nil {
-			return cliCheck{name: "PHP-FPM", status: "ok", message: "Running at " + sock}
+	versions := []string{"8.5", "8.4", "8.3", "8.2", "8.1"}
+	installed := ""
+	for _, v := range versions {
+		sock := "/run/php/php" + v + "-fpm.sock"
+		if _, err := doctorOsStat(sock); err != nil {
+			continue
+		}
+		// A killed php-fpm leaves its socket file behind; only a refused
+		// connection shows that (a user without access gets another error).
+		conn, err := doctorDial(sock)
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			if installed == "" {
+				installed = v
+			}
+			continue
+		}
+		if err == nil && conn != nil {
+			conn.Close()
+		}
+		return cliCheck{name: "PHP-FPM", status: "ok", message: "Running at " + sock}
+	}
+	for _, v := range versions {
+		if installed != "" {
+			break
+		}
+		if _, err := doctorExecLookPath("php-fpm" + v); err == nil {
+			installed = v
 		}
 	}
-	if _, err := doctorExecLookPath("php-fpm8.3"); err == nil {
+	if installed != "" {
+		svc := "php" + installed + "-fpm"
 		if autoFix {
 			os.MkdirAll("/run/php", 0755)
 			// A repair that failed is not a fix (F72791).
-			if err := doctorExecCommand("systemctl", "start", "php8.3-fpm").Run(); err != nil {
-				return cliCheck{name: "PHP-FPM", status: "fail", message: "Could not start php8.3-fpm: " + err.Error(), howTo: "sudo systemctl start php8.3-fpm"}
+			if err := doctorExecCommand("systemctl", "start", svc).Run(); err != nil {
+				return cliCheck{name: "PHP-FPM", status: "fail", message: "Could not start " + svc + ": " + err.Error(), howTo: "sudo systemctl start " + svc}
 			}
-			return cliCheck{name: "PHP-FPM", status: "fixed", message: "Started php8.3-fpm", fix: "systemctl start php8.3-fpm"}
+			return cliCheck{name: "PHP-FPM", status: "fixed", message: "Started " + svc, fix: "systemctl start " + svc}
 		}
-		return cliCheck{name: "PHP-FPM", status: "fail", message: "Installed but not running", howTo: "sudo systemctl start php8.3-fpm"}
+		return cliCheck{name: "PHP-FPM", status: "fail", message: "Installed but not running", howTo: "sudo systemctl start " + svc}
 	}
 	return cliCheck{name: "PHP-FPM", status: "fail", message: "Not installed", howTo: "sudo apt install php8.3-fpm php8.3-mysql php8.3-curl php8.3-gd php8.3-mbstring php8.3-xml"}
 }
@@ -643,10 +673,11 @@ func checkCLI_PHPModules() cliCheck {
 	if err != nil {
 		return cliCheck{name: "PHP Modules", status: "warn", message: "Cannot check"}
 	}
-	mods := string(out)
+	// Whole names: the built-in "libxml" is not the xml module.
+	mods := strings.Fields(strings.ToLower(string(out)))
 	missing := []string{}
 	for _, m := range []string{"mysqli", "curl", "gd", "mbstring", "xml"} {
-		if !containsCI(mods, m) {
+		if !slices.Contains(mods, m) {
 			missing = append(missing, m)
 		}
 	}
@@ -657,21 +688,27 @@ func checkCLI_PHPModules() cliCheck {
 }
 
 func checkCLI_MySQL(autoFix bool) cliCheck {
-	out, _ := doctorExecCommand("systemctl", "is-active", "mariadb").Output()
-	// Exact match: containsCI would also match "inactive".
-	if strings.TrimSpace(string(out)) == "active" {
-		return cliCheck{name: "MariaDB", status: "ok", message: "Running"}
+	servers := []struct{ svc, bin, name string }{{"mariadb", "mariadb", "MariaDB"}, {"mysql", "mysqld", "MySQL"}}
+	for _, s := range servers {
+		out, _ := doctorExecCommand("systemctl", "is-active", s.svc).Output()
+		// Exact match: a substring test would also match "inactive".
+		if strings.TrimSpace(string(out)) == "active" {
+			return cliCheck{name: s.name, status: "ok", message: "Running"}
+		}
 	}
-	if _, err := doctorExecLookPath("mariadb"); err == nil {
+	for _, s := range servers {
+		if _, err := doctorExecLookPath(s.bin); err != nil {
+			continue
+		}
 		if autoFix {
 			os.MkdirAll("/run/mysqld", 0755)
 			doctorExecCommand("chown", "mysql:mysql", "/run/mysqld").Run()
-			if err := doctorExecCommand("systemctl", "start", "mariadb").Run(); err != nil {
-				return cliCheck{name: "MariaDB", status: "fail", message: "Could not start mariadb: " + err.Error(), howTo: "sudo systemctl start mariadb"}
+			if err := doctorExecCommand("systemctl", "start", s.svc).Run(); err != nil {
+				return cliCheck{name: s.name, status: "fail", message: "Could not start " + s.svc + ": " + err.Error(), howTo: "sudo systemctl start " + s.svc}
 			}
-			return cliCheck{name: "MariaDB", status: "fixed", message: "Started", fix: "systemctl start mariadb"}
+			return cliCheck{name: s.name, status: "fixed", message: "Started", fix: "systemctl start " + s.svc}
 		}
-		return cliCheck{name: "MariaDB", status: "fail", message: "Not running", howTo: "sudo systemctl start mariadb"}
+		return cliCheck{name: s.name, status: "fail", message: "Not running", howTo: "sudo systemctl start " + s.svc}
 	}
 	return cliCheck{name: "MariaDB", status: "warn", message: "Not installed", howTo: "sudo apt install mariadb-server"}
 }
@@ -712,27 +749,33 @@ func checkCLI_Disk() cliCheck {
 	if err != nil {
 		return cliCheck{name: "Disk", status: "ok", message: "OK"}
 	}
-	lines := string(out)
-	fields := splitFields(lines)
-	if len(fields) > 4 {
-		return cliCheck{name: "Disk", status: "ok", message: fields[4] + " used"}
+	// The usage is in the row below the header (F73046).
+	if lines := splitLines(string(out)); len(lines) > 1 {
+		if fields := splitFields(lines[1]); len(fields) > 4 {
+			c := cliCheck{name: "Disk", status: "ok", message: fields[4] + " used"}
+			// The same limits as the panel's Doctor.
+			if pct, err := strconv.Atoi(strings.TrimSuffix(fields[4], "%")); err == nil && pct >= 90 {
+				c.status, c.howTo = "warn", "Free space on / (logs, old backups, caches)"
+				if pct >= 95 {
+					c.status = "fail"
+				}
+			}
+			return c
+		}
 	}
 	return cliCheck{name: "Disk", status: "ok", message: "OK"}
 }
 
 func checkCLI_DNS() cliCheck {
-	_, err := doctorExecCommand("dig", "+short", "acme-v02.api.letsencrypt.org").Output()
+	out, err := doctorExecCommand("dig", "+short", "acme-v02.api.letsencrypt.org").Output()
 	if err != nil {
 		return cliCheck{name: "DNS", status: "warn", message: "dig not available"}
 	}
+	// dig exits 0 for a name it could not resolve and prints nothing.
+	if strings.TrimSpace(string(out)) == "" {
+		return cliCheck{name: "DNS", status: "fail", message: "Cannot resolve Let's Encrypt API — SSL certificates will fail", howTo: "Check /etc/resolv.conf and DNS settings"}
+	}
 	return cliCheck{name: "DNS", status: "ok", message: "Working"}
-}
-
-func containsCI(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || func() bool {
-		sl := toLower(s)
-		return indexStr(sl, toLower(sub)) >= 0
-	}())
 }
 
 func toLower(s string) string {
@@ -745,15 +788,6 @@ func toLower(s string) string {
 		}
 	}
 	return string(b)
-}
-
-func indexStr(s, sub string) int {
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }
 
 func joinStr(ss []string) string {

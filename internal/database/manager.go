@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,6 +101,15 @@ func GetStatus() Status {
 	return st
 }
 
+// killNativeServers kills the host's own database servers. The names alone also
+// match the servers inside containers, UWAS's own among them, which were killed
+// with it, so only this PID namespace counts (F73044).
+func killNativeServers() {
+	for _, name := range []string{"mysqld", "mariadbd"} {
+		execCommandFn("pkill", "-9", "--ns", strconv.Itoa(os.Getpid()), "--nslist", "pid", name).Run()
+	}
+}
+
 // StartService starts MySQL/MariaDB service.
 func StartService() error {
 	if runtimeGOOS == "windows" {
@@ -141,8 +151,7 @@ func StopService() error {
 		lastErr = strings.TrimSpace(string(out))
 	}
 	// Force kill as fallback
-	execCommandFn("pkill", "-9", "mysqld").Run()
-	execCommandFn("pkill", "-9", "mariadbd").Run()
+	killNativeServers()
 	return fmt.Errorf("could not stop MySQL/MariaDB (force killed): %s", lastErr)
 }
 
@@ -187,8 +196,7 @@ func RepairService() (string, error) {
 	// Step 2: Stop any stuck processes
 	execCommandFn("systemctl", "stop", "mariadb").Run()
 	execCommandFn("systemctl", "stop", "mysql").Run()
-	execCommandFn("pkill", "-9", "mysqld").Run()
-	execCommandFn("pkill", "-9", "mariadbd").Run()
+	killNativeServers()
 	log.WriteString("Killed any running DB processes\n")
 
 	// Step 3: Recreate data directory
@@ -243,8 +251,7 @@ func ForceUninstall() (string, error) {
 	// Kill everything
 	execCommandFn("systemctl", "stop", "mariadb").Run()
 	execCommandFn("systemctl", "stop", "mysql").Run()
-	execCommandFn("pkill", "-9", "mysqld").Run()
-	execCommandFn("pkill", "-9", "mariadbd").Run()
+	killNativeServers()
 	log.WriteString("Killed all DB processes\n")
 
 	// Force remove with dpkg
@@ -291,6 +298,24 @@ func ForceUninstall() (string, error) {
 	return log.String(), nil
 }
 
+// presentPackages returns those of names dpkg has on the system, or all of them
+// when it reports none. apt removes nothing at all when its lists lack one of
+// the names it is given.
+func presentPackages(names ...string) []string {
+	// The exit code only says that some of the names are unknown.
+	out, _ := execCommandFn("dpkg-query", append([]string{"-W", "-f", "${db:Status-Status} ${Package}\n"}, names...)...).Output()
+	var present []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] != "not-installed" && slices.Contains(names, f[1]) {
+			present = append(present, f[1])
+		}
+	}
+	if len(present) == 0 {
+		return names
+	}
+	return present
+}
+
 // UninstallService completely removes MySQL/MariaDB packages and data.
 func UninstallService() (string, error) {
 	if runtimeGOOS == "windows" {
@@ -303,19 +328,30 @@ func UninstallService() (string, error) {
 	StopService()
 	log.WriteString("Service stopped\n")
 
-	// Purge packages
+	// Purge packages. When they stay installed the data stays too, and the
+	// caller hears about it (F73043).
+	var purgeErr error
 	if _, err := execLookPathFn("apt"); err == nil {
-		out, _ := execCommandFn("apt", "purge", "-y",
-			"mariadb-server", "mariadb-client", "mariadb-common",
-			"mysql-server", "mysql-client", "mysql-common",
-		).CombinedOutput()
+		pkgs := presentPackages("mariadb-server", "mariadb-client", "mariadb-common",
+			"mysql-server", "mysql-client", "mysql-common")
+		out, err := execCommandFn("apt", append([]string{"purge", "-y"}, pkgs...)...).CombinedOutput()
 		log.WriteString(string(out))
-		execCommandFn("apt", "autoremove", "-y").CombinedOutput()
+		if err != nil {
+			purgeErr = fmt.Errorf("apt purge: %w: %s", err, strings.TrimSpace(string(out)))
+		} else {
+			execCommandFn("apt", "autoremove", "-y").CombinedOutput()
+		}
 	} else if _, err := execLookPathFn("dnf"); err == nil {
-		out, _ := execCommandFn("dnf", "remove", "-y",
+		out, err := execCommandFn("dnf", "remove", "-y",
 			"mariadb-server", "mariadb", "mysql-server", "mysql",
 		).CombinedOutput()
 		log.WriteString(string(out))
+		if err != nil {
+			purgeErr = fmt.Errorf("dnf remove: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+	}
+	if purgeErr != nil {
+		return log.String(), fmt.Errorf("packages not removed, data kept, service stopped (Force Uninstall removes both): %w", purgeErr)
 	}
 
 	// Clean up leftover data and sockets
@@ -946,12 +982,12 @@ func ExportDatabase(name string) ([]byte, error) {
 		if err != nil {
 			continue
 		}
-		out, err := execCommandFn(path, "-u", "root", "--single-transaction", "--routines", "--triggers", name).Output()
+		out, err := execCommandFn(path, "-u", "root", "--single-transaction", "--routines", "--events", "--triggers", name).Output()
 		if err == nil {
 			return out, nil
 		}
 		// Try without -u root (let socket auth auto-detect user)
-		out, err = execCommandFn(path, "--single-transaction", "--routines", "--triggers", name).Output()
+		out, err = execCommandFn(path, "--single-transaction", "--routines", "--events", "--triggers", name).Output()
 		if err == nil {
 			return out, nil
 		}

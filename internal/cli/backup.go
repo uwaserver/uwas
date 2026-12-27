@@ -30,7 +30,8 @@ func (b *BackupCommand) Help() string {
 	return `Flags:
   --output string   Path for the backup archive (default "uwas-backup-<timestamp>.tar.gz")
   -c, --config string  Path to config file (default: found the way 'uwas serve' finds it)
-  --certs string    Path to certificates directory (default "/var/lib/uwas/certs")
+  --certs string    Path to certificates directory (default: global.acme.storage
+                    from the config, else "/var/lib/uwas/certs")
 
 Examples:
   uwas backup --output /tmp/backup.tar.gz
@@ -42,7 +43,7 @@ func (b *BackupCommand) Run(args []string) error {
 	output := fs.String("output", "", "output path for backup archive")
 	configPath := fs.String("c", "", "path to config file")
 	fs.StringVar(configPath, "config", "", "path to config file (same as -c)")
-	certsDir := fs.String("certs", "/var/lib/uwas/certs", "path to certificates directory")
+	certsDir := fs.String("certs", "", "path to certificates directory (default: global.acme.storage from the config)")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -58,6 +59,12 @@ func (b *BackupCommand) Run(args []string) error {
 		} else {
 			*configPath = "uwas.yaml"
 		}
+	}
+
+	if *certsDir == "" {
+		// A fixed directory left every certificate and the ACME account key of a
+		// server that stores them elsewhere out of the archive (F73039).
+		*certsDir = certStorageFromConfig(*configPath)
 	}
 
 	if *output == "" {
@@ -77,6 +84,38 @@ func (b *BackupCommand) Run(args []string) error {
 	}
 	fmt.Printf("Backup created: %s (%d files)\n", *output, n)
 	return nil
+}
+
+// defaultCertsDir is the loader's default for global.acme.storage.
+const defaultCertsDir = "/var/lib/uwas/certs"
+
+// certStorageFromConfig returns the directory the server keeps certificates in
+// for the config at path. The service runs in the config directory, so a
+// relative setting is resolved there.
+func certStorageFromConfig(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return defaultCertsDir
+	}
+	var doc struct {
+		Global struct {
+			ACME struct {
+				Storage string `yaml:"storage"`
+			} `yaml:"acme"`
+		} `yaml:"global"`
+	}
+	if err := yaml.Unmarshal([]byte(expandConfigEnv(string(raw))), &doc); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %s: global.acme.storage not read, using %s: %v\n", path, defaultCertsDir, err)
+		return defaultCertsDir
+	}
+	dir := doc.Global.ACME.Storage
+	if dir == "" {
+		return defaultCertsDir
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(filepath.Dir(path), dir)
+	}
+	return filepath.Clean(dir)
 }
 
 func createBackup(output, configPath, certsDir string) error {
@@ -464,6 +503,7 @@ func restoreBackup(input, configDir, certsDir string) error {
 	}
 
 	fileCount := 0
+	mainConfig, certs := "", false
 	for i, st := range pending {
 		if err := st.root.Rename(st.tmp, st.rel); err != nil {
 			for _, rest := range pending[i:] {
@@ -472,6 +512,18 @@ func restoreBackup(input, configDir, certsDir string) error {
 			return fmt.Errorf("install %s: %w", st.dest, err)
 		}
 		fileCount++
+		if st.root == certsRoot {
+			certs = true
+		} else if ext := filepath.Ext(st.rel); mainConfig == "" && filepath.Dir(st.rel) == "." && (ext == ".yaml" || ext == ".yml") {
+			mainConfig = st.dest // the archive's first config file
+		}
+	}
+	// The destination is not taken from the archive: it could name any
+	// directory. Say where the server will look instead (F73039).
+	if certs && mainConfig != "" {
+		if want := certStorageFromConfig(mainConfig); want != filepath.Clean(certsDir) {
+			fmt.Fprintf(os.Stderr, "warning: certificates were restored to %s, but the restored configuration keeps them in %s; restore again with --certs-dir %s if this server uses that directory\n", certsDir, want, want)
+		}
 	}
 
 	fmt.Printf("Restore complete: %d files restored\n", fileCount)

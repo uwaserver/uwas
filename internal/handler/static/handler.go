@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/pathmatch"
 	"github.com/uwaserver/uwas/internal/pathsafe"
 	"github.com/uwaserver/uwas/internal/router"
 )
@@ -484,6 +486,7 @@ func ResolveRequest(ctx *router.RequestContext, domain *config.Domain) bool {
 	// override, honored as-given — Apache appends no built-in fallbacks)
 	// → domain.IndexFiles from YAML → built-in defaults.
 	indexFiles := ctx.IndexFiles
+	fromHtaccess := len(indexFiles) > 0
 	// .htaccess DirectoryIndex lines accumulate (200 lines of ~700 names made
 	// a 113k-name list: 3.9 s for one GET /), and a stat is spent on each name
 	// of the list per directory request. Apache would honour them all; no real
@@ -536,6 +539,16 @@ func ResolveRequest(ctx *router.RequestContext, domain *config.Domain) bool {
 	// for every request (~60% of static-serve allocations on Windows).
 	base, baseErr := pathsafe.CachedBase(docRoot)
 
+	if script, info := pathInfoScript(domain, candidates, cleanURI); info != nil && baseErr == nil {
+		if fullPath := filepath.Join(docRoot, script); base.Contains(fullPath) {
+			ctx.ResolvedPath = fullPath
+			ctx.RewrittenURI = script
+			ctx.DocumentRoot = docRoot
+			ctx.FileInfo = info
+			return true
+		}
+	}
+
 	for _, candidate := range candidates {
 		resolved := expandTryFileVar(candidate, cleanURI)
 		fullPath := filepath.Join(docRoot, filepath.Clean("/"+resolved))
@@ -557,13 +570,20 @@ func ResolveRequest(ctx *router.RequestContext, domain *config.Domain) bool {
 		if stat.IsDir() {
 			// Try index files within directory
 			for _, idx := range indexFiles {
-				idxPath := filepath.Join(fullPath, idx)
+				idxURI := filepath.Join(resolved, idx)
+				// A DirectoryIndex name starting with "/" is a path from the
+				// document root, usually a shared fallback page (F73033).
+				fromRoot := fromHtaccess && strings.HasPrefix(idx, "/")
+				if fromRoot {
+					idxURI = filepath.Clean(idx)
+				}
+				idxPath := filepath.Join(docRoot, filepath.Clean("/"+idxURI))
 				if !base.Contains(idxPath) {
 					continue
 				}
-				if idxInfo, err := os.Stat(idxPath); err == nil {
+				if idxInfo, err := os.Stat(idxPath); err == nil && !(fromRoot && idxInfo.IsDir()) {
 					ctx.ResolvedPath = idxPath
-					ctx.RewrittenURI = filepath.ToSlash(filepath.Join(resolved, idx))
+					ctx.RewrittenURI = filepath.ToSlash(idxURI)
 					ctx.DocumentRoot = docRoot
 					ctx.FileInfo = idxInfo
 					return true
@@ -605,6 +625,52 @@ func ResolveRequest(ctx *router.RequestContext, domain *config.Domain) bool {
 	}
 
 	return false
+}
+
+// pathInfoScript finds the PHP script a request path runs through:
+// "/blog/index.php/posts/123" is /blog/index.php with PATH_INFO /posts/123
+// (docs/SPECIFICATION.md section 8.3). Without it the path named no file and
+// went to the root front controller (F73031). info is nil when there is none.
+func pathInfoScript(domain *config.Domain, candidates []string, uri string) (script string, info os.FileInfo) {
+	if domain.Type != "php" || !slices.Contains(candidates, "$uri") {
+		return "", nil
+	}
+	for i := 1; i < len(uri); i++ {
+		if uri[i] != '/' || i < 4 || !strings.EqualFold(uri[i-4:i], ".php") {
+			continue
+		}
+		fi, err := os.Stat(filepath.Join(domain.Root, uri[:i]))
+		if err != nil {
+			return "", nil
+		}
+		if fi.IsDir() {
+			continue
+		}
+		if !fi.Mode().IsRegular() || !sameURLRules(domain, uri[:i], uri) {
+			return "", nil
+		}
+		return uri[:i], fi
+	}
+	return "", nil
+}
+
+// sameURLRules reports whether the domain's locations and rewrites treat uri
+// like script. A rule written for exactly the script ("~ ^/admin\.php$" with
+// basic_auth, a refusing rewrite) does not see the longer path, and running the
+// script anyway would step around it.
+func sameURLRules(domain *config.Domain, script, uri string) bool {
+	loc := func(p string) int {
+		return slices.IndexFunc(domain.Locations, func(l config.LocationConfig) bool { return pathmatch.Location(p, l.Match) })
+	}
+	if own := loc(script); own >= 0 && own != loc(uri) {
+		return false
+	}
+	for _, rw := range domain.Rewrites {
+		if pathmatch.Regex(script, rw.Match) && !pathmatch.Regex(uri, rw.Match) {
+			return false
+		}
+	}
+	return true
 }
 
 func expandTryFileVar(candidate, uri string) string {

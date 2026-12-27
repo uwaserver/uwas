@@ -207,7 +207,7 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 
 	// Try to detect DB name from wp-config.php
 	var dbName string
-	wpConfig := filepath.Join(webRoot, "wp-config.php")
+	wpConfig := wpConfigPath(webRoot)
 	data, err := readWPConfig(wpConfig)
 	if err != nil {
 		h.deps.RecordAudit(r, "backup.domain", req.Domain+": "+err.Error(), false)
@@ -233,6 +233,21 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	jsonEncode(w, info)
+}
+
+// wpConfigPath returns the wp-config.php the WordPress in root loads. Like
+// wp-load.php it falls back to the parent directory, unless that is a WordPress
+// of its own; the backup used to leave out such a site's database (F73045).
+func wpConfigPath(root string) string {
+	exists := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	inRoot := filepath.Join(root, "wp-config.php")
+	parent := filepath.Dir(filepath.Clean(root))
+	above := filepath.Join(parent, "wp-config.php")
+	if !exists(inRoot) && exists(filepath.Join(root, "wp-load.php")) &&
+		exists(above) && !exists(filepath.Join(parent, "wp-settings.php")) {
+		return above
+	}
+	return inRoot
 }
 
 // maxWPConfigSize bounds the wp-config.php read; real files are a few KiB.

@@ -82,13 +82,28 @@ func refusedStatus(result *rewrite.Result, def int) int {
 // internalRewrite=false still honors [F]/[G]/[R] results but leaves the
 // request path unchanged.
 func (s *Server) applyHtaccess(ctx *router.RequestContext, domain *config.Domain, internalRewrite bool) bool {
-	if s.applyRootHtaccess(ctx, domain, internalRewrite) {
+	levels := s.htaccessSubdirLevels(domain, ctx.Request.URL.Path)
+	if s.applyRootHtaccess(ctx, domain, internalRewrite && !rewritesReplaced(levels)) {
 		return true
 	}
 	if s.applySubdirHtaccess(ctx, domain, internalRewrite) {
 		return true
 	}
 	s.applyHtaccessLevels(ctx, domain)
+	return false
+}
+
+// rewritesReplaced reports whether one of the deeper levels has a RewriteEngine
+// of its own. Apache then drops the rules of the directories above it unless
+// RewriteOptions inherits them, so WordPress in /blog/ keeps its permalinks
+// under a root site that also rewrites (F73034). Callers still honour the
+// refusals and redirects of the outer levels, which only ever restrict.
+func rewritesReplaced(deeper []htaccessLevel) bool {
+	for _, lvl := range deeper {
+		if lvl.entry.raw.RewriteEngineSet && !lvl.entry.raw.RewriteInherit {
+			return true
+		}
+	}
 	return false
 }
 
@@ -155,8 +170,9 @@ func (s *Server) applySubdirHtaccess(ctx *router.RequestContext, domain *config.
 	if domain.Root == "" {
 		return false
 	}
-	for _, lvl := range s.htaccessSubdirLevels(domain, ctx.Request.URL.Path) {
-		if s.applyLevelRewrites(ctx, domain, lvl.entry, lvl.prefix, internalRewrite) {
+	levels := s.htaccessSubdirLevels(domain, ctx.Request.URL.Path)
+	for i, lvl := range levels {
+		if s.applyLevelRewrites(ctx, domain, lvl.entry, lvl.prefix, internalRewrite && !rewritesReplaced(levels[i+1:])) {
 			return true
 		}
 	}
@@ -248,6 +264,7 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 		Header:     ctx.Request.Header,
 		HTTPS:      ctx.IsHTTPS,
 	}
+	var applied []htaccess.HeaderRule
 	for _, rs := range chain {
 		rules := append(append([]htaccess.HeaderRule(nil), rs.Headers...), rs.HeadersForFile(servedFile)...)
 		for _, h := range rules {
@@ -256,17 +273,12 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 			if !h.AppliesTo(rs, attrs) {
 				continue
 			}
-			switch h.Action {
-			case "set":
-				ctx.Response.Header().Set(h.Name, h.Value)
-			case "unset":
-				ctx.Response.Header().Del(h.Name)
-			case "append", "add":
-				ctx.Response.Header().Add(h.Name, h.Value)
-			}
+			applyHeaderRule(ctx.Response.Header(), h)
+			applied = append(applied, h)
 		}
 		attrs.Inherit(rs)
 	}
+	replayHeaderRules(ctx, domain, applied)
 
 	// AddType: the declared content type replaces the extension default for a
 	// successful response (F9101). It runs before ExpiresByType below, which
@@ -317,6 +329,59 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 					prev(h, code)
 				}
 			}
+		}
+	}
+}
+
+func applyHeaderRule(h http.Header, rule htaccess.HeaderRule) {
+	switch rule.Action {
+	case "set":
+		h.Set(rule.Name, rule.Value)
+	case "unset":
+		h.Del(rule.Name)
+	case "append", "add":
+		h.Add(rule.Name, rule.Value)
+	}
+}
+
+// replayHeaderRules applies "Header set" and "Header unset" to what the handler
+// itself sends. They ran before it, so a header PHP sends survived an unset and
+// stood beside a set one (F73036). From the first set or unset of a name on, its
+// rules are run again as the headers are committed. The names the domain config
+// adds stay the operator's, and Cache-Control, Set-Cookie and Vary stay as they
+// are where UWAS computes them (see removeUpstreamHeaders).
+func replayHeaderRules(ctx *router.RequestContext, domain *config.Domain, rules []htaccess.HeaderRule) {
+	skip := map[string]bool{}
+	for _, m := range []map[string]string{domain.Headers.Add, domain.Headers.ResponseAdd} {
+		for k := range m {
+			skip[http.CanonicalHeaderKey(k)] = true
+		}
+	}
+	skip["Cache-Control"] = domain.Type != "php" || domain.Cache.Enabled
+	if domain.Cache.Enabled {
+		skip["Set-Cookie"], skip["Vary"] = true, true
+	}
+	var replay []htaccess.HeaderRule
+	started := map[string]bool{}
+	for _, h := range rules {
+		k := http.CanonicalHeaderKey(h.Name)
+		if h.Action == "set" || h.Action == "unset" {
+			started[k] = true
+		}
+		if started[k] && !skip[k] {
+			replay = append(replay, h)
+		}
+	}
+	if len(replay) == 0 {
+		return
+	}
+	prev := ctx.Response.BeforeHeader
+	ctx.Response.BeforeHeader = func(h http.Header, code int) {
+		for _, rule := range replay {
+			applyHeaderRule(h, rule)
+		}
+		if prev != nil {
+			prev(h, code)
 		}
 	}
 }
@@ -438,6 +503,15 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 		}
 		if status < 300 || status > 399 {
 			status = http.StatusFound
+		}
+		// mod_alias carries the request's query over unless the target has its
+		// own (F73035).
+		if q := ctx.Request.URL.RawQuery; q != "" && !strings.Contains(location, "?") {
+			base, frag, hasFrag := strings.Cut(location, "#")
+			location = base + "?" + q
+			if hasFrag {
+				location += "#" + frag
+			}
 		}
 		http.Redirect(ctx.Response, ctx.Request, location, status)
 		return true

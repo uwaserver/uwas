@@ -301,7 +301,13 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 			return fmt.Errorf("mysqldump not found")
 		}
 
-		dump, err := execCommandFn(dumpBin, "-u", "root", "--single-transaction", srcDB).Output()
+		// Routines and events are left out of a dump unless asked for. As in the
+		// backups, a dump without them is taken when they cannot be read (F73041).
+		dump, err := execCommandFn(dumpBin, "-u", "root", "--single-transaction", "--routines", "--events", srcDB).Output()
+		if err != nil {
+			log.WriteString(fmt.Sprintf("WARNING: stored routines and events are not copied: %s\n", dumpErrorText(err)))
+			dump, err = execCommandFn(dumpBin, "-u", "root", "--single-transaction", srcDB).Output()
+		}
 		if err != nil {
 			return fmt.Errorf("dump %s: %w", srcDB, err)
 		}

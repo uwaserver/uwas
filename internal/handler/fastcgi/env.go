@@ -154,9 +154,11 @@ func BuildEnv(ctx *router.RequestContext, scriptFilename, scriptName, pathInfo s
 		}
 	}
 
-	// Remove empty values
+	// Remove empty values, except QUERY_STRING: CGI defines it for every request
+	// (RFC 3875 section 4.1.7), and without it $_SERVER['QUERY_STRING'] is an
+	// undefined key in PHP (F73032).
 	for k, v := range env {
-		if v == "" {
+		if v == "" && k != "QUERY_STRING" {
 			delete(env, k)
 		}
 	}

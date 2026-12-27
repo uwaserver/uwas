@@ -72,7 +72,8 @@ export default function Webhooks() {
       // position. Re-resolve the target's current position right before
       // deleting, and treat a vanished target as a no-op.
       const fresh = await fetchWebhooks();
-      const freshIdx = fresh.findIndex(w => w.url === target.url);
+      // Every field counts: webhooks may share a URL and differ in the rest (F73054).
+      const freshIdx = fresh.findIndex(w => JSON.stringify(w) === JSON.stringify(target));
       if (freshIdx === -1) {
         setConfirmDelete(null);
         showStatus('Webhook was already removed — list refreshed');

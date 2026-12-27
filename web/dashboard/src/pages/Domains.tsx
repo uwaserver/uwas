@@ -343,6 +343,9 @@ export default function Domains() {
   const [expandedHost, setExpandedHost] = useState<string | null>(null);
   const [detail, setDetail] = useState<DomainDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // The row whose details are wanted: a late answer for another one must not
+  // show here, the panel's actions use the host in the details (F73055).
+  const expandSeq = useRef(0);
   const [certMap, setCertMap] = useState<Record<string, CertInfo>>({});
 
   /* delete confirmation */
@@ -468,6 +471,7 @@ export default function Domains() {
   /* -------- expand row -------- */
 
   const toggleExpand = (host: string) => {
+    const seq = ++expandSeq.current;
     if (expandedHost === host) {
       setExpandedHost(null);
       setDetail(null);
@@ -477,15 +481,16 @@ export default function Domains() {
     setDetail(null);
     setDetailLoading(true);
     fetchDomainDetail(host)
-      .then(setDetail)
+      .then(d => { if (seq === expandSeq.current) setDetail(d); })
       .catch(() => {
+        if (seq !== expandSeq.current) return;
         /* fall back to list-level data */
         const found = domains.find(d => d.host === host);
         if (found) {
           setDetail({ ...found, ssl: { mode: found.ssl, cert: '', key: '', min_version: '' }, cache: undefined, security: undefined, php: undefined, proxy: undefined, redirect: undefined, htaccess: undefined });
         }
       })
-      .finally(() => setDetailLoading(false));
+      .finally(() => { if (seq === expandSeq.current) setDetailLoading(false); });
   };
 
   /* -------- delete -------- */

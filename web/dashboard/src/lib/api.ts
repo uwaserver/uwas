@@ -146,6 +146,12 @@ export function onPinRequired(cb: typeof pinPromptCallback) { pinPromptCallback 
 // and terminal WebSocket paths use their own long-lived connections.
 const DEFAULT_REQUEST_TIMEOUT = 30_000;
 
+// LONG_REQUEST_TIMEOUT is for requests the server answers only once the work is
+// done (restore, clone, updates, container and app starts). It matches the admin
+// server's own limit (WriteTimeout): giving up earlier does not stop the work,
+// it only reported a running operation as failed (#171, F73049).
+const LONG_REQUEST_TIMEOUT = 5 * 60_000;
+
 /**
  * Creates an AbortController that fires after `timeoutMs` and also aborts when
  * the caller's `externalSignal` (if any) fires. Returns the controller and a
@@ -535,7 +541,7 @@ export const deleteDomain = (host: string, cleanup = false) => {
   params.set('confirm', 'true');
   if (cleanup) params.set('cleanup', 'true');
   // removed/kept list the site directories the cleanup deleted or left alone.
-  return api<{ status: string; removed?: string[]; kept?: string[] }>(`/api/v1/domains/${encodeURIComponent(host)}?${params.toString()}`, { method: 'DELETE' });
+  return api<{ status: string; removed?: string[]; kept?: string[] }>(`/api/v1/domains/${encodeURIComponent(host)}?${params.toString()}`, { method: 'DELETE', timeoutMs: LONG_REQUEST_TIMEOUT });
 };
 
 export interface BasicAuthRule {
@@ -608,7 +614,7 @@ export interface CertInfo {
 }
 
 export const renewCert = (host: string) =>
-  api<{ status: string }>(`/api/v1/certs/${encodeURIComponent(host)}/renew`, { method: 'POST' });
+  api<{ status: string }>(`/api/v1/certs/${encodeURIComponent(host)}/renew`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 export interface DomainAnalytics {
   host: string;
@@ -761,14 +767,14 @@ export const fetchBackups = () =>
 // A full backup can take minutes; the admin server allows 5 (WriteTimeout).
 // With the 30s default the page gave up and never showed the result (#171).
 export const createBackup = (provider?: string) =>
-  api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: 5 * 60_000 });
+  api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const restoreBackup = (name: string, provider: string) =>
-  api<{ status: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }) });
+  api<{ status: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const deleteBackup = (name: string, provider?: string) =>
   api<{ status: string }>(`/api/v1/backups/${encodeURIComponent(name)}?provider=${provider || 'local'}`, { method: 'DELETE' });
 // One site's web root, domain config and (for WordPress) database (#125).
 export const backupDomain = (domain: string, provider?: string) =>
-  api<BackupInfo>('/api/v1/backups/domain', { method: 'POST', body: JSON.stringify({ domain, provider: provider || 'local' }), timeoutMs: 5 * 60_000 });
+  api<BackupInfo>('/api/v1/backups/domain', { method: 'POST', body: JSON.stringify({ domain, provider: provider || 'local' }), timeoutMs: LONG_REQUEST_TIMEOUT });
 // downloadBackup fetches an archive (the server asks for the PIN: archives hold
 // API keys, TLS private keys and databases) and returns it as a Blob.
 export async function downloadBackup(name: string, provider?: string): Promise<Blob> {
@@ -999,15 +1005,15 @@ export const deleteSSHKey = (domain: string, fingerprint: string) => api<{ statu
 export interface SystemService { name: string; display: string; running: boolean; enabled: boolean; active: string; }
 export const fetchServices = () =>
   fetchAllPages<SystemService>('/api/v1/services');
-export const startService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/start`, { method: 'POST' });
-export const stopService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/stop`, { method: 'POST' });
-export const restartService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/restart`, { method: 'POST' });
+export const startService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/start`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
+export const stopService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/stop`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
+export const restartService = (name: string) => api<{ status: string }>(`/api/v1/services/${encodeURIComponent(name)}/restart`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 // Database
 export interface DBStatus { installed: boolean; running: boolean; version: string; backend: string; }
-export const startDB = () => api<{ status: string }>('/api/v1/database/start', { method: 'POST' });
-export const stopDB = () => api<{ status: string }>('/api/v1/database/stop', { method: 'POST' });
-export const restartDB = () => api<{ status: string }>('/api/v1/database/restart', { method: 'POST' });
+export const startDB = () => api<{ status: string }>('/api/v1/database/start', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
+export const stopDB = () => api<{ status: string }>('/api/v1/database/stop', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
+export const restartDB = () => api<{ status: string }>('/api/v1/database/restart', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export interface DBInfo { name: string; user: string; password?: string; host: string; size?: string; tables?: number; }
 export const fetchDBStatus = () => api<DBStatus>('/api/v1/database/status');
 export const fetchDatabases = () =>
@@ -1018,7 +1024,7 @@ export const createDatabase = (name: string, user?: string, password?: string, h
 export const dropDatabase = (name: string) =>
   api<{ status: string }>(`/api/v1/database/${encodeURIComponent(name)}`, { method: 'DELETE' });
 export const installDatabase = () => api<{ status: string; task_id?: string }>('/api/v1/database/install', { method: 'POST' });
-export const uninstallDatabase = () => api<{ status: string; output: string }>('/api/v1/database/uninstall', { method: 'POST' });
+export const uninstallDatabase = () => api<{ status: string; output: string }>('/api/v1/database/uninstall', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const diagnoseDatabase = () => api<Record<string, unknown>>('/api/v1/database/diagnose');
 export interface DBUser { user: string; host: string; }
 export const fetchDBUsers = () => api<DBUser[]>('/api/v1/database/users').then(r => r ?? []);
@@ -1082,9 +1088,9 @@ export interface DockerDBContainer { id: string; name: string; engine: string; i
 export interface DockerDBListResult { docker: boolean; version?: string; containers: DockerDBContainer[]; }
 export const fetchDockerDBs = () => api<DockerDBListResult>('/api/v1/database/docker');
 export const createDockerDB = (engine: string, name: string, port: number, root_pass: string, data_dir?: string) =>
-  api<DockerDBContainer>('/api/v1/database/docker', { method: 'POST', body: JSON.stringify({ engine, name, port, root_pass, data_dir }) });
-export const startDockerDB = (name: string) => api<{ status: string }>(`/api/v1/database/docker/${encodeURIComponent(name)}/start`, { method: 'POST' });
-export const stopDockerDB = (name: string) => api<{ status: string }>(`/api/v1/database/docker/${encodeURIComponent(name)}/stop`, { method: 'POST' });
+  api<DockerDBContainer>('/api/v1/database/docker', { method: 'POST', body: JSON.stringify({ engine, name, port, root_pass, data_dir }), timeoutMs: LONG_REQUEST_TIMEOUT });
+export const startDockerDB = (name: string) => api<{ status: string }>(`/api/v1/database/docker/${encodeURIComponent(name)}/start`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
+export const stopDockerDB = (name: string) => api<{ status: string }>(`/api/v1/database/docker/${encodeURIComponent(name)}/stop`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const removeDockerDB = (name: string) => api<{ status: string }>(`/api/v1/database/docker/${encodeURIComponent(name)}`, { method: 'DELETE' });
 export const fetchDockerDBDatabases = (name: string) => api<DBInfo[]>(`/api/v1/database/docker/${encodeURIComponent(name)}/databases`);
 export const createDockerDBDatabase = (containerName: string, dbName: string, user?: string, password?: string) =>
@@ -1134,7 +1140,7 @@ export interface CronExecution { id: string; domain: string; command: string; sc
 export interface CronJobStatus { domain: string; command: string; schedule: string; last_run?: CronExecution; last_success?: CronExecution; last_failure?: CronExecution; success_count: number; failure_count: number; consecutive_fail: number; history: CronExecution[]; }
 export const fetchCronMonitor = () => api<CronJobStatus[]>('/api/v1/cron/monitor').then(r => r ?? []);
 export const executeCron = (domain: string, schedule: string, command: string) =>
-  api<CronExecution>('/api/v1/cron/execute', { method: 'POST', body: JSON.stringify({ domain, schedule, command }) });
+  api<CronExecution>('/api/v1/cron/execute', { method: 'POST', body: JSON.stringify({ domain, schedule, command }), timeoutMs: LONG_REQUEST_TIMEOUT });
 
 // DNS
 export interface DNSResult { domain: string; a: string[]; aaaa: string[]; cname?: string; mx: string[]; ns: string[]; txt: string[]; points_here: boolean; server_ips: string[]; error?: string; }
@@ -1167,7 +1173,7 @@ export const fetchServerIPs = () => api<{ ips: ServerIPInfo[]; public_ip: string
 // Self-update
 export interface UpdateInfo { current_version: string; latest_version: string; update_available: boolean; release_url: string; published_at: string; release_notes: string; download_url: string; }
 export const checkUpdate = () => api<UpdateInfo>('/api/v1/system/update-check');
-export const performUpdate = () => api<{ status: string; from: string; to: string; message: string }>('/api/v1/system/update', { method: 'POST' });
+export const performUpdate = () => api<{ status: string; from: string; to: string; message: string }>('/api/v1/system/update', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 /** Obtain a short-lived, single-use ticket for SSE/WebSocket auth. */
 async function obtainTicket(): Promise<string> {
@@ -1240,13 +1246,13 @@ export const fetchWPSites = () =>
   fetchAllPages<WPSite>('/api/v1/wordpress/sites');
 export const fetchWPSiteDetail = (domain: string) => api<WPSite>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/detail`);
 export const wpUpdateCore = (domain: string) =>
-  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/update-core`, { method: 'POST' });
+  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/update-core`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const wpUpdatePlugins = (domain: string) =>
-  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/update-plugins`, { method: 'POST' });
+  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/update-plugins`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const wpPluginAction = (domain: string, action: string, plugin: string) =>
-  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/plugin/${action}/${encodeURIComponent(plugin)}`, { method: 'POST' });
+  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/plugin/${action}/${encodeURIComponent(plugin)}`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const wpFixPermissions = (domain: string) =>
-  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/fix-permissions`, { method: 'POST' });
+  api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/fix-permissions`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const wpToggleDebug = (domain: string, enable: boolean) =>
   api<{ status: string; debug: boolean }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/debug`, { method: 'POST', body: JSON.stringify({ enable }) });
 export const wpErrorLog = (domain: string) =>
@@ -1273,7 +1279,7 @@ export const wpHarden = (domain: string, opts: { disable_xmlrpc?: boolean; disab
 
 // WordPress DB Optimization
 export const wpOptimizeDB = (domain: string) =>
-  api<{ output: string; revisions_deleted: number; spam_deleted: number; trash_deleted: number; transients_cleaned: number; tables_optimized: number }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/optimize-db`, { method: 'POST' });
+  api<{ output: string; revisions_deleted: number; spam_deleted: number; trash_deleted: number; transients_cleaned: number; tables_optimized: number }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/optimize-db`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 // ── Per-domain Stats ──────────────────────────────────
 
@@ -1384,7 +1390,7 @@ export interface CloneResult {
 }
 
 export const cloneSite = (req: CloneRequest) =>
-  api<CloneResult>('/api/v1/clone', { method: 'POST', body: JSON.stringify(req) });
+  api<CloneResult>('/api/v1/clone', { method: 'POST', body: JSON.stringify(req), timeoutMs: LONG_REQUEST_TIMEOUT });
 
 // ── Site Migration (remote → local) ─────────────────
 
@@ -1415,7 +1421,7 @@ export interface MigrateResult {
 }
 
 export const migrateSite = (req: MigrateRequest) =>
-  api<MigrateResult>('/api/v1/migrate', { method: 'POST', body: JSON.stringify(req) });
+  api<MigrateResult>('/api/v1/migrate', { method: 'POST', body: JSON.stringify(req), timeoutMs: LONG_REQUEST_TIMEOUT });
 
 export interface CPanelImportResult {
   status: string;
@@ -1597,6 +1603,7 @@ export const createApp = (
   return api<CreateAppResult>(`/api/v1/apps${qs}`, {
     method: 'POST',
     body: JSON.stringify(app),
+    timeoutMs: LONG_REQUEST_TIMEOUT,
   });
 };
 
@@ -1627,7 +1634,7 @@ export const deployApp = (name: string, body: AppDeployRequest) =>
     method: 'POST',
     body: JSON.stringify(body),
     // Git clone/fetch/build often exceeds the default 30s UI abort.
-    timeoutMs: 5 * 60_000,
+    timeoutMs: LONG_REQUEST_TIMEOUT,
   });
 
 /** Live deploy: streams SSE log chunks, then resolves with the final result. */
@@ -1873,29 +1880,30 @@ export const checkSoftwarePort = (port?: number, defaultPort?: number) => {
   return api<SoftwarePortCheck>(`/api/v1/software/ports/check?${params.toString()}`);
 };
 export const installSoftware = (body: SoftwareInstallRequest) =>
-  api<SoftwareInstance>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body) });
+  api<SoftwareInstance>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const connectSoftwareDomain = (name: string, domain: string) =>
   api<SoftwareInstance>(`/api/v1/software/${encodeURIComponent(name)}/domain`, {
     method: 'POST',
     body: JSON.stringify({ domain }),
+    timeoutMs: LONG_REQUEST_TIMEOUT,
   });
 export const disconnectSoftwareDomain = (name: string) =>
-  api<SoftwareInstance>(`/api/v1/software/${encodeURIComponent(name)}/domain`, { method: 'DELETE' });
+  api<SoftwareInstance>(`/api/v1/software/${encodeURIComponent(name)}/domain`, { method: 'DELETE', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const deleteSoftware = (name: string, volumes = false) =>
   api<{ status: string; name: string; output?: string; backup_status?: string; backup_files?: string[] }>(
     `/api/v1/software/${encodeURIComponent(name)}${volumes ? '?volumes=true' : ''}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', timeoutMs: LONG_REQUEST_TIMEOUT },
   );
 export const startSoftware = (name: string) =>
-  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/start`, { method: 'POST' });
+  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/start`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const stopSoftware = (name: string) =>
-  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/stop`, { method: 'POST' });
+  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/stop`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const restartSoftware = (name: string) =>
-  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/restart`, { method: 'POST' });
+  api<{ status: string; output?: string }>(`/api/v1/software/${encodeURIComponent(name)}/restart`, { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const updateSoftware = (name: string) =>
   api<{ status: string; name: string; backup_status: string; backup_files: string[]; output?: string }>(
     `/api/v1/software/${encodeURIComponent(name)}/update`,
-    { method: 'POST' },
+    { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT },
   );
 export const updateAllSoftware = () =>
   api<{
@@ -1905,7 +1913,7 @@ export const updateAllSoftware = () =>
     updated: number;
     skipped: number;
     failed: number;
-  }>('/api/v1/software/updates', { method: 'POST' });
+  }>('/api/v1/software/updates', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const fetchSoftwareLogs = (name: string) =>
   api<{ logs: string }>(`/api/v1/software/${encodeURIComponent(name)}/logs`);
 export const fetchSoftwareMonitor = (name: string) =>
@@ -1918,7 +1926,7 @@ export const fetchSoftwareMonitorSummary = () =>
 export const backupSoftware = (name: string) =>
   api<{ status: string; name: string; files: string[]; output?: string }>(
     `/api/v1/software/${encodeURIComponent(name)}/backup`,
-    { method: 'POST' },
+    { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT },
   );
 export const backupAllSoftware = () =>
   api<{
@@ -1929,7 +1937,7 @@ export const backupAllSoftware = () =>
     created: number;
     skipped: number;
     failed: number;
-  }>('/api/v1/software/backups', { method: 'POST' });
+  }>('/api/v1/software/backups', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 export const fetchSoftwareBackups = (name: string) =>
   api<{ items: SoftwareBackupInfo[]; total: number }>(`/api/v1/software/${encodeURIComponent(name)}/backups`)
     .then(r => r.items ?? []);
@@ -1941,7 +1949,7 @@ export const deleteSoftwareBackup = (name: string, backup: string) =>
 export const restoreSoftwareBackup = (name: string, backup: string) =>
   api<{ status: string; name: string; volume: string; output?: string }>(
     `/api/v1/software/${encodeURIComponent(name)}/restore`,
-    { method: 'POST', body: JSON.stringify({ backup }) },
+    { method: 'POST', body: JSON.stringify({ backup }), timeoutMs: LONG_REQUEST_TIMEOUT },
   );
 
 export interface UpdateAppResult {
@@ -1956,6 +1964,7 @@ export const updateApp = (name: string, patch: Partial<App>) =>
   api<UpdateAppResult>(`/api/v1/apps/${encodeURIComponent(name)}`, {
     method: 'PUT',
     body: JSON.stringify(patch),
+    timeoutMs: LONG_REQUEST_TIMEOUT,
   });
 
 export const deleteApp = (name: string) =>
@@ -1973,7 +1982,7 @@ export interface AppActionResult {
 export const startApp = (name: string) =>
   api<AppActionResult>(
     `/api/v1/apps/${encodeURIComponent(name)}/start`,
-    { method: 'POST' });
+    { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 export const stopApp = (name: string) =>
   api<AppActionResult>(
@@ -1983,7 +1992,7 @@ export const stopApp = (name: string) =>
 export const restartApp = (name: string) =>
   api<AppActionResult>(
     `/api/v1/apps/${encodeURIComponent(name)}/restart`,
-    { method: 'POST' });
+    { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 export const fetchAppLogs = (name: string) =>
   api<{ log: string; kind: 'runtime' | 'build' }>(
@@ -2109,7 +2118,7 @@ export async function terminalWSURL(pin?: string): Promise<string> {
 export interface DoctorCheck { name: string; status: 'ok' | 'warn' | 'fail' | 'fixed'; message: string; fix?: string; how_to?: string }
 export interface DoctorReport { checks: DoctorCheck[]; summary: string }
 export const fetchDoctorReport = () => api<DoctorReport>('/api/v1/doctor');
-export const fetchDoctorFix = () => api<DoctorReport>('/api/v1/doctor/fix', { method: 'POST' });
+export const fetchDoctorFix = () => api<DoctorReport>('/api/v1/doctor/fix', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 // Notification test
 export const sendNotifyTest = () => api<{ status: string }>('/api/v1/notify/test', { method: 'POST' });
@@ -2203,7 +2212,7 @@ export const fetchCloudflareTunnelLogs = (id: string) =>
   api<{ logs: string }>(`/api/v1/cloudflare/tunnels/${encodeURIComponent(id)}/logs`);
 
 export const installCloudflared = () =>
-  api<CloudflaredInfo>('/api/v1/cloudflare/cloudflared/install', { method: 'POST' });
+  api<CloudflaredInfo>('/api/v1/cloudflare/cloudflared/install', { method: 'POST', timeoutMs: LONG_REQUEST_TIMEOUT });
 
 export const purgeCloudflareCache = (url?: string, everything = false) =>
   api<{ status: string }>('/api/v1/cloudflare/cache/purge', { method: 'POST', body: JSON.stringify({ url, everything }) });

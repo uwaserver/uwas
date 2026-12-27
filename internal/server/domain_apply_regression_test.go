@@ -113,9 +113,14 @@ func TestOverlappingDomainChangesApplyLatestList(t *testing.T) {
 	}
 }
 
-func renewalRunning() bool {
-	return strings.Contains(sharedLockStacks(), "tls.(*Manager).StartRenewal")
+// renewalLoops counts the running renewal loops. Without -race the compiler
+// inlines StartRenewal, and the loop's frame is named after its caller:
+// "server.(*Server).startRenewal.func1.(*Manager).StartRenewal.1(".
+func renewalLoops() int {
+	return strings.Count(sharedLockStacks(), "(*Manager).StartRenewal.")
 }
+
+func renewalRunning() bool { return renewalLoops() > 0 }
 
 // adminTestServer runs the admin API and no SSL domain; acmeHits counts requests to its CA.
 func adminTestServer(t *testing.T, log *logger.Logger) (s *Server, base, cfgPath, yaml string, acmeHits *atomic.Int64) {
@@ -202,7 +207,7 @@ func TestFirstSSLDomainAddedAtRuntimeStartsRenewal(t *testing.T) {
 	if err := s.reload(); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(sharedLockStacks(), "tls.(*Manager).StartRenewal.func1("); n != 1 {
+	if n := renewalLoops(); n != 1 {
 		t.Errorf("renewal loops = %d, want 1", n)
 	}
 }

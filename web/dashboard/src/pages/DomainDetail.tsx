@@ -17,6 +17,7 @@ import {
 import { normalizeWindowValue, WINDOW_DEFAULT } from '@/lib/duration';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
 
+type HotlinkProtection = NonNullable<NonNullable<DDType['security']>['hotlink_protection']>;
 type Tab = 'overview' | 'settings' | 'security' | 'routes' | 'wordpress' | 'analytics' | 'files';
 
 interface SecuritySnapshotValues {
@@ -259,6 +260,17 @@ export default function DomainDetail() {
       const geoBlockList = geoBlock.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
       const geoAllowList = geoAllow.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
       const currentSecurity: Partial<NonNullable<DDType['security']>> = detail?.security ?? {};
+      const security: NonNullable<DDType['security']> = {
+        waf: { ...(currentSecurity.waf ?? {}), enabled: wafEnabled },
+        cloudflare_only: cloudflareOnly,
+        rate_limit: { ...(currentSecurity.rate_limit ?? {}), requests: rateLimitReqs, window: rateLimitWindow, by: rateLimitBy.trim() || 'ip' },
+        blocked_paths: blockedPaths,
+        ip_whitelist: currentSecurity.ip_whitelist ?? [],
+        ip_blacklist: ipBlacklist,
+        hotlink_protection: { ...(currentSecurity.hotlink_protection as HotlinkProtection), enabled: hotlinkEnabled },
+        geo_block_countries: geoBlockList,
+        geo_allow_countries: geoAllowList,
+      };
       await updateDomain(host, {
         // The server replaces the whole basic_auth block, so a disabled block
         // keeps the realm and users it already has (the config validator accepts
@@ -271,23 +283,16 @@ export default function DomainDetail() {
               ...(basicAuthRealm.trim() ? { realm: basicAuthRealm.trim() } : {}),
               ...(cleanedBasicAuthUsers.length > 0 ? { users: basicAuthMap } : {}),
             },
-        security: {
-          waf: { ...(currentSecurity.waf ?? {}), enabled: wafEnabled },
-          cloudflare_only: cloudflareOnly,
-          rate_limit: { ...(currentSecurity.rate_limit ?? {}), requests: rateLimitReqs, window: rateLimitWindow, by: rateLimitBy.trim() || 'ip' },
-          blocked_paths: blockedPaths,
-          ip_whitelist: currentSecurity.ip_whitelist ?? [],
-          ip_blacklist: ipBlacklist,
-          hotlink_protection: { ...(currentSecurity.hotlink_protection ?? {}), enabled: hotlinkEnabled },
-          geo_block_countries: geoBlockList,
-          geo_allow_countries: geoAllowList,
-        },
+        security,
         resources: {
           cpu_percent: cpuPercent,
           memory_mb: memoryMB,
           pid_max: pidMax,
         },
       });
+      // The Cloudflare Only switch rebuilds the security block from detail; the
+      // copy from before this save would undo it (F73051).
+      setDetail(prev => (prev && prev.host === detail?.host ? { ...prev, security } : prev));
       setSecurityBaseline(currentSecuritySnapshot);
       setMsg({ ok: true, text: 'Security & resource settings saved' });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
@@ -1123,8 +1128,9 @@ interface RouteRow {
   basicAuthUsers: string;
   // Saved fields the form does not edit (response headers, per-path timeout
   // and rate limit, and the Cache-Control of a non-"headers" route). The server
-  // replaces the whole locations list, so they are sent back on save.
-  extra?: Pick<DomainLocationRule, 'headers' | 'request_timeout' | 'rate_limit' | 'cache_control'>;
+  // replaces the whole locations list, so they are sent back on save. A disabled
+  // basic_auth counts too: it exempts the path from the site's password.
+  extra?: Pick<DomainLocationRule, 'headers' | 'request_timeout' | 'rate_limit' | 'cache_control' | 'basic_auth'>;
 }
 
 function RoutesEditor({ detail, onSave, saving }: {
@@ -1141,6 +1147,7 @@ function RoutesEditor({ detail, onSave, saving }: {
       if (l.request_timeout) extra.request_timeout = l.request_timeout;
       if (l.rate_limit) extra.rate_limit = l.rate_limit;
       if (type !== 'headers' && l.cache_control) extra.cache_control = l.cache_control;
+      if (l.basic_auth && !l.basic_auth.enabled) extra.basic_auth = l.basic_auth;
       return {
       match: l.match || '',
       type,
@@ -1170,12 +1177,16 @@ function RoutesEditor({ detail, onSave, saving }: {
   };
 
   const handleSave = () => {
-    const locs = routes.filter(r => r.match && r.target).map(r => {
+    // A location without a target can still protect or limit its path; only rows
+    // that carry nothing are left out (F73052).
+    const carriesSettings = (r: RouteRow) =>
+      r.type === 'headers' && (r.basicAuthEnabled || Object.keys(r.extra ?? {}).length > 0);
+    const locs = routes.filter(r => r.match && (r.target || carriesSettings(r))).map(r => {
       const loc: DomainLocationRule = { ...r.extra, match: r.match };
       if (r.type === 'proxy') { loc.proxy_pass = r.target; loc.strip_prefix = r.stripPrefix; }
       else if (r.type === 'static') { loc.root = r.target; }
       else if (r.type === 'redirect') { loc.redirect = r.target; loc.redirect_code = r.redirectCode; }
-      else { loc.cache_control = r.target; }
+      else if (r.target) { loc.cache_control = r.target; }
       if (r.basicAuthEnabled) {
         const users = Object.fromEntries(
           r.basicAuthUsers

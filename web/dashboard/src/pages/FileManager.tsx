@@ -109,6 +109,9 @@ export default function FileManager() {
   const applicationWorkspaces = useMemo(() => workspaces.filter(w => w.kind === 'application'), [workspaces]);
 
   const requestSeq = useRef(0);
+  // Bumped by every open and every move to another place: the editor saves to
+  // the selected workspace, so a read that answers later must not open (F73053).
+  const openSeq = useRef(0);
 
   const loadFiles = useCallback(async () => {
     if (!selectedWorkspaceID) return;
@@ -169,6 +172,7 @@ export default function FileManager() {
 
   const navigateTo = async (path: string) => {
     if (!await confirmDiscardEdits()) return;
+    openSeq.current++;
     setEditingFile(null);
     setEditDirty(false);
     setSaveState('idle');
@@ -254,14 +258,16 @@ export default function FileManager() {
     // Open text editor — confirm if user has unsaved changes in another file.
     if (!await confirmDiscardEdits()) return;
     setError('');
+    const seq = ++openSeq.current;
     try {
       const result = await readFile(selectedWorkspaceID, entry.path);
+      if (seq !== openSeq.current) return;
       setEditingFile(entry.path);
       setEditContent(result.content);
       setEditDirty(false);
       setSaveState('idle');
     } catch (e) {
-      setError((e as Error).message);
+      if (seq === openSeq.current) setError((e as Error).message);
     }
   };
 
@@ -413,6 +419,7 @@ export default function FileManager() {
                 e.target.value = selectedWorkspaceID;
                 return;
               }
+              openSeq.current++;
               setSelectedWorkspaceID(nextWorkspaceID);
               setCurrentPath('.');
               setFileFilter('');

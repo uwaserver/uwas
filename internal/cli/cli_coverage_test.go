@@ -1343,29 +1343,6 @@ func TestDoctorCommand_WithConfigFound(t *testing.T) {
 // install.go — utility function tests
 // ==========================================================================
 
-func TestContainsCI(t *testing.T) {
-	tests := []struct {
-		s, sub string
-		want   bool
-	}{
-		{"Hello World", "hello", true},
-		{"Hello World", "WORLD", true},
-		{"Hello", "hello", true},
-		{"Hello", "xyz", false},
-		{"", "", true},
-		{"abc", "", true},
-		{"", "a", false},
-		{"A", "a", true},
-		{"Active", "active", true},
-	}
-	for _, tt := range tests {
-		got := containsCI(tt.s, tt.sub)
-		if got != tt.want {
-			t.Errorf("containsCI(%q, %q) = %v, want %v", tt.s, tt.sub, got, tt.want)
-		}
-	}
-}
-
 func TestToLower(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"ABC", "abc"},
@@ -1379,26 +1356,6 @@ func TestToLower(t *testing.T) {
 		got := toLower(tt.in)
 		if got != tt.want {
 			t.Errorf("toLower(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}
-
-func TestIndexStr(t *testing.T) {
-	tests := []struct {
-		s, sub string
-		want   int
-	}{
-		{"hello world", "world", 6},
-		{"hello", "hello", 0},
-		{"hello", "xyz", -1},
-		{"aaa", "a", 0},
-		{"", "", 0},
-		{"hello", "", 0},
-	}
-	for _, tt := range tests {
-		got := indexStr(tt.s, tt.sub)
-		if got != tt.want {
-			t.Errorf("indexStr(%q, %q) = %d, want %d", tt.s, tt.sub, got, tt.want)
 		}
 	}
 }

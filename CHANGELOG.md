@@ -51,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: the raw config editor also masks secrets written in flow style or over several lines, and basic-auth password hashes. A file with such secrets is shown, and saved, in block style with its comments kept; one with inline recovery codes can be saved again (F73011).
 - Metrics and analytics: a site configured on a port is kept separate from the plain host, whose owner saw its visitors and paths (F73024).
 - Proxy: domain proxies no longer forward hop-by-hop and forbidden fields as trailers (F73022).
+- `.htaccess`: a quote character inside a pattern (`(<|>|'|")`) is literal, as in Apache. It swallowed the rest of the line, flags included, so common injection filters never blocked anything. Check old `.htaccess` files: such rules take effect now (F73029).
+- `.htaccess`: `AddHandler cgi-script .php` without `ExecCGI`, or any other handler that is not PHP's, stops PHP execution in that directory. It was ignored, so scripts in upload folders protected this way ran (F73030).
+- cPanel import: a domain whose document root is a `public_html` below its own directory (`/home/user/shop.test/public_html`) gets its own files. It received a copy of the main site, `wp-config.php` included (F73040).
+- Domain page: Save Routes keeps locations that only carry a password, a rate limit, headers or a timeout, and a path's exemption from the site password. It deleted them, leaving the path unprotected (F73052).
+- Domain page: switching Cloudflare Only after saving the Security tab no longer puts the previous WAF, blacklist, rate limit and country rules back (F73051).
+- File Manager: a file that finishes loading after you switched site or directory no longer opens there; saving it wrote one site's file into another (F73053).
 
 ### Added
 
@@ -176,6 +182,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Software library: a backup that fails part-way no longer leaves a truncated archive in the backup list (F73000).
 - Software library: a failed install removes the containers it had started, and its new volumes; volumes that existed before are kept (F73001).
 - Software library: connecting or disconnecting a domain recreates a running n8n container, so its webhook URLs use the new name (F73002).
+- PHP: a URL that continues after a script name (`/blog/index.php/posts/123`, `/pluginfile.php/5/logo.png`) runs that script with the rest as `PATH_INFO`. Only the root `index.php` worked; the others ended in the site's front page (F73031).
+- PHP: `QUERY_STRING` is always set, empty when the URL has no query; PHP 8 warned about an undefined key (F73032).
+- `.htaccess`: a `DirectoryIndex` name starting with `/` is looked up from the document root, as in Apache (F73033).
+- `.htaccess`: a subdirectory with its own `RewriteEngine` is no longer rewritten by the rules above it, so a second WordPress in `/blog` keeps its permalinks. The refusals and redirects above it still apply (F73034).
+- `.htaccess`: `Redirect` and `RedirectMatch` keep the request's query string unless the target has its own (F73035).
+- `.htaccess`: `Header set` and `Header unset` also apply to headers PHP sends (F73036).
+- CLI: `uwas backup` reads certificates from `global.acme.storage` when `--certs` is not given. It always used `/var/lib/uwas/certs`, so with another directory the archive silently had no certificates or ACME account key; `uwas restore` now says when the restored config keeps them elsewhere (F73039).
+- Site clone and site migration copy stored procedures, functions and events, and database exports include events; they were silently left out. An account that may not read them still gets its tables copied, with a warning in the log (F73041).
+- Docker databases: when a new container cannot start (port already in use), it is removed again, so a retry with another port works instead of failing with "already exists" (F73042).
+- Databases: Uninstall stops with the package manager's error and keeps the data when the packages cannot be removed. It deleted `/var/lib/mysql` and `/etc/mysql` anyway and reported success (F73043).
+- Databases: Repair, Force Uninstall and a stop that has to kill the native server no longer kill the MySQL/MariaDB servers running in Docker containers (F73044).
+- Backups: a site backup includes the database of a WordPress whose `wp-config.php` is one directory above the web root; it was left out without a word (F73045).
+- CLI: `uwas doctor` reports the real disk usage (warning from 90%, failure from 95%), PHP 8.1 and 8.5, a php-fpm that left only its socket behind, a missing xml module, a failed DNS lookup and MySQL servers; it showed these as fine or not installed (F73046).
+- Dashboard: restore, site clone and migration, certificate renewal, WordPress, software, database and app actions, and self-update wait up to five minutes, the server's own limit. The panel reported a timeout after 30 seconds while the work was still running (F73049).
+- Firewall page: the enable dialog says that the other ports sshd is configured on are allowed too, not only port 22 (F73050).
+- Webhooks page: deleting one of several webhooks that share a URL deletes the one you picked, not the first (F73054).
+- Domains page: details that arrive late no longer show under another expanded domain, where Purge Cache acted on the wrong site (F73055).
+- Webhooks: `domain.update` is sent when a site is edited, renamed or saved as raw YAML; it was offered but never fired (F73056).
 
 ## [0.11.45] - 2026-12-07
 

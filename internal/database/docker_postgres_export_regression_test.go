@@ -40,8 +40,8 @@ func TestDockerDBExportUsesTheEnginesClient(t *testing.T) {
 		clients []string
 		want    string
 	}{
-		{"shop", []string{"mariadb-dump", "mysqldump"}, "mariadb-dump -u root -px --single-transaction --routines --triggers shop"},
-		{"shop", []string{"mysqldump"}, "mysqldump -u root -px --single-transaction --routines --triggers shop"},
+		{"shop", []string{"mariadb-dump", "mysqldump"}, "mariadb-dump -u root -px --single-transaction --routines --events --triggers shop"},
+		{"shop", []string{"mysqldump"}, "mysqldump -u root -px --single-transaction --routines --events --triggers shop"},
 		{"shop", []string{"pg_dump", "pg_dumpall"}, "pg_dump -U postgres shop"},
 		{"--all-databases", []string{"pg_dump", "pg_dumpall"}, "pg_dumpall -U postgres"},
 	} {

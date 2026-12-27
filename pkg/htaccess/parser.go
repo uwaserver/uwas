@@ -208,7 +208,10 @@ func splitArgsQuoted(line string) ([]string, []bool) {
 			continue
 		}
 
-		if ch == '"' || ch == '\'' {
+		// Like Apache, a quote opens a quoted argument only as its first
+		// character. Inside a word it is literal: "(<|>|'|%0A) [NC,OR]" lost its
+		// flags to the quote, and the block it belonged to never applied (F73029).
+		if (ch == '"' || ch == '\'') && !argStarted {
 			argStarted = true
 			inQuote = true
 			quoteChar = ch
