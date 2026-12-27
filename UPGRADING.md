@@ -5,6 +5,23 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.47
+
+Security release; drop-in binary, no data migration. **Take a new full backup after upgrading** (see below). Behavior changes worth knowing:
+
+- **Config check:** a negative `locations[].rate_limit` is refused when the config is loaded; it silently meant no limit. Run `uwas config validate` with the new binary before restarting.
+- **Backups:** full backups and `uwas backup` now contain the `.env` next to the config, with the admin API key and PIN. Restrict access to remote backup storage accordingly. Backups made by older versions can lack `domains.d` or `include:` files, and still restore sites outside `web_root` below it.
+- **PHP domains:** a location with its own `root:` answers 403 for `.php` files instead of sending their source.
+- **`.htaccess`:** a rule that refuses a script also refuses `/script.php/extra`. Error responses lose the cache lifetime that plain `Header` rules set; use `Header always` to keep it.
+- **CORS on PHP domains:** the headers PHP sends replace those of the domain's `cors` settings instead of being added to them.
+- **`uwas domain remove --cleanup`** deletes `<web_root>/<domain>` with all files. It already did; only the help said otherwise.
+- **CLI exit codes:** `uwas php install` without root and `uwas uninstall` of a service that cannot be stopped now fail.
+- **Domain API:** `PUT /api/v1/domains/{host}` with `"ip": ""` clears the dedicated IP; it was ignored.
+- **Databases:** dropping a database keeps its account while that account has access to another database.
+- **Automatic blocking:** entries recorded during `dry_run` are discarded when it is turned off.
+
+---
+
 ## Upgrading to v0.11.46
 
 Security release; drop-in binary, no config or data migration. **Check your `.htaccess` files first:** rules that UWAS used to ignore take effect now. Behavior changes worth knowing:

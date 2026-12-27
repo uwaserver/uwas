@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.47] - 2026-12-27
+
 ### Security
 
 - A location with its own `root:` on a PHP domain no longer hands out `.php` files as source text; they answer 403 (F73066).

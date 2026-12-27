@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.46)
+## Current Snapshot (v0.11.47)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,13 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.47 highlights (security and data-safety release, 47 fixes):**
+- Security: a location with its own `root:` on a PHP domain no longer serves `.php` files as source text; enabling the firewall from the panel no longer leaves SSH or the web ports closed because of a narrowed or commented rule; addresses seen during autoblock's `dry_run` can be blocked afterwards
+- Backups: full backups include auto-detected `domains.d`, `include:` files and `.env`; restore works when `uwas.yaml` is missing; sites outside `web_root` are restored to their own place
+- Databases: dropping one keeps an account another site uses; the forced MySQL/MariaDB uninstall leaves PHP's MySQL extension and `apt` working; failed clones and imports clean up after themselves
+- Sites and DNS: `/plugin.php/x` on WordPress sites runs that script, duplicate CORS headers are gone, conditional `.htaccess` headers are cached per condition, SRV/CAA records reach Cloudflare and DigitalOcean complete, renewal works after switching from a manual certificate to automatic
+- Panel and CLI: changes made during a save are no longer lost in Settings and File Manager, late answers no longer show another site's data, a dedicated IP can be cleared, `uwas uninstall`, `php install` and `cert renew` report what really happened
 
 **v0.11.46 highlights (security and reliability release):**
 - Security: the DB Explorer and database imports can no longer run shell commands through the mysql client; `.htaccess` rules that were silently ignored (quoted patterns, `RewriteCond` comparisons, `AddHandler`/`SetHandler` PHP blocks, `Order Allow,Deny`) now protect the site; the raw config editor masks every form of secret; sites are better isolated on shared PHP pools, SFTP accounts and statistics
