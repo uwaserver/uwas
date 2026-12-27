@@ -18,12 +18,16 @@ import (
 	"sync"
 	"time"
 
+	cfintegration "github.com/uwaserver/uwas/internal/cloudflare"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/domainutil"
 	"github.com/uwaserver/uwas/internal/respond"
 )
 
 var MkdirAllFn = os.MkdirAll // test hook
+
+// InstallCloudflaredFn runs the package manager; tests must replace it.
+var InstallCloudflaredFn = cfintegration.InstallCloudflared
 
 // Deps is the interface the sub-package needs from the admin Server.
 type Deps interface {
@@ -213,19 +217,22 @@ func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
 		return
 	}
-	st := h.deps.LoadCloudflareState()
-	if st == nil {
-		jsonResponse(w, map[string]any{"connected": false})
-		return
+	// The panel offers tunnels only when cloudflared_installed is true (F73160).
+	info := cfintegration.DetectCloudflared()
+	resp := map[string]any{
+		"connected":             false,
+		"cloudflared_installed": info.Installed,
+		"cloudflared_version":   info.Version,
 	}
-	jsonResponse(w, map[string]any{
-		"connected":    st.Connected,
-		"email":        st.Email,
-		"account_id":   st.AccountID,
-		"token_mask":   maskToken(st.Token),
-		"updated_at":   st.UpdatedAt,
-		"tunnel_count": len(st.Tunnels),
-	})
+	if st := h.deps.LoadCloudflareState(); st != nil {
+		resp["connected"] = st.Connected
+		resp["email"] = st.Email
+		resp["account_id"] = st.AccountID
+		resp["token_mask"] = maskToken(st.Token)
+		resp["updated_at"] = st.UpdatedAt
+		resp["tunnel_count"] = len(st.Tunnels)
+	}
+	jsonResponse(w, resp)
 }
 
 func (h *Handler) IPs(w http.ResponseWriter, r *http.Request) {
@@ -629,8 +636,14 @@ func (h *Handler) CloudflaredInstall(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
 		return
 	}
-	// Defer to adapter for actual install
-	jsonError(w, "cloudflared install requires system integration", http.StatusNotImplemented)
+	info, err := InstallCloudflaredFn()
+	if err != nil {
+		h.deps.RecordAudit(r, "cloudflare.cloudflared.install", "failed: "+err.Error(), false)
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	h.deps.RecordAudit(r, "cloudflare.cloudflared.install", "version: "+info.Version, true)
+	jsonResponse(w, info)
 }
 
 func (h *Handler) Zones(w http.ResponseWriter, r *http.Request) {

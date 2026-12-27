@@ -976,7 +976,7 @@ func (s *Server) persistDomainPHPOverridesErr(domain string) error {
 	// domain file it just wrote would be overwritten with the stale copy read here.
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
-	path, err := s.domainFilePath(domain)
+	path, err := s.storedDomainFile(domain)
 	if err != nil {
 		s.logger.Warn("cannot persist PHP overrides: bad domain path", "domain", domain, "error", err)
 		return fmt.Errorf("persist PHP overrides: bad domain path: %w", err)
@@ -1463,6 +1463,22 @@ func (s *Server) persistConfig() error {
 		}
 	}
 
+	// A raw-editor rename leaves new.example in old.example.yaml. Once another
+	// domain is called old.example that file is its own, and both were written
+	// to it: the later one won and the other was gone after a restart. Move the
+	// first out to its <host>.yaml, with the ${VAR} references it had (F73151).
+	defaultOf := make(map[string]string, len(domains))
+	for _, d := range domains {
+		defaultOf[filepath.Join(domainsDir, filepath.Base(strings.ReplaceAll(d.Host, ":", "_"))+".yaml")] = d.Host
+	}
+	movedPrev := make(map[string][]byte)
+	for host, path := range ownFile {
+		if owner, ok := defaultOf[path]; ok && !strings.EqualFold(host, owner) {
+			movedPrev[host], _ = os.ReadFile(path)
+			delete(ownFile, host)
+		}
+	}
+
 	// Track which files should exist
 	activeFiles := make(map[string]bool)
 	written := make(map[string]bool)
@@ -1499,7 +1515,9 @@ func (s *Server) persistConfig() error {
 			}
 			continue
 		}
-		if prev, rerr := os.ReadFile(fpath); rerr == nil {
+		if prev := movedPrev[strings.ToLower(d.Host)]; prev != nil {
+			domData = config.PreserveEnvReferences(prev, domData)
+		} else if prev, rerr := os.ReadFile(fpath); rerr == nil {
 			domData = config.PreserveEnvReferences(prev, domData)
 		}
 		if err := atomicWriteFile(fpath, domData, 0600); err != nil {

@@ -73,7 +73,19 @@ func (s *Server) validateCloneRequest(r *http.Request) (migrate.CloneRequest, er
 	}
 	s.configMu.RLock()
 	conflict := findDomainHostnameConflict(s.config.Domains, -1, req.TargetDomain)
+	sourceType := ""
+	for _, d := range s.config.Domains {
+		if sameConfiguredHost(d.Host, req.SourceDomain) {
+			sourceType = d.Type
+			break
+		}
+	}
 	s.configMu.RUnlock()
+	// The new domain takes the source's type but not its upstreams or target;
+	// saved like that, the config no longer loads (F73163).
+	if sourceType == string(config.DomainTypeProxy) || sourceType == string(config.DomainTypeRedirect) {
+		return req, fmt.Errorf("%s is a %s domain; only sites served from files can be cloned", req.SourceDomain, sourceType)
+	}
 	if conflict != "" {
 		return req, fmt.Errorf("%s already exists in UWAS (domain %s); pick a different target hostname", req.TargetDomain, conflict)
 	}

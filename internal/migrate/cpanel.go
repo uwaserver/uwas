@@ -397,11 +397,13 @@ func importCPanelDatabases(result *CPanelResult) {
 			result.Errors = append(result.Errors, "database "+db.Name+" not imported: it already has tables and is not overwritten")
 			continue
 		}
+		rollback := newDBRollback(bin, db.Name)
 		create := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(db.Name))
 		if out, err := execCommandFn(bin, "-u", "root", "-e", create).CombinedOutput(); err != nil {
 			result.Errors = append(result.Errors, "database "+db.Name+" not imported: "+strings.TrimSpace(string(out)))
 			continue
 		}
+		rollback.dbCreated()
 		dump, err := os.Open(db.SQLFile)
 		if err != nil {
 			result.Errors = append(result.Errors, "database "+db.Name+" not imported: "+err.Error())
@@ -415,6 +417,12 @@ func importCPanelDatabases(result *CPanelResult) {
 		dump.Close()
 		if err != nil {
 			result.Errors = append(result.Errors, "database "+db.Name+" import failed: "+strings.TrimSpace(string(out)))
+			// Half-filled, it would be refused as "already has tables" on every
+			// retry (F73164).
+			var log strings.Builder
+			if rollback.run(&log); log.Len() > 0 {
+				result.Errors = append(result.Errors, strings.TrimSpace(log.String()))
+			}
 			continue
 		}
 		db.Imported = true

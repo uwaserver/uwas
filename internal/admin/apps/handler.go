@@ -364,40 +364,59 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Disabled    *bool `json:"disabled"`
 	}
 	_ = json.Unmarshal(bodyBytes, &patchBools)
-	hasDeployPatch := patch.Deploy.GitURL != "" ||
-		patch.Deploy.GitBranch != "" ||
-		patch.Deploy.BuildCmd != "" ||
-		patch.Deploy.HealthPath != "" ||
-		patch.Deploy.SSHKeyPath != "" ||
-		patch.Deploy.GitToken != "" ||
-		patch.Deploy.WebhookSecret != "" ||
-		patch.Deploy.BranchFilter != ""
-	hasOperationalPatch := patch.Description != "" ||
+	// For the optional fields empty is a value ("auto-detect", "default",
+	// "none"): sent empty they are cleared, absent they stay (F73171).
+	var sent struct {
+		Description    *string `json:"description"`
+		Command        *string `json:"command"`
+		StartupTimeout *int    `json:"startup_timeout"`
+		Deploy         struct {
+			GitURL        *string `json:"git_url"`
+			GitBranch     *string `json:"git_branch"`
+			BuildCmd      *string `json:"build_cmd"`
+			HealthPath    *string `json:"health_path"`
+			SSHKeyPath    *string `json:"ssh_key_path"`
+			GitToken      *string `json:"git_token"`
+			WebhookSecret *string `json:"webhook_secret"`
+			BranchFilter  *string `json:"branch_filter"`
+		} `json:"deploy"`
+		Docker struct {
+			Image *string `json:"image"`
+			Build struct {
+				Context *string `json:"context"`
+			} `json:"build"`
+		} `json:"docker"`
+	}
+	_ = json.Unmarshal(bodyBytes, &sent)
+	set := func(dst, v *string) bool {
+		if v != nil {
+			*dst = *v
+		}
+		return v != nil
+	}
+	hasOperationalPatch := sent.Description != nil ||
 		patch.Runtime != "" ||
-		patch.Command != "" ||
+		sent.Command != nil ||
+		sent.StartupTimeout != nil ||
 		patch.WorkDir != "" ||
 		patch.Port > 0 ||
 		patch.Ports != nil ||
 		patch.Env != nil ||
-		patch.Docker.Image != "" ||
+		sent.Docker.Image != nil ||
 		patch.Docker.ContainerPort > 0 ||
 		patch.Docker.Volumes != nil ||
 		patch.Docker.ExtraArgs != nil ||
-		patch.Docker.Build.Context != ""
+		sent.Docker.Build.Context != nil
 
 	if patch.Name != "" && patch.Name != name {
 		jsonError(w, "renaming via PUT is not supported — delete and recreate", http.StatusBadRequest)
 		return
 	}
-	if patch.Description != "" {
-		existing.Description = patch.Description
-	}
+	set(&existing.Description, sent.Description)
 	if patch.Runtime != "" {
 		existing.Runtime = patch.Runtime
 	}
-	if patch.Command != "" {
-		existing.Command = patch.Command
-	}
+	set(&existing.Command, sent.Command)
 	if patch.WorkDir != "" {
 		existing.WorkDir = patch.WorkDir
 	}
@@ -407,8 +426,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if patch.Ports != nil {
 		existing.Ports = patch.Ports
 	}
-	if patch.StartupTimeout > 0 {
-		existing.StartupTimeout = patch.StartupTimeout
+	if sent.StartupTimeout != nil && *sent.StartupTimeout >= 0 {
+		existing.StartupTimeout = *sent.StartupTimeout
 	}
 	if patch.Env != nil {
 		if err := validateAppEnvMap(patch.Env); err != nil {
@@ -417,29 +436,20 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		existing.Env = patch.Env.Clone()
 	}
-	if patch.Deploy.GitURL != "" {
-		existing.Deploy.GitURL = patch.Deploy.GitURL
-	}
-	if patch.Deploy.GitBranch != "" {
-		existing.Deploy.GitBranch = patch.Deploy.GitBranch
-	}
-	if patch.Deploy.BuildCmd != "" {
-		existing.Deploy.BuildCmd = patch.Deploy.BuildCmd
-	}
-	if patch.Deploy.HealthPath != "" {
-		existing.Deploy.HealthPath = patch.Deploy.HealthPath
-	}
-	if patch.Deploy.SSHKeyPath != "" {
-		existing.Deploy.SSHKeyPath = patch.Deploy.SSHKeyPath
-	}
-	if patch.Deploy.GitToken != "" {
-		existing.Deploy.GitToken = patch.Deploy.GitToken
-	}
-	if patch.Deploy.WebhookSecret != "" {
-		existing.Deploy.WebhookSecret = patch.Deploy.WebhookSecret
-	}
-	if patch.Deploy.BranchFilter != "" {
-		existing.Deploy.BranchFilter = patch.Deploy.BranchFilter
+	hasDeployPatch := false
+	for _, f := range []struct{ dst, v *string }{
+		{&existing.Deploy.GitURL, sent.Deploy.GitURL},
+		{&existing.Deploy.GitBranch, sent.Deploy.GitBranch},
+		{&existing.Deploy.BuildCmd, sent.Deploy.BuildCmd},
+		{&existing.Deploy.HealthPath, sent.Deploy.HealthPath},
+		{&existing.Deploy.SSHKeyPath, sent.Deploy.SSHKeyPath},
+		{&existing.Deploy.GitToken, sent.Deploy.GitToken},
+		{&existing.Deploy.WebhookSecret, sent.Deploy.WebhookSecret},
+		{&existing.Deploy.BranchFilter, sent.Deploy.BranchFilter},
+	} {
+		if set(f.dst, f.v) {
+			hasDeployPatch = true
+		}
 	}
 	if hasDeployPatch {
 		if err := h.deps.ValidateDeployConfig(existing); err != nil {
@@ -451,9 +461,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	// Gate on the app's runtime, not the request's: a PUT that only carries
 	// docker.* fields must not be answered 200 and silently dropped (F54300).
 	if existing.Runtime == apps.RuntimeDocker {
-		if patch.Docker.Image != "" {
-			existing.Docker.Image = patch.Docker.Image
-		}
+		set(&existing.Docker.Image, sent.Docker.Image)
 		if patch.Docker.ContainerPort > 0 {
 			existing.Docker.ContainerPort = patch.Docker.ContainerPort
 		}
@@ -470,6 +478,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			existing.Docker.ExtraArgs = patch.Docker.ExtraArgs
+		}
+		// Without a context there is no build, and the image is used.
+		if sent.Docker.Build.Context != nil && *sent.Docker.Build.Context == "" {
+			existing.Docker.Build.Context = ""
+			existing.Docker.Build.Dockerfile = ""
 		}
 		// Merge field by field: the edit form only sends context/dockerfile,
 		// and replacing the struct would drop stored args and target.

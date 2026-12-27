@@ -5,6 +5,7 @@ package cloudflare
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -43,6 +44,19 @@ type envelope struct {
 	} `json:"errors"`
 }
 
+// ErrNotFound is wrapped by the error for an object Cloudflare does not have.
+var ErrNotFound = errors.New("not found")
+
+// apiError keeps Cloudflare's message as the text and lets callers test for
+// ErrNotFound.
+type apiError struct {
+	msg      string
+	notFound bool
+}
+
+func (e *apiError) Error() string        { return "cloudflare: " + e.msg }
+func (e *apiError) Is(target error) bool { return target == ErrNotFound && e.notFound }
+
 // do sends a JSON request and returns the unwrapped result. Caller may pass nil body.
 func (c *Client) do(method, path string, body any) (json.RawMessage, error) {
 	var rdr io.Reader
@@ -76,7 +90,13 @@ func (c *Client) do(method, path string, body any) (json.RawMessage, error) {
 	}
 	if !env.Success {
 		if len(env.Errors) > 0 {
-			return nil, fmt.Errorf("cloudflare: %s", env.Errors[0].Message)
+			// 7000 and 7003 also come with a 404, but mean a bad path, such as a
+			// wrong account ID, not a missing object.
+			code := env.Errors[0].Code
+			return nil, &apiError{
+				msg:      env.Errors[0].Message,
+				notFound: resp.StatusCode == http.StatusNotFound && code != 7000 && code != 7003,
+			}
 		}
 		return nil, fmt.Errorf("cloudflare: request failed (status %d)", resp.StatusCode)
 	}

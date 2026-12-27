@@ -404,6 +404,8 @@ func (s *Server) ensureAuthManagerFromConfig() {
 		}
 		mgr.SetAllowLegacyPlaintextKey(allowLegacyPlaintext)
 		mgr.SetSessionTTL(sessionTTL)
+		// As at server start: failed logins go to the audit log (F73155).
+		mgr.SetAuditRecorder(s.RecordAuditR)
 		s.authMgr = mgr
 		if s.logger != nil {
 			s.logger.Info("multi-user auth enabled from settings")
@@ -630,12 +632,20 @@ func (s *Server) handle2FADisable(w http.ResponseWriter, r *http.Request) {
 // strongest single lever against guessing; 12 matches modern NIST guidance.
 const minPasswordLength = 12
 
+// maxPasswordBytes is bcrypt's input limit.
+const maxPasswordBytes = 72
+
 // validatePasswordPolicy enforces the password policy at the HTTP boundary. It
 // lives at the handler layer (not in auth.Manager) so the Manager stays a pure
 // mechanism and policy applies uniformly to externally-supplied passwords.
 func validatePasswordPolicy(password string) error {
 	if len([]rune(password)) < minPasswordLength {
 		return fmt.Errorf("password must be at least %d characters", minPasswordLength)
+	}
+	// bcrypt refuses longer input. Left to ChangePassword, that came back as a
+	// 401, which the dashboard takes for an expired session (F73156).
+	if len(password) > maxPasswordBytes {
+		return fmt.Errorf("password must be at most %d bytes", maxPasswordBytes)
 	}
 	return nil
 }

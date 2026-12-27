@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -469,8 +470,14 @@ func pruneBackups(basePath string, maxBackups int) {
 	}
 }
 
+// rotatedSuffix is what follows "base." in an archive's name: a timestamp, with
+// or without fraction, or a legacy number.
+var rotatedSuffix = regexp.MustCompile(`^(\d{8}-\d{6}(\.\d+)?|\d+)(\.gz)?$`)
+
 // findRotatedFiles returns all rotated log files for the given base path.
 // Matches patterns: base.YYYYMMDD-HHMMSS, base.YYYYMMDD-HHMMSS.gz, base.N (legacy)
+// and nothing else: "example.com.tr" is another site's live log, not an archive
+// of "example.com", and must not be pruned with them (F73170).
 func findRotatedFiles(basePath string) []string {
 	dir := filepath.Dir(basePath)
 	base := filepath.Base(basePath)
@@ -485,7 +492,7 @@ func findRotatedFiles(basePath string) []string {
 		if name == base {
 			continue // skip the active log
 		}
-		if strings.HasPrefix(name, base+".") {
+		if suffix, ok := strings.CutPrefix(name, base+"."); ok && rotatedSuffix.MatchString(suffix) {
 			rotated = append(rotated, filepath.Join(dir, name))
 		}
 	}

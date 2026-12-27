@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP: updating a version from the panel or CLI restarts the workers UWAS started; dedicated pools and php-cgi kept running the old build while the panel showed the new version (F73123).
 - The deploy preflight answer no longer includes Docker build args and extra args, which can hold secrets (F73139).
 - Audit log: creating and deleting SFTP accounts and adding and removing SSH keys are recorded (F73126).
+- The config export no longer contains app environment variables, canary upstream credentials or php.ini passwords (F73154).
+- Audit log: DNS record changes (F73167), raw domain edits (F73157), and failed logins right after multi-user login is enabled from Settings (F73155) are recorded.
 
 ### Fixed
 
@@ -30,6 +32,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, Migration: a failed cPanel import shows its error (F73140); a rejected SSH migration returns to the filled-in form with the reason (F73141).
 - Dashboard, Packages: a failed install or remove shows the server's error instead of waiting two minutes (F73142).
 - Dashboard, Unknown Domains: blocked hosts stay listed, and can be unblocked, after a restart; the API omits `first_seen` and `last_seen` for one without requests since (F73143).
+- Cloudflare: tunnels can be created and started from the panel again; the status did not say whether `cloudflared` is installed, and the Install button answered 501. It now installs it through `apt` (F73160). A failed install shows its cause and leaves no apt source behind that breaks `apt-get update` (F73161).
+- Cloudflare: a tunnel whose deletion was refused keeps its DNS record and can be deleted on a later try (F73162).
+- Clone: proxy and redirect domains are refused before anything is copied; cloning one saved a config that did not load at the next start (F73163).
+- Migration: a failed cPanel database import removes the database it created, so it can be retried (F73164).
+- DNS: records of domains configured with an international name or a port can be listed, edited and synced (F73165).
+- Domains: the raw editor and the php.ini overrides save a domain stored under another file name (F73150, F73152), and adding a site under the former name of a renamed domain no longer loses the renamed one at the next restart (F73151).
+- Domains: assigned domains are listed, and their health is shown, whichever way the assignment is spelled (F73159).
+- Access logs: rotation and cleanup only touch their own archives; the live log of `example.com.tr` could be deleted as an archive of `example.com` (F73170).
+- Apps: emptied fields are cleared on save, and a Docker app can go back from a build to an image. `PUT /api/v1/apps/{name}` clears optional fields sent empty; they were ignored (F73171).
+- Services: on systemd older than 253, services that are not installed are no longer listed as stopped, and a running `mysql`, `sshd` or `crond` is found (F73153).
+- Login: a new password over 72 bytes is refused with a clear message instead of logging the user out (F73156).
+- Dashboard, Settings: the saved alert SMTP host, sender and recipient are shown (F73158).
+- Dashboard, WordPress: an install uses the Docker database the list shows instead of `localhost` (F73172), and one failed status request no longer hides the result with the database password (F73173); update buttons of the other plugins stay after an action, and a failed load is shown as an error (F73177).
+- Dashboard, PHP Configuration: the raw editor follows saved settings and presets; saving there put the old values back (F73174). Text typed during a save stays marked as unsaved (F73179).
+- Dashboard, PHP: the WordPress setup no longer turns `display_errors` on (F73175); install progress survives "queued" and a failed request (F73178).
+- Dashboard, Setup: a refused install request returns to the review step (F73176).
 
 ## [0.11.47] - 2026-12-27
 

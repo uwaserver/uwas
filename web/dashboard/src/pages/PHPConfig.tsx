@@ -41,6 +41,7 @@ export default function PHPConfig() {
   const [status, setStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const [rawContent, setRawContent] = useState('');
   const [rawDirty, setRawDirty] = useState(false);
+  const rawLatestRef = useRef(''); // the editor's text now, for saves in flight
   const [rawSaving, setRawSaving] = useState(false);
   const [applyingPreset, setApplyingPreset] = useState('');
   const [restarting, setRestarting] = useState(false);
@@ -155,6 +156,21 @@ export default function PHPConfig() {
     return n;
   };
 
+  // Brings the raw editor up to date after settings were written to php.ini:
+  // saving its old text would put the old settings back (F73174).
+  const syncRaw = async (seq: number) => {
+    try {
+      const r = await fetchPHPConfigRaw(selectedVer);
+      if (verLoadSeqRef.current !== seq) return;
+      setRawContent(r?.content ?? ''); setRawDirty(false);
+      setRawError('');
+    } catch (e) {
+      if (verLoadSeqRef.current !== seq) return;
+      setRawContent('');
+      setRawError(`Could not read php.ini for PHP ${selectedVer}: ${(e as Error).message}`);
+    }
+  };
+
   const handleSaveAll = async () => {
     // Validate all dirty keys first
     for (const key of dirtyKeys) {
@@ -172,6 +188,7 @@ export default function PHPConfig() {
       showStatus(false, `post_max_size (${formValues.post_max_size}) must be >= upload_max_filesize (${formValues.upload_max_filesize})`);
       return;
     }
+    const seq = verLoadSeqRef.current;
     setSavingAll(true);
     try {
       let restarted = false;
@@ -179,9 +196,13 @@ export default function PHPConfig() {
         const res = await updatePHPConfigKey(selectedVer, key, formValues[key] ?? '') as { status: string; restarted?: boolean };
         if (res?.restarted) restarted = true;
       }
+      await syncRaw(seq);
+      if (verLoadSeqRef.current !== seq) return; // version switched mid-save
       setSavedValues({ ...formValues });
       showStatus(true, `${dirtyKeys.length} setting${dirtyKeys.length > 1 ? 's' : ''} saved${restarted ? ' — PHP restarted' : ''}`);
     } catch (e) {
+      await syncRaw(seq); // the keys before the failed one are stored
+      if (verLoadSeqRef.current !== seq) return;
       showStatus(false, (e as Error).message);
     } finally {
       setSavingAll(false);
@@ -197,11 +218,13 @@ export default function PHPConfig() {
         const res = await updatePHPConfigKey(selectedVer, k, v) as { status: string; restarted?: boolean };
         if (res?.restarted) restarted = true;
       }
+      await syncRaw(seq);
       if (verLoadSeqRef.current !== seq) return;
       setFormValues(prev => ({ ...prev, ...preset.values }));
       setSavedValues(prev => ({ ...prev, ...preset.values }));
       showStatus(true, `${preset.name} preset applied (${Object.keys(preset.values).length} settings)${restarted ? ' — PHP restarted' : ''}`);
     } catch (e) {
+      await syncRaw(seq);
       if (verLoadSeqRef.current !== seq) return;
       showStatus(false, (e as Error).message);
     } finally {
@@ -211,11 +234,12 @@ export default function PHPConfig() {
 
   const handleRawSave = async () => {
     const seq = verLoadSeqRef.current;
+    rawLatestRef.current = rawContent;
     setRawSaving(true);
     try {
       const res = await savePHPConfigRaw(selectedVer, rawContent) as { status: string; restarted?: boolean };
       if (verLoadSeqRef.current !== seq) return; // version switched mid-save
-      setRawDirty(false);
+      setRawDirty(rawLatestRef.current !== rawContent); // typed meanwhile: not saved (F73179)
       showStatus(true, `php.ini saved${res?.restarted ? ' — PHP restarted' : ''}`);
       fetchPHPConfig(selectedVer).then(cfg => {
         if (verLoadSeqRef.current !== seq) return; // superseded re-sync
@@ -383,7 +407,7 @@ export default function PHPConfig() {
           <textarea
             value={rawContent}
             readOnly={!!rawError}
-            onChange={e => { setRawContent(e.target.value); setRawDirty(true); }}
+            onChange={e => { rawLatestRef.current = e.target.value; setRawContent(e.target.value); setRawDirty(true); }}
             spellCheck={false}
             className="w-full h-[60vh] rounded-lg border border-border bg-background px-4 py-3 font-mono text-xs text-foreground outline-none focus:border-blue-500 resize-none leading-relaxed"
           />

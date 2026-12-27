@@ -141,16 +141,13 @@ func (s *Server) handleDomainHealth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	authMgr := s.getAuthMgr()
-	s.configMu.RLock()
-	var allowedDomains map[string]bool
+	mayList := func(string) bool { return true }
 	if authMgr != nil {
 		if user, ok := auth.UserFromContext(r.Context()); ok && user.Role != auth.RoleAdmin {
-			allowedDomains = make(map[string]bool, len(user.Domains))
-			for _, d := range user.Domains {
-				allowedDomains[normalizeDomainHostname(d)] = true
-			}
+			mayList = func(host string) bool { return authMgr.CanManageDomain(user, host) }
 		}
 	}
+	s.configMu.RLock()
 
 	targets := make([]healthTarget, 0, len(s.config.Domains))
 	seen := make(map[string]struct{})
@@ -159,7 +156,7 @@ func (s *Server) handleDomainHealth(w http.ResponseWriter, r *http.Request) {
 		if parentHost == "" {
 			continue
 		}
-		if allowedDomains != nil && !allowedDomains[parentHost] {
+		if !mayList(parentHost) {
 			continue
 		}
 		for _, host := range domainHostnames(d) {

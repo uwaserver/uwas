@@ -74,7 +74,7 @@ func (d *domainDeps) ConfigPtr() *config.Config {
 func (d *domainDeps) PersistConfig() error { return d.s.persistConfig() }
 
 func (d *domainDeps) DomainFilePath(host string) (string, error) {
-	return d.s.domainFilePath(host)
+	return d.s.storedDomainFile(host)
 }
 
 func (d *domainDeps) RemoveDomainFile(host string) {
@@ -288,6 +288,36 @@ func (s *Server) domainFilePath(host string) (string, error) {
 		domainsDir = joinPath(baseDir, domainsDir)
 	}
 	return joinPath(domainsDir, clean+".yaml"), nil
+}
+
+// storedDomainFile returns the file a domain is stored in: the single-domain
+// file that defines host under any name (site1.yaml, a .yml file, the old name
+// after a rename in the raw editor, an include: file), else <host>.yaml.
+// Writing <host>.yaml next to such a file defined the host twice (F73150).
+func (s *Server) storedDomainFile(host string) (string, error) {
+	path, err := s.domainFilePath(host)
+	if err != nil {
+		return "", err
+	}
+	s.configMu.RLock()
+	includes := append([]string(nil), s.config.Include...)
+	s.configMu.RUnlock()
+	stored := ""
+	for _, f := range scanDomainSources(filepath.Dir(path), dirOf(s.configPath), includes) {
+		if len(f.hosts) != 1 || !strings.EqualFold(f.hosts[0], host) {
+			continue
+		}
+		if f.path == path {
+			return path, nil
+		}
+		if stored == "" {
+			stored = f.path
+		}
+	}
+	if stored != "" {
+		return stored, nil
+	}
+	return path, nil
 }
 
 func (s *Server) removeDomainFile(host string) {

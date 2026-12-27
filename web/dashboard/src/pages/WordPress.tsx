@@ -15,11 +15,15 @@ import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type Tab = 'sites' | 'install';
 
+// Consecutive failed status polls before the install panel gives up.
+const maxPollFailures = 5;
+
 export default function WordPress() {
   const [tab, setTab] = useState<Tab>('sites');
   const [domains, setDomains] = useState<DomainData[]>([]);
   const [sites, setSites] = useState<WPSite[]>([]);
   const [loadingSites, setLoadingSites] = useState(true);
+  const [sitesFailed, setSitesFailed] = useState(false);
   const [selectedDomain, setSelectedDomain] = useState('');
   const [dbHost, setDbHost] = useState('localhost');
   const [installing, setInstalling] = useState(false);
@@ -53,13 +57,22 @@ export default function WordPress() {
   const loadSites = useCallback(async () => {
     try {
       const s = await fetchWPSites();
-      setSites(s ?? []);
+      // The list has no plugin update info; keep it for the open site, or the
+      // other update buttons vanish after the first update (F73177).
+      const open = (s ?? []).some(x => x.domain === activeSiteRef.current) ? activeSiteRef.current : '';
+      const detail = open ? await fetchWPSiteDetail(open).catch(() => null) : null;
+      setSites((s ?? []).map(x => (detail && x.domain === open ? detail : x)));
+      setSitesFailed(false);
       if (initialLoadRef.current) {
         initialLoadRef.current = false;
         if ((s ?? []).length > 0) setTab('sites');
         else setTab('install');
       }
-    } catch { setSites([]); }
+    } catch (e) {
+      // A failed load must not read as "no WordPress sites".
+      setSitesFailed(true);
+      setError(`Could not load WordPress sites: ${(e as Error).message}`);
+    }
     finally { setLoadingSites(false); }
   }, []);
 
@@ -98,31 +111,50 @@ export default function WordPress() {
     ? selectedDomain
     : (installableDomains[0]?.host ?? '');
 
+  // Same for the database host: without a native server the list starts with a
+  // Docker database, while the state still says "localhost" (F73172).
+  const dbHosts = [
+    ...(mysqlOk ? ['localhost'] : []),
+    ...dockerDBs.filter(c => c.engine !== 'postgresql').map(c => `127.0.0.1:${c.port}`),
+  ];
+  const installDbHost = dockerDBs.length > 0 && !dbHosts.includes(dbHost) ? (dbHosts[0] ?? dbHost) : dbHost;
+
   const handleInstall = async () => {
     if (!installDomain) return;
     setInstalling(true);
     setError('');
     setStatus(null);
     try {
-      await installWordPress(installDomain, dbHost);
+      await installWordPress(installDomain, installDbHost);
       if (!aliveRef.current) return; // unmounted mid-install — cleanup already ran
       clearInterval(installPollRef.current);
       // Guard against overlapping fetches when the backend is slow — the
       // 2s tick can otherwise fire a second request before the first
       // returns, producing out-of-order setStatus updates.
       let inFlight = false;
+      // One failed poll must not lose the result: it holds the database
+      // password (F73173).
+      let failures = 0;
       installPollRef.current = setInterval(async () => {
         if (inFlight) return;
         inFlight = true;
         try {
           const st = await fetchWPInstallStatus();
+          failures = 0;
           setStatus(st);
           if (st.status !== 'running') {
             clearInterval(installPollRef.current);
             setInstalling(false);
             if (st.status === 'done') loadSites();
           }
-        } catch { clearInterval(installPollRef.current); setInstalling(false); }
+        } catch (e) {
+          if (++failures >= maxPollFailures) {
+            clearInterval(installPollRef.current);
+            setInstalling(false);
+            setStatus(null);
+            setError(`Lost contact with the server while installing: ${(e as Error).message}`);
+          }
+        }
         finally { inFlight = false; }
       }, 2000);
     } catch (e) {
@@ -185,7 +217,7 @@ export default function WordPress() {
       {tab === 'sites' && (
         <>
           {loadingSites && <p className="text-sm text-muted-foreground text-center py-8">Scanning domains for WordPress...</p>}
-          {!loadingSites && sites.length === 0 && (
+          {!loadingSites && !sitesFailed && sites.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
               <Zap size={32} className="mx-auto mb-3 opacity-30" />
               <p className="text-sm">No WordPress sites found</p>
@@ -674,7 +706,7 @@ export default function WordPress() {
                 <div>
                   <label className="mb-1.5 block text-xs text-muted-foreground">Database Host</label>
                   {dockerDBs.length > 0 ? (
-                    <select value={dbHost} onChange={e => setDbHost(e.target.value)}
+                    <select value={installDbHost} onChange={e => setDbHost(e.target.value)}
                       className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
                       {mysqlOk && <option value="localhost">localhost (Native MariaDB/MySQL)</option>}
                       {dockerDBs.filter(c => c.engine !== 'postgresql').map(c => (

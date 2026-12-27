@@ -2,9 +2,11 @@ package admin
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"strings"
 
+	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/dnschecker"
 	"github.com/uwaserver/uwas/internal/dnsmanager"
 	"github.com/uwaserver/uwas/internal/serverip"
@@ -23,6 +25,46 @@ func (s *Server) handleDNSCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 // ============ DNS Records Management ============
+
+// dnsNameOf returns the name DNS knows a configured domain by: ASCII (punycode)
+// and without a port (F73165).
+func dnsNameOf(domain string) string {
+	name := config.CanonicalHost(domain)
+	if host, _, err := net.SplitHostPort(name); err == nil {
+		return host
+	}
+	return name
+}
+
+// requireDNSAccess checks access to a domain and returns its DNS name. DNS has
+// no ports: "example.com:8443" is managed under example.com, so its user also
+// needs access to every other configured site that answers to that name.
+func (s *Server) requireDNSAccess(w http.ResponseWriter, r *http.Request, domain, action string) (string, bool) {
+	if !s.requireDomainAccess(w, r, domain, action) {
+		return "", false
+	}
+	name := dnsNameOf(domain)
+	if name == config.CanonicalHost(domain) {
+		return name, true
+	}
+	s.configMu.RLock()
+	var owners []string
+	for _, d := range s.config.Domains {
+		for _, h := range domainHostnames(d) {
+			if dnsNameOf(h) == name {
+				owners = append(owners, d.Host)
+				break
+			}
+		}
+	}
+	s.configMu.RUnlock()
+	for _, owner := range owners {
+		if !s.requireDomainAccess(w, r, owner, action) {
+			return "", false
+		}
+	}
+	return name, true
+}
 
 // testDNSProviderHook, when non-nil, is used by getDNSProvider instead of
 // constructing a real provider. Set in tests to avoid real API calls.
@@ -83,7 +125,8 @@ func (s *Server) handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 	// Per-domain authorization: the write siblings already require this; without
 	// it any authenticated user could enumerate any zone's records (A/MX/TXT,
 	// incl. SPF/DKIM/ACME tokens) via the shared DNS provider token.
-	if !s.requireDomainAccess(w, r, domain, "dns.read") {
+	domain, ok := s.requireDNSAccess(w, r, domain, "dns.read")
+	if !ok {
 		return
 	}
 	cf := s.getDNSProvider()
@@ -162,7 +205,8 @@ func (s *Server) handleDNSRecordCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := r.PathValue("domain")
-	if !s.requireDomainAccess(w, r, domain, "dns.create") {
+	domain, ok := s.requireDNSAccess(w, r, domain, "dns.create")
+	if !ok {
 		return
 	}
 	cf := s.getDNSProvider()
@@ -187,9 +231,11 @@ func (s *Server) handleDNSRecordCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	created, err := cf.CreateRecord(zone.ID, rec)
 	if err != nil {
+		s.recordAuditR(r, "dns.create", domain+": "+rec.Type+" "+rec.Name, false)
 		jsonError(w, "create record: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.recordAuditR(r, "dns.create", domain+": "+rec.Type+" "+rec.Name, true)
 	s.logger.Info("DNS record created", "domain", domain, "type", rec.Type, "name", rec.Name, "content", rec.Content)
 	jsonResponse(w, created)
 }
@@ -202,7 +248,8 @@ func (s *Server) handleDNSRecordDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := r.PathValue("domain")
-	if !s.requireDomainAccess(w, r, domain, "dns.delete") {
+	domain, ok := s.requireDNSAccess(w, r, domain, "dns.delete")
+	if !ok {
 		return
 	}
 	recordID := r.PathValue("id")
@@ -217,9 +264,11 @@ func (s *Server) handleDNSRecordDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := cf.DeleteRecord(zone.ID, recordID); err != nil {
+		s.recordAuditR(r, "dns.delete", domain+": "+recordID, false)
 		jsonError(w, "delete record: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.recordAuditR(r, "dns.delete", domain+": "+recordID, true)
 	s.logger.Info("DNS record deleted", "domain", domain, "record_id", recordID)
 	jsonResponse(w, map[string]string{"status": "deleted"})
 }
@@ -229,7 +278,8 @@ func (s *Server) handleDNSRecordUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := r.PathValue("domain")
-	if !s.requireDomainAccess(w, r, domain, "dns.update") {
+	domain, ok := s.requireDNSAccess(w, r, domain, "dns.update")
+	if !ok {
 		return
 	}
 	recordID := r.PathValue("id")
@@ -255,9 +305,11 @@ func (s *Server) handleDNSRecordUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := prov.UpdateRecord(zone.ID, recordID, rec)
 	if err != nil {
+		s.recordAuditR(r, "dns.update", domain+": "+recordID, false)
 		jsonError(w, "update record: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.recordAuditR(r, "dns.update", domain+": "+recordID, true)
 	s.logger.Info("DNS record updated", "domain", domain, "record_id", recordID, "type", rec.Type, "content", rec.Content)
 	jsonResponse(w, updated)
 }
@@ -267,7 +319,8 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := r.PathValue("domain")
-	if !s.requireDomainAccess(w, r, domain, "dns.sync") {
+	domain, ok := s.requireDNSAccess(w, r, domain, "dns.sync")
+	if !ok {
 		return
 	}
 	cf := s.getDNSProvider()
@@ -310,6 +363,7 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 			if rec.Content != ip {
 				rec.Content = ip
 				if _, err := cf.UpdateRecord(zone.ID, rec.ID, rec); err != nil {
+					s.recordAuditR(r, "dns.sync", domain, false)
 					jsonError(w, "update A record: "+err.Error(), http.StatusInternalServerError)
 					return
 				}
@@ -320,10 +374,12 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 	}
 	if !found {
 		if _, err := cf.CreateRecord(zone.ID, dnsmanager.Record{Type: "A", Name: domain, Content: ip, TTL: 1}); err != nil {
+			s.recordAuditR(r, "dns.sync", domain, false)
 			jsonError(w, "create A record: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
+	s.recordAuditR(r, "dns.sync", domain+" → "+ip, true)
 	s.logger.Info("DNS synced", "domain", domain, "ip", ip)
 	jsonResponse(w, map[string]string{"status": "synced", "domain": domain, "ip": ip})
 }

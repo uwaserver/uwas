@@ -565,6 +565,8 @@ func (h *Handler) ConfigExport(w http.ResponseWriter, r *http.Request) {
 	copy(sanitized, export.Domains)
 	for i := range sanitized {
 		sanitized[i].PHP.Env = nil
+		sanitized[i].App.Env = nil
+		sanitized[i].PHP.ConfigOverrides = withoutINICredentials(sanitized[i].PHP.ConfigOverrides)
 		// The per-domain deploy webhook secret and the headers sent to the
 		// upstream (typically Authorization) are credentials. Headers is a
 		// struct copy, so clearing the map here leaves the live one alone.
@@ -574,6 +576,10 @@ func (h *Handler) ConfigExport(w http.ResponseWriter, r *http.Request) {
 		sanitized[i].Proxy.Upstreams = append([]config.Upstream(nil), sanitized[i].Proxy.Upstreams...)
 		for j := range sanitized[i].Proxy.Upstreams {
 			sanitized[i].Proxy.Upstreams[j].Address = stripURLUserinfo(sanitized[i].Proxy.Upstreams[j].Address)
+		}
+		sanitized[i].Proxy.Canary.Upstreams = append([]config.Upstream(nil), sanitized[i].Proxy.Canary.Upstreams...)
+		for j := range sanitized[i].Proxy.Canary.Upstreams {
+			sanitized[i].Proxy.Canary.Upstreams[j].Address = stripURLUserinfo(sanitized[i].Proxy.Canary.Upstreams[j].Address)
 		}
 		sanitized[i].Proxy.Mirror.Backend = stripURLUserinfo(sanitized[i].Proxy.Mirror.Backend)
 		// BasicAuth.Users is a map[string]string; copy() does a shallow copy so
@@ -606,6 +612,28 @@ func (h *Handler) ConfigExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-yaml")
 	w.Header().Set("Content-Disposition", "attachment; filename=uwas.yaml")
 	w.Write(out)
+}
+
+// withoutINICredentials returns a copy of the php.ini overrides without the
+// directives that hold a credential (mysqli.default_pw and the like), by the
+// same name rule the MCP server redacts them with. The map is shared with the
+// live config, hence the copy (F73154).
+func withoutINICredentials(overrides map[string]string) map[string]string {
+	if overrides == nil {
+		return nil
+	}
+	out := make(map[string]string, len(overrides))
+next:
+	for k, v := range overrides {
+		name := strings.ToLower(k)
+		for _, w := range []string{"pass", "_pw", ".pw", "secret", "token", "key"} {
+			if strings.Contains(name, w) {
+				continue next
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // stripURLUserinfo drops user:password@ from an address or URL and leaves the
@@ -841,6 +869,9 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.alerting.slack_url":        maskSecret(g.Alerting.SlackURL),
 		"global.alerting.telegram_token":   maskSecret(g.Alerting.TelegramToken),
 		"global.alerting.telegram_chat_id": g.Alerting.TelegramChatID,
+		"global.alerting.email_smtp_host":  g.Alerting.EmailSMTP,
+		"global.alerting.email_from":       g.Alerting.EmailFrom,
+		"global.alerting.email_to":         g.Alerting.EmailTo,
 		"global.backup.enabled":            g.Backup.Enabled,
 		"global.backup.provider":           g.Backup.Provider,
 		"global.backup.schedule":           backupScheduleShown(g.Backup),

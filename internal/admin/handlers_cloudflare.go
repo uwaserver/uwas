@@ -230,13 +230,18 @@ func (d *cfDeps) DeleteTunnelAPI(token, accountID, tunnelID string) error {
 	}
 	cloudflareMu.RUnlock()
 	cli := cfintegration.New(token, accountID)
-	err := cli.DeleteTunnel(tunnelID)
+	// A refused delete keeps the tunnel in the panel, so its record stays too.
+	// What Cloudflare no longer has counts as deleted, or a retry after a half
+	// finished delete could never succeed (F73162).
+	if err := cli.DeleteTunnel(tunnelID); err != nil && !errors.Is(err, cfintegration.ErrNotFound) {
+		return err
+	}
 	if zoneID != "" && recordID != "" {
-		if dnsErr := cli.DeleteDNSRecord(zoneID, recordID); dnsErr != nil {
-			err = errors.Join(err, fmt.Errorf("delete DNS CNAME: %w", dnsErr))
+		if err := cli.DeleteDNSRecord(zoneID, recordID); err != nil && !errors.Is(err, cfintegration.ErrNotFound) {
+			return fmt.Errorf("delete DNS CNAME: %w", err)
 		}
 	}
-	return err
+	return nil
 }
 
 // toCFState converts the admin-internal cloudflareState to the sub-package type.

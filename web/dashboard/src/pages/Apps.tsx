@@ -216,6 +216,8 @@ export default function Apps() {
   const [deployKeyResult, setDeployKeyResult] = useState<AppDeployKeyResult | null>(null);
   const [deployKeyGenerating, setDeployKeyGenerating] = useState(false);
   const [deployMetaLoading, setDeployMetaLoading] = useState(false);
+  // The form shows the app's stored settings, so an empty field was emptied.
+  const [deployPrefilled, setDeployPrefilled] = useState(false);
 
   // Per-app stats cache. Keyed by name; only running apps with the
   // stats panel toggled open are kept in here. Polling each running
@@ -290,7 +292,11 @@ export default function Apps() {
       setStatus({ ok: false, message: 'Name is required' });
       return null;
     }
-    const env = form.envText ? envTextToMap(form.envText) : undefined;
+    // On edit an emptied field is sent empty, which clears it; left out it
+    // would keep the old value (F73171).
+    const isEdit = editing?.mode === 'edit';
+    const optional = (v: string) => v.trim() || (isEdit ? '' : undefined);
+    const env = form.envText || isEdit ? envTextToMap(form.envText) : undefined;
     const portNum = form.port ? parseInt(form.port, 10) : 0;
     if (form.port && (isNaN(portNum) || portNum < 0 || portNum > 65535)) {
       setStatus({ ok: false, message: 'Port must be 0–65535 (0 = auto-assign)' });
@@ -309,12 +315,12 @@ export default function Apps() {
     }
     const body: Partial<App> = {
       name: form.name.trim(),
-      description: form.description.trim() || undefined,
+      description: optional(form.description),
       runtime: form.runtime,
       work_dir: form.work_dir.trim() || undefined,
       port: portNum || undefined,
       ports: extraPorts.length > 0 ? extraPorts : editing?.mode === 'edit' ? [] : undefined,
-      startup_timeout: startup || undefined,
+      startup_timeout: startup || (isEdit ? 0 : undefined),
       env,
     };
     // The apps PUT assigns auto_restart/disabled unconditionally from the
@@ -335,9 +341,10 @@ export default function Apps() {
       } else {
         body.deploy = {
           git_url: form.git_url.trim(),
-          git_branch: form.git_branch.trim() || undefined,
-          build_cmd: form.build_cmd.trim() || undefined,
-          health_path: form.health_path.trim() || undefined,
+          git_branch: optional(form.git_branch),
+          build_cmd: optional(form.build_cmd),
+          health_path: optional(form.health_path),
+          // The server never returns these two, so blank means unchanged.
           ssh_key_path: form.ssh_key_path.trim() || undefined,
           git_token: form.git_token.trim() || undefined,
         };
@@ -351,7 +358,7 @@ export default function Apps() {
         return null;
       }
       body.docker = {
-        image: form.docker_image.trim() || undefined,
+        image: optional(form.docker_image),
         container_port: cport,
         // Always sent (an empty list clears them on edit): the container is
         // recreated with --rm on every start, so only volumes keep data.
@@ -366,6 +373,8 @@ export default function Apps() {
           context: dockerBuildContext,
           dockerfile: form.docker_build_dockerfile.trim() || undefined,
         };
+      } else if (isEdit) {
+        body.docker.build = { context: '' }; // back to the image
       }
       if (!body.docker.image && !body.docker.build?.context) {
         setStatus({ ok: false, message: 'Docker apps need either an image or a build context' });
@@ -375,7 +384,7 @@ export default function Apps() {
       // Git apps need it too: auto-detection only looks at the workdir root,
       // so a repo with backend/manage.py failed to start until the command
       // was set through Edit (#135). Blank still means auto-detect.
-      body.command = form.command.trim() || undefined;
+      body.command = optional(form.command);
     }
     return body;
   };
@@ -555,6 +564,7 @@ export default function Apps() {
     setDeployPreflight(null);
     setDeployKeyResult(null);
     setDeployForm({ git_url: '', git_branch: '', build_cmd: '', health_path: '', ssh_key_path: '', git_token: '', webhook_secret: '', branch_filter: '' });
+    setDeployPrefilled(false);
     setDeployMetaLoading(true);
     try {
       const [{ app }, preflight] = await Promise.all([
@@ -572,6 +582,7 @@ export default function Apps() {
         webhook_secret: app.deploy?.webhook_secret ?? '',
         branch_filter: app.deploy?.branch_filter ?? '',
       });
+      setDeployPrefilled(true);
       setDeployPreflight(preflight);
     } catch {
       // Fall back to empty form on fetch error.
@@ -654,17 +665,18 @@ export default function Apps() {
   // deploy.
   const saveWebhookConfig = async () => {
     if (!deployFor) return;
+    const optional = (v: string) => v.trim() || (deployPrefilled ? '' : undefined);
     try {
       await updateApp(deployFor, {
         deploy: {
           git_url: deployForm.git_url.trim() || undefined,
-          git_branch: deployForm.git_branch.trim() || undefined,
-          build_cmd: deployForm.build_cmd.trim() || undefined,
-          health_path: deployForm.health_path.trim() || undefined,
+          git_branch: optional(deployForm.git_branch),
+          build_cmd: optional(deployForm.build_cmd),
+          health_path: optional(deployForm.health_path),
           ssh_key_path: deployForm.ssh_key_path.trim() || undefined,
           git_token: deployForm.git_token.trim() || undefined,
           webhook_secret: deployForm.webhook_secret.trim() || undefined,
-          branch_filter: deployForm.branch_filter.trim() || undefined,
+          branch_filter: optional(deployForm.branch_filter),
         },
       });
       setStatus({ ok: true, message: `Saved webhook config for ${deployFor}` });

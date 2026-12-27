@@ -71,7 +71,7 @@ const WP_OPTIMAL: Record<string, string> = {
   max_execution_time: '300',
   upload_max_filesize: '64M',
   post_max_size: '64M',
-  display_errors: 'On',
+  display_errors: 'Off', // a public site must not print paths and queries (F73175)
   'opcache.enable': '1',
 };
 
@@ -197,12 +197,34 @@ export default function PHP() {
 
   useLoadEffect(loadAll);
 
+  // Follows the server-side install/update/uninstall task. One failed poll
+  // (network blip) must not freeze the panel at "running" while the task keeps
+  // going, and "queued" is not an end: give up only after repeated failures.
+  const pollTask = useCallback((label: string) => {
+    if (installPollRef.current) clearInterval(installPollRef.current);
+    let failures = 0;
+    installPollRef.current = setInterval(async () => {
+      try {
+        const st = await fetchPHPInstallStatus();
+        failures = 0;
+        setInstallJob(st);
+        if (st.status !== 'running' && st.status !== 'queued') {
+          if (installPollRef.current) clearInterval(installPollRef.current);
+          void loadAll();
+        }
+      } catch (e) {
+        failures++;
+        if (failures >= maxPollFailures) {
+          if (installPollRef.current) clearInterval(installPollRef.current);
+          setInstallJob({ status: 'error', version: label, error: `Lost contact with the server: ${(e as Error).message}` });
+        }
+      }
+    }, 2000);
+  }, [loadAll]);
+
   useEffect(() => {
-    // Resume install monitoring if an install is running. The cleanup
-    // returned from inside .then() is silently discarded by React — track
-    // the interval handle in a ref-style local so the effect's cleanup
-    // can clear it on unmount.
-    let pollHandle: ReturnType<typeof setInterval> | null = null;
+    // Resume install monitoring if an install is running; the unmount cleanup
+    // above clears the interval.
     let cancelled = false;
     fetchPHPInstallStatus().then(st => {
       if (cancelled) return;
@@ -215,25 +237,11 @@ export default function PHP() {
         } else {
           setShowInstall(true);
         }
-        pollHandle = setInterval(async () => {
-          try {
-            const s = await fetchPHPInstallStatus();
-            setInstallJob(s);
-            if (s.status !== 'running' && s.status !== 'queued') {
-              if (pollHandle) { clearInterval(pollHandle); pollHandle = null; }
-              if (s.status === 'done') loadAll();
-            }
-          } catch {
-            if (pollHandle) { clearInterval(pollHandle); pollHandle = null; }
-          }
-        }, 2000);
+        pollTask(st.version ?? '');
       }
     }).catch(() => {});
-    return () => {
-      cancelled = true;
-      if (pollHandle) clearInterval(pollHandle);
-    };
-  }, [loadAll]);
+    return () => { cancelled = true; };
+  }, [pollTask]);
 
   /* -------- actions -------- */
 
@@ -274,27 +282,7 @@ export default function PHP() {
       await start();
       if (!aliveRef.current) return; // unmounted mid-request — cleanup already ran
       setInstallJob({ status: 'running', version: label });
-      if (installPollRef.current) clearInterval(installPollRef.current);
-      // One failed poll (network blip) must not freeze the panel at "running"
-      // while the task keeps going: give up only after repeated failures.
-      let failures = 0;
-      installPollRef.current = setInterval(async () => {
-        try {
-          const st = await fetchPHPInstallStatus();
-          failures = 0;
-          setInstallJob(st);
-          if (st.status !== 'running' && st.status !== 'queued') {
-            if (installPollRef.current) clearInterval(installPollRef.current);
-            void loadAll();
-          }
-        } catch (e) {
-          failures++;
-          if (failures >= maxPollFailures) {
-            if (installPollRef.current) clearInterval(installPollRef.current);
-            setInstallJob({ status: 'error', version: label, error: `Lost contact with the server: ${(e as Error).message}` });
-          }
-        }
-      }, 2000);
+      pollTask(label);
     } catch (e) {
       setInstallJob({ status: 'error', version: label, error: (e as Error).message });
     }
@@ -823,21 +811,7 @@ export default function PHP() {
                   await installPHP(installVer);
                   if (!aliveRef.current) return; // unmounted mid-install — cleanup already ran
                   setInstallJob({ status: 'running', version: installVer });
-                  // Poll for completion. Store the handle in a ref so the
-                  // unmount cleanup can clear it.
-                  if (installPollRef.current) clearInterval(installPollRef.current);
-                  installPollRef.current = setInterval(async () => {
-                    try {
-                      const st = await fetchPHPInstallStatus();
-                      setInstallJob(st);
-                      if (st.status !== 'running') {
-                        if (installPollRef.current) clearInterval(installPollRef.current);
-                        if (st.status === 'done') loadAll();
-                      }
-                    } catch {
-                      if (installPollRef.current) clearInterval(installPollRef.current);
-                    }
-                  }, 2000);
+                  pollTask(installVer);
                 } catch (e) {
                   setInstallJob({ status: 'error', error: (e as Error).message });
                 }

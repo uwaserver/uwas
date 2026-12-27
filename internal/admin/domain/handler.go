@@ -223,14 +223,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		CloudflareOnly bool     `json:"cloudflare_only"`
 	}
 
-	var allowedDomains map[string]bool
-	if user, ok := h.deps.UserFromContext(r); ok {
-		if user.Role != auth.RoleAdmin {
-			allowedDomains = make(map[string]bool)
-			for _, d := range user.Domains {
-				allowedDomains[d] = true
-			}
-		}
+	// The rule the domain's own routes apply, so a site is listed whichever way
+	// its assignment is spelled (F73159).
+	mayList := func(string) bool { return true }
+	if user, ok := h.deps.UserFromContext(r); ok && user.Role != auth.RoleAdmin {
+		mayList = func(host string) bool { return h.deps.CanManageDomain(user, host) }
 	}
 
 	domains := make([]domainInfo, 0)
@@ -247,7 +244,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		seenHosts[displayHost] = struct{}{}
-		if allowedDomains != nil && !allowedDomains[d.Host] && !allowedDomains[displayHost] {
+		if !mayList(d.Host) && !mayList(displayHost) {
 			continue
 		}
 		aliases := domainutil.PublicDomainAliases(d)
@@ -1719,12 +1716,15 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		}
 		if restoreErr != nil {
 			h.deps.LogError("failed to restore domain file after reload failure", "path", path, "error", restoreErr)
+			h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host+" (reload failed, previous file not restored: "+err.Error()+")", false)
 			jsonError(w, "domain saved but reload failed (restoring the previous file also failed): "+err.Error(), http.StatusInternalServerError)
 			return
 		}
+		h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host+" (reload failed: "+err.Error()+")", false)
 		jsonError(w, "reload failed, previous domain file restored: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host, true)
 	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": probe.Host, "type": probe.Type, "root": probe.Root})
 	jsonResponse(w, map[string]string{"status": "saved"})
 }

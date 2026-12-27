@@ -162,7 +162,9 @@ export default function Setup() {
       poll();
       pollRef.current = setInterval(poll, 1500);
     } catch (e) {
+      // Nothing was started: back to the review, selection kept, to try again.
       setError((e as Error).message);
+      setStep(2);
     }
   };
 

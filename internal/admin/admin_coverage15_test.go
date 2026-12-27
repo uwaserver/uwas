@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	cfadmin "github.com/uwaserver/uwas/internal/admin/cloudflare"
 	"github.com/uwaserver/uwas/internal/apps"
+	cfintegration "github.com/uwaserver/uwas/internal/cloudflare"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
 	"github.com/uwaserver/uwas/internal/metrics"
@@ -893,15 +896,21 @@ func TestHandleCloudflareTunnelStopNoRunner(t *testing.T) {
 // ============================================================================
 
 func TestHandleCloudflaredInstall(t *testing.T) {
+	orig := cfadmin.InstallCloudflaredFn
+	defer func() { cfadmin.InstallCloudflaredFn = orig }()
+	cfadmin.InstallCloudflaredFn = func() (cfintegration.CloudflaredInfo, error) {
+		return cfintegration.CloudflaredInfo{}, errors.New("no package manager")
+	}
 	s := testServer()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/api/v1/cloudflare/cloudflared/install", nil)
-	s.mux.ServeHTTP(rec, req)
-	// Cloudflared install hits real system — may fail or succeed
-	if rec.Code == 0 {
-		t.Fatal("no response written")
+	s.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/cloudflare/cloudflared/install", nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500, body=%s", rec.Code, rec.Body.String())
 	}
-	t.Logf("cloudflared install: status=%d body=%s", rec.Code, rec.Body.String())
+	entries := s.auditBuf.Snapshot()
+	if len(entries) != 1 || entries[0].Action != "cloudflare.cloudflared.install" || entries[0].Success {
+		t.Fatalf("audit = %+v, want one failed cloudflare.cloudflared.install", entries)
+	}
 }
 
 // ============================================================================

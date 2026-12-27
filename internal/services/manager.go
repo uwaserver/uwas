@@ -166,6 +166,18 @@ func checkServiceTimed(name, display string) (*Service, bool) {
 		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
 			return nil, false
 		}
+		// Before systemd 253 (Debian 12, Ubuntu 22.04) an unknown unit answers
+		// exactly like a stopped one; only its load state tells them apart. A
+		// query that fails says nothing, so the unit is still reported (F73153).
+		if active == "inactive" {
+			load, lerr := outputWithin(execCommandFn("systemctl", "show", "--property=LoadState", name))
+			if errors.Is(lerr, errStatusTimeout) {
+				return nil, true
+			}
+			if strings.TrimSpace(string(load)) == "LoadState=not-found" {
+				return nil, false
+			}
+		}
 	}
 
 	enabled := false
