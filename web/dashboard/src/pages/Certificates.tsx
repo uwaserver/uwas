@@ -104,6 +104,12 @@ function canonicalDomain(host: string) {
   return host.trim().toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
 }
 
+// The API reports days_left 0 for a host without a certificate (SSL off, or
+// nothing issued yet); that is no number of days (#156, F73238).
+function certDaysLeft(cert: CertInfo | undefined): number | undefined {
+  return cert && cert.status !== 'none' && cert.ssl_mode !== 'off' && cert.expiry ? cert.days_left : undefined;
+}
+
 function certNeedsAttention(cert: CertInfo) {
   if (cert.ssl_mode === 'off') return false;
   if (cert.status !== 'active') return true;
@@ -162,9 +168,7 @@ function CertGroupCard({
 }) {
   const summary = groupSummary(group);
   const primary = group.certs.find(c => c.host === group.mainHost) || group.certs[0];
-  // No certificate (SSL off, or nothing issued yet): the API reports
-  // days_left 0, which rendered as a red "0d" as if it expired today (#156).
-  const daysLeft = primary && primary.status !== 'none' && primary.ssl_mode !== 'off' && primary.expiry ? primary.days_left : undefined;
+  const daysLeft = certDaysLeft(primary);
   const progressPercent = daysLeft !== undefined
     ? Math.min(100, Math.max(0, (daysLeft / 90) * 100))
     : 0;
@@ -476,9 +480,9 @@ export default function Certificates() {
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground">Days Remaining</span>
-                  <p className={`font-medium ${expiryTextColor(detailCert.days_left)}`}>
-                    {detailCert.days_left !== undefined
-                      ? `${detailCert.days_left} days`
+                  <p className={`font-medium ${expiryTextColor(certDaysLeft(detailCert))}`}>
+                    {certDaysLeft(detailCert) !== undefined
+                      ? `${certDaysLeft(detailCert)} days`
                       : '--'}
                   </p>
                 </div>

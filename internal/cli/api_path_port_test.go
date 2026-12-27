@@ -31,7 +31,7 @@ func uriRecorder(t *testing.T) (*httptest.Server, *[]string) {
 func TestAPIPathSegmentsAreEscaped(t *testing.T) {
 	srv, uris := uriRecorder(t)
 	_ = (&DomainCommand{}).remove([]string{"--api-url", srv.URL, "a?b/c"})
-	_ = (&CertCommand{}).renew("a?b/c", []string{"--api-url", srv.URL})
+	_ = (&CertCommand{}).renew([]string{"a?b/c", "--api-url", srv.URL})
 	_ = (&PHPCommand{}).stop([]string{"--api-url", srv.URL, "8.4/../x"})
 	got := strings.Join(*uris, "\n")
 	t.Logf("EXPECTED: every segment percent-encoded\nACTUAL:\n%s", got)

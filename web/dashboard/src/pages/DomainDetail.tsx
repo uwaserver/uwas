@@ -392,7 +392,11 @@ export default function DomainDetail() {
 
   const isRedirectDomain = detail.type === 'redirect';
   const mainHost = !isRedirectDomain && detail.canonical_host === 'www' ? `www.${detail.host}` : detail.host;
-  const siteUrl = `https://${mainHost}`;
+  // Nothing answers https for a domain whose SSL mode is off (F73235).
+  const sslOff = detail.ssl?.mode === 'off';
+  const siteUrl = `${sslOff ? 'http' : 'https'}://${mainHost}`;
+  const rateWindow = normalizeWindowValue(detail.security?.rate_limit?.window);
+  const cacheTTL = detail.cache?.ttl ? `${detail.cache.ttl}s` : 'server default';
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Eye size={13} /> },
     { id: 'settings', label: 'Settings', icon: <Settings size={13} /> },
@@ -442,7 +446,7 @@ export default function DomainDetail() {
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
           </div>
           <div className="flex-1 flex items-center gap-2 rounded-md bg-card px-3 py-1.5 text-xs text-muted-foreground font-mono">
-            <Lock size={10} className="text-emerald-400" />{siteUrl}
+            {!sslOff && <Lock size={10} className="text-emerald-400" />}{siteUrl}
           </div>
           <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
             <ExternalLink size={11} /> Visit Site
@@ -520,7 +524,7 @@ export default function DomainDetail() {
             {detail.cache?.enabled && (
               <div className="rounded-lg bg-card border border-border px-4 py-3">
                 <p className="text-[10px] text-muted-foreground">Cache TTL</p>
-                <p className="text-sm font-medium text-foreground">{detail.cache.ttl}s</p>
+                <p className="text-sm font-medium text-foreground">{cacheTTL}</p>
               </div>
             )}
             {detail.proxy && (
@@ -535,7 +539,7 @@ export default function DomainDetail() {
           {!isRedirectDomain && (
           <div className="flex flex-wrap gap-2">
             <Badge ok={detail.security?.waf?.enabled ?? false} label={detail.security?.waf?.enabled ? 'WAF Active' : 'No WAF'} />
-            <Badge ok={(detail.security?.rate_limit?.requests ?? 0) > 0} label={(detail.security?.rate_limit?.requests ?? 0) > 0 ? `Rate: ${detail.security!.rate_limit!.requests}/min` : 'No Rate Limit'} />
+            <Badge ok={(detail.security?.rate_limit?.requests ?? 0) > 0} label={(detail.security?.rate_limit?.requests ?? 0) > 0 ? `Rate: ${detail.security!.rate_limit!.requests}/${rateWindow === WINDOW_DEFAULT ? 'min' : rateWindow.replace(/m0s$/, 'm')}` : 'No Rate Limit'} />
             <Badge ok={detail.cache?.enabled ?? false} label={detail.cache?.enabled ? 'Cache On' : 'No Cache'} />
             {wpSite && <Badge ok={true} label={`WP ${wpSite.version}`} />}
           </div>
@@ -551,14 +555,15 @@ export default function DomainDetail() {
           {analytics && analytics.hourly_views && (
             <div className="rounded-lg border border-border bg-card p-5">
               <h3 className="text-sm font-semibold text-card-foreground mb-3">24h Traffic</h3>
+              {/* hourly_views[i] is the clock hour i, not "i hours ago" (F73234) */}
               <div className="flex items-end gap-[2px] h-16">
                 {analytics.hourly_views.map((v, i) => {
                   const max = Math.max(...analytics.hourly_views, 1);
-                  return <div key={i} className="flex-1 bg-blue-500/60 rounded-t" style={{ height: `${(v / max) * 100}%`, minHeight: v > 0 ? 2 : 0 }} title={`${v} views`} />;
+                  return <div key={i} className="flex-1 bg-blue-500/60 rounded-t" style={{ height: `${(v / max) * 100}%`, minHeight: v > 0 ? 2 : 0 }} title={`${String(i).padStart(2, '0')}:00 — ${v} views`} />;
                 })}
               </div>
               <div className="flex justify-between mt-1 text-[9px] text-muted-foreground">
-                <span>24h ago</span><span>now</span>
+                <span>00:00</span><span>server time</span><span>23:00</span>
               </div>
             </div>
           )}
@@ -643,7 +648,7 @@ export default function DomainDetail() {
               'SSL Mode': detail.ssl?.mode,
               'Force SSL': detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? '301 to HTTPS' : 'disabled',
               'SSL Min Version': detail.ssl?.min_version || 'default',
-              'Cache': detail.cache?.enabled ? `Enabled (TTL: ${detail.cache.ttl}s)` : 'Disabled',
+              'Cache': detail.cache?.enabled ? `Enabled (TTL: ${cacheTTL})` : 'Disabled',
               'PHP FPM': detail.php?.fpm_address || '—',
               '.htaccess': detail.htaccess?.mode || 'disabled',
             }).map(([k, v]) => (

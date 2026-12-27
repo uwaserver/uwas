@@ -214,6 +214,11 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		// Any white space may follow the directive name; the checks below look
+		// for one space (F73217).
+		if i := strings.IndexAny(line, " \t"); i > 0 {
+			line = line[:i] + " " + strings.TrimSpace(line[i:])
+		}
 
 		// <Proxy balancer://name> ... BalancerMember ... </Proxy> (F42005); the
 		// cluster may sit inside or outside a VirtualHost and be defined after
@@ -408,7 +413,7 @@ func apacheAccessDirective(lower string) bool {
 		"require ", "<requireall", "<requireany", "<requirenone",
 		"order ", "allow from", "deny from",
 		"authtype", "authname", "authuserfile", "authgroupfile",
-		"redirect ", "redirectmatch", "redirectpermanent", "rewriterule", "rewritecond",
+		"redirect ", "redirectmatch", "redirectpermanent", "redirecttemp", "rewriterule", "rewritecond",
 	} {
 		if strings.HasPrefix(lower, p) {
 			return true

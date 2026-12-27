@@ -292,6 +292,9 @@ func Add(job Job) error {
 	return err
 }
 
+// ErrJobNotFound is returned by Remove when no managed job matches.
+var ErrJobNotFound = errors.New("cron job not found; it may already be deleted or changed")
+
 // Remove removes a cron job by matching schedule + command.
 func Remove(schedule, command string) error {
 	if runtimeGOOS == "windows" {
@@ -325,6 +328,9 @@ func Remove(schedule, command string) error {
 		filtered = append(filtered, lines[i])
 	}
 
+	if len(filtered) == len(lines) {
+		return ErrJobNotFound
+	}
 	return writeCrontab(strings.Join(filtered, "\n"))
 }
 

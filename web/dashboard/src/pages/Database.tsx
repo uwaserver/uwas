@@ -492,12 +492,17 @@ export default function Database() {
             confirmLabel: srcHost ? `Allow 3306 from ${srcHost}` : 'Allow 3306 from anywhere',
           });
           if (ok) {
-            await firewallAllow('3306', 'tcp', srcHost || undefined);
-            setStatus({ ok: true, message: `Remote MySQL enabled; firewall allow 3306/tcp from ${fromLabel} added` });
+            try {
+              await firewallAllow('3306', 'tcp', srcHost || undefined);
+              setStatus({ ok: true, message: `Remote MySQL enabled; firewall allow 3306/tcp from ${fromLabel} added` });
+            } catch (e) {
+              // The operator asked for this rule: without it clients cannot connect (F73214).
+              setStatus({ ok: false, message: `Remote MySQL enabled, but the firewall rule for 3306/tcp from ${fromLabel} was not added: ${(e as Error).message}` });
+            }
           }
         }
       } catch {
-        // Firewall status/allow is best-effort; remote access already succeeded.
+        // The firewall status is best-effort; remote access already succeeded.
       }
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });

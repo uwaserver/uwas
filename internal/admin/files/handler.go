@@ -639,7 +639,11 @@ func (h *Handler) CronDelete(w http.ResponseWriter, r *http.Request) {
 	removed := cronjob.DomainsOf(req.Schedule, req.Command)
 	if err := cronjob.Remove(req.Schedule, req.Command); err != nil {
 		h.deps.RecordAudit(r, "cron.delete", req.Schedule+" "+req.Command+": "+err.Error(), false)
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		status := http.StatusInternalServerError
+		if errors.Is(err, cronjob.ErrJobNotFound) {
+			status = http.StatusNotFound
+		}
+		jsonError(w, err.Error(), status)
 		return
 	}
 	// The job is gone; its monitor history must not outlive it (F53603).

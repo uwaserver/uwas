@@ -3,6 +3,7 @@ package firewall
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -68,11 +69,18 @@ func BlockIP(ip, comment string) error {
 
 	switch backend() {
 	case "ufw":
-		args := []string{"insert", "1", "deny", "from", a.String(), "comment", comment}
+		first := []string{"insert", "1"}
+		if a.Is6() {
+			// Number 1 is an IPv4 rule, where ufw puts no IPv6 one: "Invalid
+			// position" (F73210).
+			first = []string{"prepend"}
+		}
+		block := append(first, "deny", "from", a.String())
+		args := append(slices.Clone(block), "comment", comment)
 		if out, err := execCommandFn("ufw", args...).CombinedOutput(); err != nil {
 			// ufw before 0.35 has no `comment` keyword and rejects the whole
 			// command. Retry without it rather than losing the block.
-			if _, err2 := execCommandFn("ufw", "insert", "1", "deny", "from", a.String()).CombinedOutput(); err2 != nil {
+			if _, err2 := execCommandFn("ufw", block...).CombinedOutput(); err2 != nil {
 				return fmt.Errorf("ufw deny %s: %w: %s", a, err, strings.TrimSpace(string(out)))
 			}
 		}

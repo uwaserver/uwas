@@ -1,10 +1,14 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { KeyRound, AlertCircle, ShieldCheck, User } from 'lucide-react';
-import { setToken, setTOTPCode, fetchStats, loginUser, bootstrapFirstAdmin, fetchBranding, type BrandingConfig } from '@/lib/api';
+import {
+  setToken, setTOTPCode, fetchStats, loginUser, bootstrapFirstAdmin, fetchBranding,
+  useRecoveryCode as redeemRecoveryCode, // not a hook
+  type BrandingConfig,
+} from '@/lib/api';
 
 type Tab = 'apikey' | 'user';
-type Step = 'login' | 'totp';
+type Step = 'login' | 'totp' | 'recovery';
 
 export default function Login() {
   const [tab, setTab] = useState<Tab>('apikey');
@@ -30,6 +34,7 @@ export default function Login() {
 
   // TOTP
   const [totp, setTotp] = useState('');
+  const [recovery, setRecovery] = useState('');
 
   const [error, setError] = useState(twoFARequired ? '2FA verification required' : '');
   const [loading, setLoading] = useState(false);
@@ -99,6 +104,33 @@ export default function Login() {
     }
   };
 
+  // A recovery code turns 2FA off on the server, so the first factor alone signs
+  // in afterwards (F73225).
+  const handleRecoverySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = recovery.trim();
+    if (!code) return;
+    setLoading(true);
+    setError('');
+    try {
+      await redeemRecoveryCode(code);
+      navigate('/');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'invalid recovery code') {
+        setError('Invalid recovery code');
+      } else if (msg === 'Unauthorized') {
+        // The first factor itself is no longer accepted.
+        setStep('login');
+        setError('Your sign-in has expired. Sign in again.');
+      } else {
+        setError(msg || 'Could not check the recovery code');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
@@ -114,7 +146,7 @@ export default function Login() {
           )}
           <h1 className="text-xl font-bold sm:text-2xl text-foreground">{branding.name || 'UWAS Dashboard'}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {step === 'totp' ? 'Enter your 2FA code' : 'Sign in to manage your server'}
+            {step === 'totp' ? 'Enter your 2FA code' : step === 'recovery' ? 'Enter a recovery code' : 'Sign in to manage your server'}
           </p>
         </div>
 
@@ -144,9 +176,33 @@ export default function Login() {
                 className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
                 {loading ? 'Verifying...' : 'Verify'}
               </button>
+              <button type="button" onClick={() => { setStep('recovery'); setError(''); setTotp(''); }}
+                className="mt-3 w-full text-sm text-muted-foreground hover:text-card-foreground">
+                Use a recovery code
+              </button>
               <button type="button" onClick={() => { setStep('login'); setError(''); setTotp(''); }}
                 className="mt-2 w-full text-sm text-muted-foreground hover:text-card-foreground">
                 Back
+              </button>
+            </form>
+          ) : step === 'recovery' ? (
+            <form onSubmit={handleRecoverySubmit}>
+              <label htmlFor="recoveryCode" className="mb-1.5 block text-sm font-medium text-card-foreground">
+                Recovery Code
+              </label>
+              <input id="recoveryCode" type="text" value={recovery} onChange={e => setRecovery(e.target.value)}
+                autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-center font-mono text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+              <p className="mt-2 text-xs text-muted-foreground">
+                One of the codes generated in Settings. It works once and turns 2FA off; set 2FA up again afterwards.
+              </p>
+              <button type="submit" disabled={loading || !recovery.trim()}
+                className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
+                {loading ? 'Verifying...' : 'Verify'}
+              </button>
+              <button type="button" onClick={() => { setStep('totp'); setError(''); setRecovery(''); }}
+                className="mt-3 w-full text-sm text-muted-foreground hover:text-card-foreground">
+                Use an authenticator code
               </button>
             </form>
           ) : (

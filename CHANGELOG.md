@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audit log: creating and deleting SFTP accounts and adding and removing SSH keys are recorded (F73126).
 - The config export no longer contains app environment variables, canary upstream credentials or php.ini passwords (F73154).
 - Audit log: DNS record changes (F73167), raw domain edits (F73157), and failed logins right after multi-user login is enabled from Settings (F73155) are recorded.
+- Firewall: "Deny from <address>" takes effect. It was added below the allow rules and blocked nothing; it now goes above the first allow that covers the address, your own included. A deny for everyone still goes to the bottom (F73212).
+- Firewall and auto-block: IPv6 addresses can be blocked when IPv4 rules exist (F73210). Needs ufw 0.36 or newer.
+- `.htaccess`: the rules after a rewriting `[C]` rule run, so a chain ending in `[F]` blocks again; the file was served (F73230).
 
 ### Added
 
@@ -70,6 +73,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, Cloudflare: the Disconnect dialog says that running tunnels are stopped and removed from the list (F73201).
 - Dashboard, Cron Jobs: a job that fails when run by hand is shown as failed, with exit code and output (F73206).
 - Dashboard, Topology: Refresh shows added and removed domains, and a failed load is shown as an error (F73208).
+- Firewall: turning ufw on after the page was opened while it was off no longer places SSH, HTTP and HTTPS below a "deny all" (F73219).
+- Firewall: a port can be allowed from an IPv6 source (F73211); a port range works with protocol "both", as two rules (F73213); rules prepared while the firewall is off can be deleted, in the API with number 0 and `expect` (F73218). Errors include ufw's reason.
+- Auto-block: firewall rules whose removal was pending when UWAS stopped are removed after the next start (F73220, F73221).
+- Login: a recovery code can be entered on the sign-in page, also with spaces, dashes or capitals (F73225). A mistyped 2FA code in Settings no longer signs the administrator out (F73229).
+- Domains: the raw editor and the php.ini overrides work for a domain defined in `uwas.yaml` or in a `domains.d` file listing several; each domain then gets its own file. For an `include:` file listing several, the raw editor names the file to edit (F73222, F73228).
+- Settings: twelve stored values, S3 and SFTP backup credentials and cache limits among them, are shown instead of appearing empty; secrets are masked (F73223).
+- Route 53: keys entered, replaced or cleared in Settings take effect at once (F73224).
+- Cron: deleting a job that no longer exists answers 404 instead of success (F73226); the monitor keeps its rows in a fixed order (F73227).
+- Image optimization: originals that have a WebP/AVIF variant are sent with `Vary: Accept`, so a cache no longer gives them to browsers that accept the variant; upper-case extensions such as `.JPG` get variants too (F73231).
+- Proxy: requests without a User-Agent no longer reach the backend as `Go-http-client/1.1` (F73232).
+- Databases: a failed statement in a MySQL or MariaDB container shows the reason (F73215).
+- `uwas migrate apache`: directives followed by a tab are read, and `RedirectTemp` is reported (F73217). `uwas cert renew` accepts flags before the domain (F73216).
+- Dashboard, Database: a refused firewall rule for remote access is reported (F73214).
+- Dashboard, Domains: editing a domain without its own cache TTL keeps the server default instead of storing 3600; an emptied TTL means the server default (F73236). The edit form shows the real web root, and the rate-limit badge the real window (F73239).
+- Dashboard, domain page: the traffic chart is labelled by hour of the day (F73234), and links use `http://` when SSL is off (F73235).
+- Dashboard: the badges on Security follow a save (F73233), the Redis example on Cache is valid (F73237), and Certificates no longer shows "0 days" for a host without a certificate (F73238).
 
 ## [0.11.47] - 2026-12-27
 

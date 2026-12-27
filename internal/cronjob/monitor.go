@@ -2,6 +2,7 @@ package cronjob
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -379,6 +381,7 @@ func (m *Monitor) GetAllStatus() []JobStatus {
 			statuses = append(statuses, *status)
 		}
 	}
+	sortStatuses(statuses)
 	return statuses
 }
 
@@ -415,7 +418,16 @@ func (m *Monitor) GetDomainStatus(domain string) []JobStatus {
 			statuses = append(statuses, *status)
 		}
 	}
+	sortStatuses(statuses)
 	return statuses
+}
+
+// sortStatuses puts jobs in a fixed order; the history map has none, so the
+// panel's rows changed places on every refresh (F73227).
+func sortStatuses(statuses []JobStatus) {
+	slices.SortFunc(statuses, func(a, b JobStatus) int {
+		return cmp.Or(strings.Compare(a.Domain, b.Domain), strings.Compare(a.Command, b.Command))
+	})
 }
 
 func (m *Monitor) getStatusUnsafe(domain, command string) *JobStatus {

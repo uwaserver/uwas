@@ -678,7 +678,7 @@ export default function Domains() {
         ssl: d.ssl?.mode ?? 'off',
         forceSSL: d.ssl?.force_ssl ?? false,
         cacheEnabled: d.cache?.enabled ?? false,
-        cacheTTL: String(d.cache?.ttl ?? 3600),
+        cacheTTL: d.cache?.ttl ? String(d.cache.ttl) : d.cache ? '' : '3600',
         compressionEnabled: d.compression?.enabled ?? true,
         compressionMinSize: String(d.compression?.min_size ?? 1024),
         compressionAlgorithms: (d.compression?.algorithms ?? []).join(', '),
@@ -823,7 +823,9 @@ export default function Domains() {
       payload.cache = {
         ...savedCache,
         enabled: form.cacheEnabled,
-        ttl: parseInt(form.cacheTTL, 10) || 3600,
+        // Empty means "no TTL of its own": the server default applies. Any
+        // edit used to pin such a domain to 3600 (F73236).
+        ttl: parseInt(form.cacheTTL, 10) || undefined,
       };
     }
 
@@ -1196,11 +1198,11 @@ export default function Domains() {
                   </button>
                 </div>
 
-                {/* Root — auto-generated, shown as info */}
+                {/* Root — auto-generated for a new domain, shown as info */}
                 {form.host.trim() && form.type !== 'proxy' && form.type !== 'redirect' && (
                   <div className="rounded-md bg-card border border-border px-3 py-2.5 text-sm">
-                    <span className="text-xs text-muted-foreground">Web Root (auto-created)</span>
-                    <p className="font-mono text-card-foreground text-xs mt-0.5">/var/www/{form.host.trim()}/public_html/</p>
+                    <span className="text-xs text-muted-foreground">{editingHost && form.root ? 'Web Root' : 'Web Root (auto-created)'}</span>
+                    <p className="font-mono text-card-foreground text-xs mt-0.5">{editingHost && form.root ? form.root : `/var/www/${form.host.trim()}/public_html/`}</p>
                   </div>
                 )}
 
@@ -1217,7 +1219,7 @@ export default function Domains() {
                   {form.cacheEnabled && (
                     <div className="mt-3">
                       <FormField label="TTL (seconds)" htmlFor="add-cache-ttl">
-                        <input id="add-cache-ttl" type="number" min="0" value={form.cacheTTL} onChange={e => patchField('cacheTTL', e.target.value)} className={inputCls} />
+                        <input id="add-cache-ttl" type="number" min="0" value={form.cacheTTL} placeholder="server default" onChange={e => patchField('cacheTTL', e.target.value)} className={inputCls} />
                       </FormField>
                     </div>
                   )}
@@ -1922,7 +1924,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                       {detail.cache.enabled ? 'Yes' : 'No'}
                     </span>
                   } />
-                  <DetailRow label="TTL" value={detail.cache.ttl > 0 ? `${detail.cache.ttl}s` : '--'} />
+                  <DetailRow label="TTL" value={detail.cache.ttl ? `${detail.cache.ttl}s` : 'server default'} />
                   {detail.cache.rules && detail.cache.rules.length > 0 && (
                     <div className="mt-2 space-y-1">
                       <span className="text-xs font-medium uppercase text-muted-foreground">Rules</span>
@@ -1932,7 +1934,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                           {r.bypass ? (
                             <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-400">bypass</span>
                           ) : (
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">TTL:{r.ttl}s</span>
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">{r.ttl ? `TTL:${r.ttl}s` : r.cache_control || 'default TTL'}</span>
                           )}
                         </div>
                       ))}

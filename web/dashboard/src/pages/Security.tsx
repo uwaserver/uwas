@@ -136,22 +136,25 @@ export default function Security() {
     setStatus(null);
     try {
       const currentSecurity: Partial<NonNullable<DomainDetail['security']>> = detail.security ?? {};
-      await updateDomain(host, {
-        security: {
-          // This page does not edit the Cloudflare-only origin lock, but the
-          // server replaces the whole security block, so the saved value has
-          // to be sent back or every save here would turn the lock off.
-          cloudflare_only: currentSecurity.cloudflare_only ?? false,
-          waf: { ...(currentSecurity.waf ?? {}), enabled: wafEnabled, bypass_paths: wafBypassPaths },
-          rate_limit: { ...(currentSecurity.rate_limit ?? {}), requests: rateLimitReqs, window: rateLimitWindow, by: rateLimitBy.trim() || 'ip' },
-          blocked_paths: blockedPaths,
-          ip_whitelist: ipWhitelist,
-          ip_blacklist: ipBlacklist,
-          hotlink_protection: { ...(currentSecurity.hotlink_protection ?? {}), enabled: hotlinkEnabled },
-          geo_block_countries: currentSecurity.geo_block_countries ?? [],
-          geo_allow_countries: currentSecurity.geo_allow_countries ?? [],
-        },
-      });
+      const security = {
+        // This page does not edit the Cloudflare-only origin lock, but the
+        // server replaces the whole security block, so the saved value has
+        // to be sent back or every save here would turn the lock off.
+        cloudflare_only: currentSecurity.cloudflare_only ?? false,
+        waf: { ...(currentSecurity.waf ?? {}), enabled: wafEnabled, bypass_paths: wafBypassPaths },
+        rate_limit: { ...(currentSecurity.rate_limit ?? {}), requests: rateLimitReqs, window: rateLimitWindow, by: rateLimitBy.trim() || 'ip' },
+        blocked_paths: blockedPaths,
+        ip_whitelist: ipWhitelist,
+        ip_blacklist: ipBlacklist,
+        hotlink_protection: { ...(currentSecurity.hotlink_protection ?? {}), enabled: hotlinkEnabled },
+        geo_block_countries: currentSecurity.geo_block_countries ?? [],
+        geo_allow_countries: currentSecurity.geo_allow_countries ?? [],
+      };
+      await updateDomain(host, { security });
+      // The badges read detail; without this they kept the old state (F73233).
+      setDetail(prev => prev && prev.host === host
+        ? { ...prev, security: { ...prev.security, ...security } as DomainDetail['security'] }
+        : prev);
       setStatus({ ok: true, msg: 'Security settings saved. Reload applied.' });
     } catch (e) {
       setStatus({ ok: false, msg: (e as Error).message });

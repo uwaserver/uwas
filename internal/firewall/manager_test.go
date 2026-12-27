@@ -193,7 +193,7 @@ func TestFirstPortDenyNumber(t *testing.T) {
 		{Number: 2, Action: "ALLOW", Port: "80", Proto: "tcp", From: "Anywhere"},
 		{Number: 3, Action: "DENY", Port: "3306", Proto: "tcp", From: "Anywhere"},
 	}
-	if n := firstPortDenyNumber(rules); n != 3 {
+	if n := insertPosition(rules, "allow", ""); n != 3 {
 		t.Fatalf("firstPortDenyNumber = %d, want 3", n)
 	}
 }

@@ -365,6 +365,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		// already uses this order).
 		teTrailers := acceptsTrailers(proxyReq.Header)
 		removeHopByHop(proxyReq.Header)
+		KeepUserAgentAbsent(proxyReq.Header)
 		if teTrailers {
 			proxyReq.Header.Set("Te", "trailers")
 		}
@@ -780,6 +781,15 @@ func acceptsTrailers(h http.Header) bool {
 // including fields NAMED by Connection. Exported for the location proxy in
 // internal/server, which must apply the same laundering as the domain proxy.
 func RemoveHopByHop(h http.Header) { removeHopByHop(h) }
+
+// KeepUserAgentAbsent stops net/http from adding its own "Go-http-client/1.1"
+// to a request whose client sent no User-Agent: an empty value is not written
+// on the wire, a missing one is filled in (F73232).
+func KeepUserAgentAbsent(h http.Header) {
+	if _, ok := h["User-Agent"]; !ok {
+		h.Set("User-Agent", "")
+	}
+}
 
 // AcceptsTrailers reports whether h's TE field lists "trailers"; callers that
 // launder hop-by-hop headers re-add `TE: trailers` afterwards (F25500, F25800).

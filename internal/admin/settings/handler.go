@@ -181,6 +181,12 @@ func hashRecoveryCode(code string) string {
 // HashRecoveryCode is the exported version for backward-compat wrappers.
 func HashRecoveryCode(code string) string { return hashRecoveryCode(code) }
 
+// normalizeRecoveryCode undoes what copying or typing a code from paper adds:
+// spaces, dashes between groups and capitals. Codes are lower-case hex (F73225).
+func normalizeRecoveryCode(code string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.Join(strings.Fields(code), ""), "-", ""))
+}
+
 func (h *Handler) GenRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequireAdmin(w, r) {
 		return
@@ -246,7 +252,7 @@ func (h *Handler) UseRecoveryCode(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
-	sum := hashRecoveryCode(req.Code)
+	sum := hashRecoveryCode(normalizeRecoveryCode(req.Code))
 	h.deps.LockConfig()
 	found := false
 	codes := h.deps.ConfigPtr().Global.Admin.RecoveryCodes
@@ -855,15 +861,21 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.rate_limit.window":         g.RateLimit.Window.String(),
 		"global.trusted_proxies":           strings.Join(g.TrustedProxies, "\n"),
 		"global.mcp.enabled":               g.MCP.Enabled,
+		"global.mcp.listen":                g.MCP.Listen,
 		"global.audit.record_ip":           g.Audit.RecordIP,
 		"global.acme.email":                g.ACME.Email,
 		"global.acme.ca_url":               g.ACME.CAURL,
 		"global.acme.storage":              g.ACME.Storage,
 		"global.acme.dns_provider":         g.ACME.DNSProvider,
+		"global.acme.on_demand":            g.ACME.OnDemand,
+		"global.acme.on_demand_ask":        g.ACME.OnDemandAsk,
 		"global.cache.enabled":             g.Cache.Enabled,
 		"global.cache.memory_limit":        h.deps.ByteSizeStr(g.Cache.MemoryLimit),
 		"global.cache.disk_path":           g.Cache.DiskPath,
 		"global.cache.default_ttl":         g.Cache.DefaultTTL,
+		"global.cache.disk_limit":          h.deps.ByteSizeStr(g.Cache.DiskLimit),
+		"global.cache.grace_ttl":           g.Cache.GraceTTL,
+		"global.cache.purge_key":           maskSecret(g.Cache.PurgeKey),
 		"global.alerting.enabled":          g.Alerting.Enabled,
 		"global.alerting.webhook_url":      maskSecret(g.Alerting.WebhookURL),
 		"global.alerting.slack_url":        maskSecret(g.Alerting.SlackURL),
@@ -880,9 +892,16 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.backup.s3.endpoint":        g.Backup.S3.Endpoint,
 		"global.backup.s3.bucket":          g.Backup.S3.Bucket,
 		"global.backup.s3.region":          g.Backup.S3.Region,
+		"global.backup.s3.access_key":      maskSecret(g.Backup.S3.AccessKey),
+		"global.backup.s3.secret_key":      maskSecret(g.Backup.S3.SecretKey),
 		"global.backup.sftp.host":          g.Backup.SFTP.Host,
 		"global.backup.sftp.port":          g.Backup.SFTP.Port,
 		"global.backup.sftp.user":          g.Backup.SFTP.User,
+		"global.backup.sftp.key_file":      g.Backup.SFTP.KeyFile,
+		"global.backup.sftp.password":      maskSecret(g.Backup.SFTP.Password),
+		"global.backup.sftp.remote_path":   g.Backup.SFTP.RemotePath,
+
+		"global.cache.stale_while_revalidate": g.Cache.StaleWhileRevalidate,
 
 		"global.autoblock.enabled":            g.AutoBlock.Enabled,
 		"global.autoblock.dry_run":            g.AutoBlock.DryRun,
@@ -916,8 +935,8 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 
 		"global.acme.dns_credentials.api_token":         maskSecret(g.ACME.DNSCredentials["api_token"]),
 		"global.acme.dns_credentials.api_key":           maskSecret(g.ACME.DNSCredentials["api_key"]),
-		"global.acme.dns_credentials.access_key_id":     maskSecret(g.ACME.DNSCredentials["access_key_id"]),
-		"global.acme.dns_credentials.secret_access_key": maskSecret(g.ACME.DNSCredentials["secret_access_key"]),
+		"global.acme.dns_credentials.access_key_id":     maskSecret(route53Credential(g.ACME.DNSCredentials, "access_key", "access_key_id")),
+		"global.acme.dns_credentials.secret_access_key": maskSecret(route53Credential(g.ACME.DNSCredentials, "secret_key", "secret_access_key")),
 
 		"global.watchdog.enabled":      g.Watchdog.Enabled,
 		"global.watchdog.interval":     g.Watchdog.Interval.String(),
@@ -1178,9 +1197,14 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 		case "global.acme.dns_credentials.api_key":
 			g.ACME.DNSCredentials = withDNSCredential(g.ACME.DNSCredentials, "api_key", sv)
 		case "global.acme.dns_credentials.access_key_id":
+			// The DNS and ACME code reads access_key/secret_key. The loader fills
+			// those from the panel's names only while they are empty, so a
+			// replaced key has to be stored under both (F73224).
 			g.ACME.DNSCredentials = withDNSCredential(g.ACME.DNSCredentials, "access_key_id", sv)
+			g.ACME.DNSCredentials = withDNSCredential(g.ACME.DNSCredentials, "access_key", sv)
 		case "global.acme.dns_credentials.secret_access_key":
 			g.ACME.DNSCredentials = withDNSCredential(g.ACME.DNSCredentials, "secret_access_key", sv)
+			g.ACME.DNSCredentials = withDNSCredential(g.ACME.DNSCredentials, "secret_key", sv)
 
 		default:
 			unknown = append(unknown, key)
@@ -2086,6 +2110,15 @@ func withDNSCredential(creds map[string]string, name, value string) map[string]s
 		out[name] = value
 	}
 	return out
+}
+
+// route53Credential returns the credential in use: the name the DNS code reads,
+// else the panel's own name for it.
+func route53Credential(creds map[string]string, used, panel string) string {
+	if v := creds[used]; v != "" {
+		return v
+	}
+	return creds[panel]
 }
 
 // isSettingsSecretKey reports panel setting keys that SettingsGet returns masked.

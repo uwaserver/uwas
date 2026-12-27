@@ -271,6 +271,14 @@ async function api<T>(path: string, options?: RequestInit & { timeoutMs?: number
         throw new Error(body.error);
       }
     }
+    // Likewise a mistyped 2FA or recovery code (F73229).
+    if (method === 'POST' && /^\/api\/v1\/auth\/2fa\/(verify|disable|recover)$/.test(path)) {
+      const body = await res.clone().json().catch(() => ({ error: '' }));
+      if (body.error === 'invalid code' || body.error === 'invalid recovery code') {
+        logResponse('warn', `${method} ${path} -> 401 ${body.error}`);
+        throw new Error(body.error);
+      }
+    }
     logResponse('error', `${method} ${path} -> 401 Unauthorized`);
     clearToken();
     // Avoid redirect loop if already on login page
@@ -575,7 +583,8 @@ export interface DomainDetail {
   type: string;
   ssl: { mode: string; force_ssl?: boolean; cert: string; key: string; min_version: string };
   root: string;
-  cache?: { enabled: boolean; ttl: number; rules?: { match: string; ttl: number; bypass: boolean }[] };
+  // The server leaves ttl out when it is unset, i.e. when global.cache.default_ttl applies.
+  cache?: { enabled: boolean; ttl?: number; rules?: { match: string; ttl?: number; bypass?: boolean; cache_control?: string }[] };
   browser_cache?: {
     enabled?: boolean;
     html?: string;

@@ -40,10 +40,7 @@ func (c *CertCommand) Run(args []string) error {
 	case "list", "ls":
 		return c.list(args[1:])
 	case "renew":
-		if len(args) < 2 {
-			return fmt.Errorf("domain required: uwas cert renew <domain>")
-		}
-		return c.renew(args[1], args[2:])
+		return c.renew(args[1:])
 	default:
 		return fmt.Errorf("unknown subcommand %q (use: list, renew)", args[0])
 	}
@@ -102,13 +99,19 @@ func (c *CertCommand) list(args []string) error {
 	return nil
 }
 
-func (c *CertCommand) renew(domain string, args []string) error {
+func (c *CertCommand) renew(args []string) error {
 	fs := flag.NewFlagSet("cert renew", flag.ContinueOnError)
 	apiURL := fs.String("api-url", "", "admin API URL")
 	apiKey := fs.String("api-key", os.Getenv("UWAS_ADMIN_KEY"), "admin API key")
-	if err := fs.Parse(args); err != nil {
+	// Flags may stand before or after the domain (F73216).
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
 		return err
 	}
+	if len(pos) != 1 {
+		return fmt.Errorf("domain required: uwas cert renew <domain>")
+	}
+	domain := pos[0]
 	if *apiURL == "" {
 		*apiURL = adminURLFromConfig()
 	}

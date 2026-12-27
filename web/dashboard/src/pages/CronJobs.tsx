@@ -129,6 +129,9 @@ export default function CronJobs() {
       showStatus('Cron job deleted.');
       await load();
     } catch (e) {
+      // The job may be gone already: show the list as it is now (F73226).
+      setConfirmDelete(null);
+      await load();
       setError((e as Error).message);
     } finally {
       setDeleting(false);

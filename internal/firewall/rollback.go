@@ -35,6 +35,9 @@ func EnableWithRollback(within time.Duration, allowPorts []string) error {
 	// staged/numbered rules, then ensure UWAS ports, then an explicit bottom
 	// deny-any row (visible in the panel — not only the invisible UFW policy).
 	DeduplicateRules()
+	// A default deny staged earlier would stay above the allows that follow it
+	// and cut the server off, SSH included; it is added again below (F73219).
+	dropStagedDefaultDeny()
 
 	for _, p := range allowPorts {
 		p = strings.TrimSpace(p)
@@ -140,6 +143,7 @@ func stagedRules() []Rule {
 		return nil
 	}
 	var rules []Rule
+	pos := 0
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		// Lines look like: "ufw allow 22/tcp" or "ufw deny from 1.2.3.4".
@@ -147,13 +151,14 @@ func stagedRules() []Rule {
 		if !ok {
 			continue
 		}
+		pos++
 		// The comment is free text: split it off before reading the rule (F73090).
 		rest, comment, _ := strings.Cut(rest, " comment '")
 		fields := strings.Fields(rest)
 		if len(fields) == 0 {
 			continue
 		}
-		r := Rule{Comment: strings.TrimSuffix(comment, "'")}
+		r := Rule{Comment: strings.TrimSuffix(comment, "'"), pos: pos}
 		switch strings.ToLower(fields[0]) {
 		case "allow":
 			r.Action = "ALLOW"

@@ -1,9 +1,12 @@
 package admin
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	domainadmin "github.com/uwaserver/uwas/internal/admin/domain"
@@ -294,6 +297,7 @@ func (s *Server) domainFilePath(host string) (string, error) {
 // file that defines host under any name (site1.yaml, a .yml file, the old name
 // after a rename in the raw editor, an include: file), else <host>.yaml.
 // Writing <host>.yaml next to such a file defined the host twice (F73150).
+// An entry of an include: file listing several is domainadmin.ErrIncludedList.
 func (s *Server) storedDomainFile(host string) (string, error) {
 	path, err := s.domainFilePath(host)
 	if err != nil {
@@ -302,9 +306,12 @@ func (s *Server) storedDomainFile(host string) (string, error) {
 	s.configMu.RLock()
 	includes := append([]string(nil), s.config.Include...)
 	s.configMu.RUnlock()
-	stored := ""
+	stored, listed := "", ""
 	for _, f := range scanDomainSources(filepath.Dir(path), dirOf(s.configPath), includes) {
 		if len(f.hosts) != 1 || !strings.EqualFold(f.hosts[0], host) {
+			if f.include && listed == "" && slices.ContainsFunc(f.hosts, func(h string) bool { return strings.EqualFold(h, host) }) {
+				listed = f.path
+			}
 			continue
 		}
 		if f.path == path {
@@ -317,7 +324,20 @@ func (s *Server) storedDomainFile(host string) (string, error) {
 	if stored != "" {
 		return stored, nil
 	}
+	if listed != "" {
+		return "", fmt.Errorf("%s is defined in %s, which %w", host, listed, domainadmin.ErrIncludedList)
+	}
 	return path, nil
+}
+
+// hasOwnDomainFile reports whether host is stored in a file of its own.
+func (s *Server) hasOwnDomainFile(host string) bool {
+	path, err := s.storedDomainFile(host)
+	if err != nil {
+		return !errors.Is(err, domainadmin.ErrIncludedList)
+	}
+	_, err = os.Stat(path)
+	return !os.IsNotExist(err)
 }
 
 func (s *Server) removeDomainFile(host string) {

@@ -98,22 +98,78 @@ func buildPortRuleArgs(action, port, proto, from string, insertAt int) ([]string
 	return args, nil
 }
 
-// firstPortDenyNumber returns the number of the first DENY/REJECT rule that
-// targets a port (not an IP-only autoblock deny). Allows should insert above
-// these so they stay reachable; IP-source denys at the top stay put.
-func firstPortDenyNumber(rules []Rule) int {
-	for _, r := range rules {
-		act := strings.ToUpper(r.Action)
-		if act != "DENY" && act != "REJECT" {
-			continue
-		}
-		if r.Port == "" {
-			// Source-IP deny (To=Anywhere, no port) — leave above port allows.
-			continue
-		}
+// position is the number `ufw insert` takes to put a rule above r.
+func (r Rule) position() int {
+	if r.Number > 0 {
 		return r.Number
 	}
+	return r.pos
+}
+
+// isV6Source reports a source only IPv6 traffic can have. ufw keeps such a rule
+// among its IPv6 rules and refuses it at the number of an IPv4 one.
+func isV6Source(from string) bool { return strings.Contains(from, ":") }
+
+// sourceCovers reports whether every address of from is in outer.
+func sourceCovers(outer, from string) bool {
+	if normalizeFrom(outer) == "" {
+		return true
+	}
+	o, ok1 := sourcePrefix(outer)
+	f, ok2 := sourcePrefix(from)
+	return ok1 && ok2 && o.Bits() <= f.Bits() && o.Contains(f.Addr())
+}
+
+func sourcePrefix(from string) (netip.Prefix, bool) {
+	from = normalizeFrom(from)
+	if a, err := netip.ParseAddr(from); err == nil {
+		return netip.PrefixFrom(a, a.BitLen()), true
+	}
+	p, err := netip.ParsePrefix(from)
+	return p, err == nil
+}
+
+// insertPosition returns the position a new rule must take to have an effect,
+// 0 to append it. ufw stops at the first match:
+//   - an allow goes above the first port deny and the default deny, but an allow
+//     for everyone not above a deny for one source, which it would undo;
+//   - a deny for one source goes above the first allow that covers it (F73212);
+//     a deny for everyone is appended, so it cannot cut off what is allowed.
+func insertPosition(rules []Rule, action, from string) int {
+	everyone := normalizeFrom(from) == "" || coversAllSources(from)
+	for _, r := range rules {
+		if (r.V6 || isV6Source(r.From)) != isV6Source(from) {
+			continue
+		}
+		denies := strings.EqualFold(r.Action, "DENY") || strings.EqualFold(r.Action, "REJECT")
+		if !strings.EqualFold(action, "allow") {
+			if !everyone && !denies && sourceCovers(r.From, from) {
+				return r.position()
+			}
+			continue
+		}
+		if !denies {
+			continue
+		}
+		// A deny of a source alone (To=Anywhere, no port) stays above the allows.
+		if r.Port != "" && (!everyone || normalizeFrom(r.From) == "" || coversAllSources(r.From)) {
+			return r.position()
+		}
+		// ... except above an allow for a part of that source.
+		if isDefaultDeny(r) || !everyone && !sourceCovers(from, r.From) && sourceCovers(r.From, from) {
+			return r.position()
+		}
+	}
 	return 0
+}
+
+// ufwError reports a refused ufw command with ufw's own reason.
+func ufwError(out []byte) error {
+	reason, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	if reason == "" {
+		return fmt.Errorf("firewall rule failed")
+	}
+	return fmt.Errorf("firewall rule failed: %s", reason)
 }
 
 // ruleExists reports whether an equivalent rule is already present.
@@ -191,12 +247,21 @@ func ensureDefaultDenyAtBottom() error {
 	return nil
 }
 
-// addPortRule adds an allow/deny rule. Allows are inserted above the first
-// port-deny so "allows above denies" holds; denies are appended (default deny
-// stays at the bottom when added last on enable).
+// addPortRule adds an allow/deny rule where insertPosition puts it. ufw takes a
+// port range only with a protocol, so one for both becomes two rules (F73213).
 func addPortRule(action, port, proto, from, comment string) error {
 	lockRules()
 	defer rulesMu.Unlock()
+	if proto == "" && strings.Contains(port, ":") {
+		if err := addPortRuleLocked(action, port, "tcp", from, comment); err != nil {
+			return err
+		}
+		proto = "udp"
+	}
+	return addPortRuleLocked(action, port, proto, from, comment)
+}
+
+func addPortRuleLocked(action, port, proto, from, comment string) error {
 	if _, err := execLookPathFn("ufw"); err != nil {
 		return fmt.Errorf("ufw not installed")
 	}
@@ -206,31 +271,35 @@ func addPortRule(action, port, proto, from, comment string) error {
 		return nil
 	}
 
-	insertAt := 0
-	if strings.EqualFold(action, "allow") {
-		insertAt = firstPortDenyNumber(st.Rules)
-		// Also don't insert below a default deny — keep allows above it.
-		if insertAt == 0 {
-			for _, r := range st.Rules {
-				if !r.V6 && isDefaultDeny(r) {
-					insertAt = r.Number
-					break
-				}
-			}
-		}
-	}
-
+	insertAt := insertPosition(st.Rules, action, from)
 	args, err := buildPortRuleArgs(action, port, proto, from, insertAt)
 	if err != nil {
 		return err
 	}
+	if st.Staged && isV6Source(from) && !coversAllSources(from) {
+		// `ufw show added` does not tell the positions of the IPv6 rules.
+		if args, err = buildPortRuleArgs(action, port, proto, from, 0); err != nil {
+			return err
+		}
+		args = append([]string{"prepend"}, args...)
+	}
 	if comment != "" {
 		args = append(args, "comment", comment)
 	}
-	if _, err := execCommandFn("ufw", args...).CombinedOutput(); err != nil {
-		return fmt.Errorf("firewall rule failed")
+	if out, err := execCommandFn("ufw", args...).CombinedOutput(); err != nil {
+		return ufwError(out)
 	}
 	return nil
+}
+
+// dropStagedDefaultDeny removes the default deny while the firewall is off.
+func dropStagedDefaultDeny() {
+	lockRules()
+	defer rulesMu.Unlock()
+	st := getUFWStatus()
+	if st.Staged && hasDefaultDeny(st.Rules) {
+		_ = execCommandFn("ufw", "--force", "delete", "deny", "from", "any", "to", "any").Run()
+	}
 }
 
 // ruleToUFWArgs rebuilds the argv needed to recreate a numbered rule (for move).

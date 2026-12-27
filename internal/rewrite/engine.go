@@ -47,6 +47,10 @@ type Result struct {
 // Engine processes URL rewrite rules.
 type Engine struct {
 	rules []*Rule
+
+	// SinglePass ends processing after one run through the rules even when one
+	// of them rewrote the URI. Set it before the engine is shared.
+	SinglePass bool
 }
 
 // NewEngine creates a rewrite engine with the given rules.
@@ -231,7 +235,7 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 		}
 
 		// If no rule changed the URI this iteration, we're done
-		if !changed {
+		if !changed || e.SinglePass {
 			break
 		}
 	}

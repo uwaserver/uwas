@@ -319,15 +319,16 @@ export default function Cache() {
         </h3>
         <p className="text-sm text-muted-foreground mb-3">
           Optional third tier (after L1 memory and L2 disk) that lets multiple UWAS instances share a cache.
-          This is currently configured via the YAML config file under <code className="rounded bg-background px-1.5 py-0.5 text-xs font-mono">cache.redis</code> — there is no dashboard form yet.
+          This is currently configured via the YAML config file under <code className="rounded bg-background px-1.5 py-0.5 text-xs font-mono">global.cache.redis</code> — there is no dashboard form yet.
         </p>
-        <pre className="rounded bg-background p-3 text-xs font-mono text-muted-foreground overflow-auto">{`cache:
-  redis:
-    enabled: true
-    addr: localhost:6379
-    password: ""        # optional
-    db: 0
-    prefix: uwas`}</pre>
+        <pre className="rounded bg-background p-3 text-xs font-mono text-muted-foreground overflow-auto">{`global:
+  cache:
+    redis:
+      enabled: true
+      addr: localhost:6379
+      password: ""        # optional
+      db: 0
+      prefix: uwas`}</pre>
         <p className="mt-3 text-xs text-muted-foreground">
           Edit the config file directly via the{' '}
           <RouterLink to="/config-editor" className="text-blue-400 hover:underline">Config Editor</RouterLink>

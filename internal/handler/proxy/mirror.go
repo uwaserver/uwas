@@ -155,6 +155,7 @@ func (m *Mirror) doMirror(originalReq *http.Request, bodyBytes []byte) {
 	// Remove hop-by-hop headers first: they include any header the client
 	// names in Connection, which would otherwise delete the marker below.
 	removeHopByHop(req.Header)
+	KeepUserAgentAbsent(req.Header)
 
 	// The client-supplied forwarding headers must not reach the shadow backend
 	// either. Copying the original request verbatim carried the client's own

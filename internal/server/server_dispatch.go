@@ -634,6 +634,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// client smuggle "Connection: X-Foo" + "X-Foo: v" to the upstream.
 			teTrailers := proxyhandler.AcceptsTrailers(proxyReq.Header)
 			proxyhandler.RemoveHopByHop(proxyReq.Header)
+			proxyhandler.KeepUserAgentAbsent(proxyReq.Header)
 			if teTrailers {
 				// TE is hop-by-hop except for "trailers", which gRPC needs (F25800).
 				proxyReq.Header.Set("Te", "trailers")
@@ -1376,29 +1377,37 @@ func (s *Server) handleFileRequest(ctx *router.RequestContext, domain *config.Do
 	// Image optimization: serve pre-converted WebP/AVIF if available
 	if _, ok := s.imageOptChainFor(domain.Host); ok {
 		accept := ctx.Request.Header.Get("Accept")
-		ext := filepath.Ext(resolved)
+		ext := strings.ToLower(filepath.Ext(resolved)) // cameras write "IMG_1.JPG"
 		if ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".gif" {
+			negotiated := false
 			for _, fmt := range domain.ImageOptimization.Formats {
-				if strings.Contains(accept, "image/"+fmt) {
-					optPath := resolved + "." + fmt
-					// The variant is a different file from the one ResolveRequest
-					// contained; a symlinked pic.jpg.webp must not reach outside root.
-					if !pathsafe.IsWithinBase(domain.Root, optPath) || !pathsafe.IsWithinBaseResolved(domain.Root, optPath) {
-						continue
-					}
-					// A variant older than the original was made from a
-					// previous version of the image; serve the original.
-					if fi, err := os.Stat(optPath); err == nil && !fi.IsDir() && !fi.ModTime().Before(info.ModTime()) {
-						ctx.ResolvedPath = optPath
-						// The static handler derives ETag and Last-Modified from
-						// FileInfo; keeping the original's would answer 304 to a
-						// client holding an older copy of a regenerated variant.
-						ctx.FileInfo = fi
-						ctx.Response.Header().Set("Content-Type", "image/"+fmt)
-						ctx.Response.Header().Add("Vary", "Accept")
-						break
-					}
+				optPath := resolved + "." + fmt
+				// The variant is a different file from the one ResolveRequest
+				// contained; a symlinked pic.jpg.webp must not reach outside root.
+				if !pathsafe.IsWithinBase(domain.Root, optPath) || !pathsafe.IsWithinBaseResolved(domain.Root, optPath) {
+					continue
 				}
+				// A variant older than the original was made from a
+				// previous version of the image; serve the original.
+				fi, err := os.Stat(optPath)
+				if err != nil || fi.IsDir() || fi.ModTime().Before(info.ModTime()) {
+					continue
+				}
+				negotiated = true
+				if strings.Contains(accept, "image/"+fmt) {
+					ctx.ResolvedPath = optPath
+					// The static handler derives ETag and Last-Modified from
+					// FileInfo; keeping the original's would answer 304 to a
+					// client holding an older copy of a regenerated variant.
+					ctx.FileInfo = fi
+					ctx.Response.Header().Set("Content-Type", "image/"+fmt)
+					break
+				}
+			}
+			// The original names Accept too: without it a cache keeps the
+			// original for browsers that take the variant (F73231).
+			if negotiated {
+				ctx.Response.Header().Add("Vary", "Accept")
 			}
 		}
 	}

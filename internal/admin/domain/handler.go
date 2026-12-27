@@ -1578,6 +1578,11 @@ func (h *Handler) RawGet(w http.ResponseWriter, r *http.Request) {
 	jsonError(w, "domain not found", http.StatusNotFound)
 }
 
+// ErrIncludedList is wrapped by DomainFilePath for a domain that is one entry
+// of an include: file listing several. The panel never splits such a file, so
+// the domain has no file the raw editor could write.
+var ErrIncludedList = errors.New("lists several domains; edit that file, or change the domain with the form")
+
 func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 	if !h.deps.RequirePermission(w, r, auth.PermDomainUpdate) {
 		return
@@ -1590,6 +1595,11 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	path, err := h.deps.DomainFilePath(host)
+	if errors.Is(err, ErrIncludedList) {
+		h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host+": "+err.Error(), false)
+		jsonError(w, err.Error(), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
@@ -1691,6 +1701,21 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, fmt.Sprintf("hostname %q is already configured on another domain", conflict), http.StatusConflict)
 		return
 	}
+	// A domain defined in uwas.yaml or in a domains.d file listing several has no
+	// file of its own yet. Writing one next to that definition made the reload
+	// see the host twice and every save fail (F73222); storing the configuration
+	// first gives each domain its own file, as any other panel change does.
+	if _, statErr := os.Stat(path); os.IsNotExist(statErr) && h.isLiveHost(host) {
+		if err := h.deps.PersistConfig(); err != nil {
+			h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host+" ("+err.Error()+")", false)
+			jsonError(w, "failed to save", http.StatusInternalServerError)
+			return
+		}
+		if path, err = h.deps.DomainFilePath(host); err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		jsonError(w, "failed to save", http.StatusInternalServerError)
@@ -1727,6 +1752,16 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 	h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host, true)
 	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": probe.Host, "type": probe.Type, "root": probe.Root})
 	jsonResponse(w, map[string]string{"status": "saved"})
+}
+
+// isLiveHost reports whether the running configuration has a domain named host.
+func (h *Handler) isLiveHost(host string) bool {
+	for _, d := range h.deps.ConfigDomains() {
+		if strings.EqualFold(d.Host, host) {
+			return true
+		}
+	}
+	return false
 }
 
 // webAccessFieldChange returns the first field in next that lets a domain

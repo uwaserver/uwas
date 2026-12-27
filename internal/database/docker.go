@@ -320,13 +320,17 @@ func DockerDBExecSQL(containerName, sql string) (string, error) {
 		// ran nothing, and exited 0 — masking the failure as success (callers
 		// like DockerDBCreateDatabase then returned creds for a DB never created).
 		cmd = dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
-			`if command -v mariadb >/dev/null 2>&1; then exec mariadb -u root -p"$MYSQL_ROOT_PASSWORD" --batch --skip-column-names 2>/dev/null; else exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" --batch --skip-column-names 2>/dev/null; fi`)
+			`if command -v mariadb >/dev/null 2>&1; then exec mariadb -u root -p"$MYSQL_ROOT_PASSWORD" --batch --skip-column-names; else exec mysql -u root -p"$MYSQL_ROOT_PASSWORD" --batch --skip-column-names; fi`)
 		cmd.Stdin = strings.NewReader(sql)
 	}
 
-	out, err := cmd.CombinedOutput()
+	// The client's messages are kept apart from the rows: a warning is not a
+	// row, but the reason of a failure belongs in the error (F73215).
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return string(out), fmt.Errorf("docker exec sql: %w — %s", err, strings.TrimSpace(string(out)))
+		return string(out), fmt.Errorf("docker exec sql: %w — %s", err, strings.TrimSpace(stderr.String()+string(out)))
 	}
 	return string(out), nil
 }

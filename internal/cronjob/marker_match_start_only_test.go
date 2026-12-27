@@ -10,6 +10,7 @@ package cronjob
 // never UWAS-managed.
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -78,30 +79,12 @@ func TestRemoveMarkerOnlyAtLineStart(t *testing.T) {
 
 	// Removing the manual job — which the marker contract says is not
 	// UWAS-managed — must leave the crontab untouched.
-	if err := Remove("30 2 * * *", "/usr/local/bin/backup.sh"); err != nil {
-		t.Fatalf("Remove failed: %v", err)
+	err := Remove("30 2 * * *", "/usr/local/bin/backup.sh")
+	if !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("err = %v, want ErrJobNotFound", err)
 	}
-	if installed == "" {
-		t.Fatalf("Remove never installed a crontab")
-	}
-
-	var keptManaged, keptQuotingComment, keptManualJob int
-	for _, line := range strings.Split(installed, "\n") {
-		switch {
-		case strings.HasPrefix(strings.TrimSpace(line), uwasMarker) && strings.Contains(line, "[example.com]"):
-			keptManaged++
-		case strings.Contains(line, "restored from backup"):
-			keptQuotingComment++
-		case strings.TrimSpace(line) == "30 2 * * * /usr/local/bin/backup.sh":
-			keptManualJob++
-		}
-	}
-	if keptManaged != 1 {
-		t.Fatalf("pre-existing UWAS-managed job must survive removing an unrelated job (kept=%d):\n%s", keptManaged, installed)
-	}
-	if keptQuotingComment != 1 || keptManualJob != 1 {
-		t.Fatalf("Remove deleted non-UWAS lines: quoting comment kept=%d, manual job kept=%d\nwritten crontab:\n%s",
-			keptQuotingComment, keptManualJob, installed)
+	if installed != "" {
+		t.Fatalf("Remove rewrote the crontab for a job it does not manage:\n%s", installed)
 	}
 }
 

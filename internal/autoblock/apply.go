@@ -333,6 +333,7 @@ func (b *Blocker) runFirewallOp(op fwOp) {
 		defer b.mu.Unlock()
 		if err == nil {
 			delete(b.fwRules, op.ip)
+			b.requestSave() // the state file may list it in StaleRules
 			return
 		}
 		b.log.Debug("autoblock firewall unblock failed", "ip", op.ip, "error", err)
@@ -360,6 +361,9 @@ func (b *Blocker) runFirewallOp(op fwOp) {
 		}
 	}
 	b.mu.Unlock()
+	// The save requested by the block usually ran before ufw was done, so the
+	// file does not know about the rule yet (F73221).
+	b.requestSave()
 }
 
 // ruleWanted reports whether ip has an enforced block right now, i.e. whether
@@ -418,7 +422,10 @@ func (b *Blocker) saveWorker(ctx context.Context) {
 type persisted struct {
 	Blocks  []Entry        `json:"blocks"`
 	History map[string]int `json:"history,omitempty"`
-	Saved   time.Time      `json:"saved"`
+	// StaleRules are IPs whose kernel rule is installed although no saved
+	// block accounts for it: the removal was still queued or being retried.
+	StaleRules []string  `json:"stale_rules,omitempty"`
+	Saved      time.Time `json:"saved"`
 }
 
 func (b *Blocker) save() {
@@ -436,6 +443,14 @@ func (b *Blocker) save() {
 	}
 	for a, lvl := range b.history {
 		st.History[a.String()] = lvl
+	}
+	for ip := range b.fwRules {
+		if a, ok := ParseAddr(ip); ok {
+			if e := b.blocked[a]; e != nil && e.Firewall && !e.DryRun {
+				continue
+			}
+		}
+		st.StaleRules = append(st.StaleRules, ip)
 	}
 	b.mu.Unlock()
 
@@ -487,7 +502,7 @@ func (b *Blocker) load() {
 		}
 		b.log.Warn("autoblock state file is damaged; recovered what parsed",
 			"path", b.cfg.PersistPath, "blocks", len(st.Blocks), "error", err, "kept_copy", keep)
-		repair = len(st.Blocks) > 0 || len(st.History) > 0
+		repair = len(st.Blocks) > 0 || len(st.History) > 0 || len(st.StaleRules) > 0
 	}
 
 	now := time.Now()
@@ -517,6 +532,14 @@ func (b *Blocker) load() {
 		}
 		cp := e
 		b.blocked[a] = &cp
+	}
+	for _, ip := range st.StaleRules {
+		// Stopped before the removal ran; without this nothing would ever
+		// lift the rule (F73220). Expire skips it if the IP is blocked again.
+		if a, ok := ParseAddr(ip); ok {
+			b.fwRules[a.String()] = struct{}{}
+			b.parkRemoveLocked(a.String())
+		}
 	}
 	for ip, lvl := range st.History {
 		if a, ok := ParseAddr(ip); ok {
@@ -569,6 +592,10 @@ func salvagePersisted(data []byte) persisted {
 			}
 		case "history":
 			if err := dec.Decode(&st.History); err != nil {
+				return st
+			}
+		case "stale_rules":
+			if err := dec.Decode(&st.StaleRules); err != nil {
 				return st
 			}
 		default:

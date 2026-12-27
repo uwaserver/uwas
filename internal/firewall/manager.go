@@ -70,6 +70,10 @@ type Rule struct {
 	// OUT/FWD. Empty for plain rules. Identity checks include it so distinct
 	// rules are never treated as the same one.
 	scope string
+
+	// pos is the position of a staged rule, which has no Number, among ufw's
+	// IPv4 rules; `ufw insert` takes it while the firewall is off too.
+	pos int
 }
 
 // Status returns firewall status and rules.
@@ -478,10 +482,40 @@ func DeleteRuleExpecting(number int, want Rule) error {
 	if _, err := execLookPathFn("ufw"); err != nil {
 		return fmt.Errorf("ufw not installed")
 	}
-	if err := ruleAt(getUFWStatus().Rules, number, want); err != nil {
+	st := getUFWStatus()
+	if number == 0 && st.Staged {
+		return deleteStagedRule(st.Rules, want)
+	}
+	if err := ruleAt(st.Rules, number, want); err != nil {
 		return err
 	}
 	return deleteRule(number)
+}
+
+// deleteStagedRule removes a rule prepared while the firewall is off. Those are
+// listed without numbers, so it is named by its content (F73218).
+func deleteStagedRule(rules []Rule, want Rule) error {
+	found := false
+	for _, r := range rules {
+		if !sameListedRule(r, want) {
+			continue
+		}
+		if r.scope != "" {
+			return invalidRulef("this rule is scoped to an app profile, interface, destination or direction — delete it with ufw, or after enabling the firewall")
+		}
+		found = true
+	}
+	if !found {
+		return fmt.Errorf("%w: it is no longer in the list — reload the list and try again", ErrRuleChanged)
+	}
+	args, err := buildPortRuleArgs(want.Action, want.Port, want.Proto, want.From, 0)
+	if err != nil {
+		return err
+	}
+	if out, err := execCommandFn("ufw", append([]string{"--force", "delete"}, args...)...).CombinedOutput(); err != nil {
+		return ufwError(out)
+	}
+	return nil
 }
 
 // ruleAt returns nil when rules lists want at number, else ErrRuleChanged.

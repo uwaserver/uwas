@@ -2,6 +2,7 @@ package cronjob
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -508,13 +509,13 @@ func TestRemove_NotFound(t *testing.T) {
 		execCommandFn = origCmd
 	}()
 
-	// Crontab has no matching entry; Remove still succeeds (rewrites whole tab)
+	// Crontab has no matching entry; Remove says so (F73226)
 	crontabContent := "0 * * * * /usr/bin/other\n"
 	execCommandFn = fakeExecCommand(crontabContent, 0)
 
 	err := Remove("*/5 * * * *", "nonexistent")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("err = %v, want ErrJobNotFound", err)
 	}
 }
 
@@ -1723,7 +1724,7 @@ func TestRemove_BareLineMatch(t *testing.T) {
 	}()
 
 	// Crontab has a bare line (not preceded by UWAS marker) that matches
-	// schedule + command. The Remove function should skip it via line 98-99.
+	// schedule + command. It is not UWAS's to remove, and Remove says so.
 	crontabContent := strings.Join([]string{
 		"*/5 * * * * /bin/job1",
 		"0 * * * * /usr/bin/other",
@@ -1732,8 +1733,8 @@ func TestRemove_BareLineMatch(t *testing.T) {
 	execCommandFn = fakeExecCommand(crontabContent, 0)
 
 	err := Remove("*/5 * * * *", "/bin/job1")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !errors.Is(err, ErrJobNotFound) {
+		t.Fatalf("err = %v, want ErrJobNotFound", err)
 	}
 }
 

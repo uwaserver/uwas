@@ -926,8 +926,10 @@ func (s *Server) parseHtaccessFull(root string) *htaccessCacheEntry {
 			// A rule that rewrites ends the pass: the engine does not
 			// re-resolve REQUEST_FILENAME for a second pass. A "-" rule only
 			// sets state or flags ([E=..], [S=N], [C]) and Apache goes on to
-			// the following rules, so it must not end the pass (F6400).
-			if rule.Target != "-" {
+			// the following rules, so it must not end the pass (F6400). Neither
+			// must a [C] rule: the next rule of its chain works on the path it
+			// produced, and may be the one that refuses it (F73230).
+			if rule.Target != "-" && !rule.Flags.Chain {
 				rule.Flags.Last = true
 			}
 			entry.compiledRules = append(entry.compiledRules, rule)
@@ -936,6 +938,7 @@ func (s *Server) parseHtaccessFull(root string) *htaccessCacheEntry {
 		// per request (was P9).
 		if len(entry.compiledRules) > 0 {
 			entry.engine = rewrite.NewEngine(entry.compiledRules)
+			entry.engine.SinglePass = true
 		}
 	}
 

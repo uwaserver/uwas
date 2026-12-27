@@ -321,7 +321,7 @@ func (s *Server) handleFirewallDelete(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "invalid rule number", http.StatusBadRequest)
 		return
 	}
-	if num <= 0 {
+	if num < 0 {
 		jsonError(w, "invalid rule number", http.StatusBadRequest)
 		return
 	}
@@ -337,17 +337,19 @@ func (s *Server) handleFirewallDelete(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Rules listed while the firewall is off have no number; only "expect" says
+	// which one is meant (F73218).
+	if num == 0 && req.Expect == nil {
+		jsonError(w, "invalid rule number", http.StatusBadRequest)
+		return
+	}
 	del := func() error { return firewallDeleteRule(num) }
 	if req.Expect != nil {
 		del = func() error { return firewallDeleteRuleExpecting(num, *req.Expect) }
 	}
 	if err := del(); err != nil {
 		s.recordAuditR(r, "firewall.delete", "rule "+numStr+": "+err.Error(), false)
-		status := http.StatusInternalServerError
-		if errors.Is(err, firewall.ErrRuleChanged) {
-			status = http.StatusConflict
-		}
-		jsonError(w, err.Error(), status)
+		jsonError(w, err.Error(), firewallErrStatus(err))
 		return
 	}
 	s.recordAuditR(r, "firewall.delete", "rule "+numStr, true)

@@ -58,7 +58,7 @@ export default function Firewall() {
   const [moving, setMoving] = useState<number | null>(null);
 
   // Delete confirmation
-  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<FirewallRule | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showV6, setShowV6] = useState(false);
 
@@ -233,7 +233,11 @@ export default function Firewall() {
     }
   };
 
-  const handleDeleteRule = async (num: number) => {
+  const handleDeleteRule = async (loaded: FirewallRule) => {
+    // Rules staged while the firewall is off all have number 0; those are
+    // found by their content (F73218).
+    const num = loaded.number;
+    const label = num > 0 ? `Rule #${num}` : 'Rule';
     setDeleting(true);
     setError('');
     setStatus('');
@@ -244,19 +248,18 @@ export default function Firewall() {
       // the PIN prompt widens the window) would delete whatever rule now
       // sits at that number. Verify the number still maps to the same rule
       // right before deleting; refuse and refresh when it does not.
-      const loaded = (fw?.rules ?? []).find(r => r.number === num);
       const fresh = await fetchFirewall();
-      const freshRule = fresh.rules?.find(r => r.number === num);
-      const same = !!loaded && !!freshRule && sameFirewallRule(loaded, freshRule);
+      const freshRule = fresh.rules?.find(r => r.number === num && (num > 0 || sameFirewallRule(loaded, r)));
+      const same = !!freshRule && sameFirewallRule(loaded, freshRule);
       if (!same) {
         setConfirmDelete(null);
-        setStatus(`Rule #${num} changed — list refreshed, review and try again.`);
+        setStatus(`${label} changed — list refreshed, review and try again.`);
         await load();
         return;
       }
       await firewallDeleteRule(num, freshRule);
       setConfirmDelete(null);
-      setStatus(`Rule #${num} deleted.`);
+      setStatus(`${label} deleted.`);
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -549,10 +552,10 @@ export default function Firewall() {
             <tbody>
               {filteredRules.map((rule, i) => (
                 <tr
-                  key={`${rule.number}-${rule.v6 ? 'v6' : 'v4'}`}
+                  key={rule.number > 0 ? `${rule.number}-${rule.v6 ? 'v6' : 'v4'}` : `staged-${i}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.number}</td>
+                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.number > 0 ? rule.number : '–'}</td>
                   <td className="px-5 py-3">
                     <span
                       className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-medium ${
@@ -569,11 +572,11 @@ export default function Firewall() {
                   <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.from || 'Anywhere'}</td>
                   <td className="px-5 py-3 text-xs text-muted-foreground" data-testid="fw-rule-comment">{rule.comment || ''}</td>
                   <td className="px-5 py-3 text-right">
-                    {confirmDelete === rule.number ? (
+                    {confirmDelete === rule ? (
                       <span className="flex items-center justify-end gap-2">
                         <span className="text-xs text-red-400">Delete?</span>
                         <button
-                          onClick={() => handleDeleteRule(rule.number)}
+                          onClick={() => handleDeleteRule(rule)}
                           disabled={deleting}
                           className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
                         >
@@ -590,7 +593,7 @@ export default function Firewall() {
                       <span className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => handleMove(rule.number, 'up')}
-                          disabled={moving === rule.number || i === 0}
+                          disabled={rule.number <= 0 || moving === rule.number || i === 0}
                           className="rounded-md bg-accent/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                           title="Move up"
                         >
@@ -598,14 +601,14 @@ export default function Firewall() {
                         </button>
                         <button
                           onClick={() => handleMove(rule.number, 'down')}
-                          disabled={moving === rule.number || i === filteredRules.length - 1}
+                          disabled={rule.number <= 0 || moving === rule.number || i === filteredRules.length - 1}
                           className="rounded-md bg-accent/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                           title="Move down"
                         >
                           <ArrowDown size={12} />
                         </button>
                         <button
-                          onClick={() => setConfirmDelete(rule.number)}
+                          onClick={() => setConfirmDelete(rule)}
                           className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25"
                         >
                           <Trash2 size={12} /> Delete

@@ -965,14 +965,25 @@ func (s *Server) persistDomainPHPOverridesErr(domain string) error {
 	for k, v := range overrides {
 		live[k] = v
 	}
+	known := false
 	s.configMu.Lock()
 	for i := range s.config.Domains {
 		if sameConfiguredHost(s.config.Domains[i].Host, domain) {
 			s.config.Domains[i].PHP.ConfigOverrides = live
+			known = true
 			break
 		}
 	}
 	s.configMu.Unlock()
+	if known && s.configPath != "" && !s.hasOwnDomainFile(domain) {
+		// Defined in uwas.yaml or in a file listing several domains: a whole
+		// save stores it where it belongs (F73228).
+		if err := s.persistConfig(); err != nil {
+			s.logger.Warn("cannot persist PHP overrides", "domain", domain, "error", err)
+			return fmt.Errorf("persist PHP overrides: %w", err)
+		}
+		return nil
+	}
 	// The read-modify-write below must not interleave with persistConfig, or a
 	// domain file it just wrote would be overwritten with the stale copy read here.
 	s.persistMu.Lock()
