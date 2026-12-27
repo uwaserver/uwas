@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The config export no longer contains app environment variables, canary upstream credentials or php.ini passwords (F73154).
 - Audit log: DNS record changes (F73167), raw domain edits (F73157), and failed logins right after multi-user login is enabled from Settings (F73155) are recorded.
 
+### Added
+
+- Cloudflare: tunnels start with UWAS. Each has an "Auto-start" setting in the panel (`PUT /api/v1/cloudflare/tunnels/{id}` with `auto_start`), on by default, also for existing tunnels. One stopped by hand, or never started, stays down until it is started. A self-update without systemd now ends the running connectors, which the new process starts again (F73166).
+
 ### Fixed
 
 - SFTP accounts: adding or removing an SSH key works; it always failed on a group that does not exist and left a key file sshd could not use (F73120).

@@ -92,6 +92,27 @@ type Tunnel struct {
 	DNSRecordID    string    `json:"dns_record_id"`
 	CreatedAt      time.Time `json:"created_at,omitempty"`
 	Domain         string    `json:"domain,omitempty"`
+	// Stored as "off" so that tunnels saved by older versions start with UWAS.
+	AutoStartOff bool `json:"auto_start_off,omitempty"`
+	Stopped      bool `json:"stopped,omitempty"` // by hand, or never started yet
+}
+
+// StartsWithUWAS reports whether the tunnel is started when UWAS starts.
+func (t Tunnel) StartsWithUWAS() bool {
+	return !t.AutoStartOff && !t.Stopped && t.ConnectorToken != ""
+}
+
+// setStopped remembers whether a tunnel was stopped by hand, which outlasts a
+// restart (F73166). The caller holds stateMu.
+func (h *Handler) setStopped(st *State, id string, stopped bool) {
+	for i := range st.Tunnels {
+		if st.Tunnels[i].ID == id && st.Tunnels[i].Stopped != stopped {
+			st.Tunnels[i].Stopped = stopped
+			if err := h.deps.SaveCloudflareState(st); err != nil {
+				h.deps.LogError("cloudflare state save failed", "error", err.Error())
+			}
+		}
+	}
 }
 
 // TunnelView is the sanitized tunnel response.
@@ -104,6 +125,7 @@ type TunnelView struct {
 	Running     bool      `json:"running"`
 	PID         int       `json:"pid,omitempty"`
 	Uptime      string    `json:"uptime,omitempty"`
+	AutoStart   bool      `json:"auto_start"`
 }
 
 // Zone represents a Cloudflare zone.
@@ -176,6 +198,7 @@ func tunnelToView(t Tunnel, deps Deps) TunnelView {
 		Hostname:    t.Hostname,
 		LocalTarget: t.LocalTarget,
 		CreatedAt:   t.CreatedAt,
+		AutoStart:   !t.AutoStartOff,
 	}
 	running, pid, uptime := deps.TunnelStatusOf(t.ID)
 	view.Running = running
@@ -473,6 +496,7 @@ func (h *Handler) TunnelCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tunnel.CreatedAt = time.Now()
+	tunnel.Stopped = true // until the first Start
 	st.Tunnels = append(st.Tunnels, tunnel)
 	st.UpdatedAt = time.Now()
 	if !h.saveState(w, r, st, "cloudflare.tunnel.create", req.Name+" → "+req.Hostname) {
@@ -570,6 +594,7 @@ func (h *Handler) TunnelStart(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	h.setStopped(st, id, false)
 	h.deps.RecordAudit(r, "cloudflare.tunnel.start", "id: "+id, true)
 	jsonResponse(w, map[string]string{"status": "started"})
 }
@@ -583,6 +608,8 @@ func (h *Handler) TunnelStop(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "tunnel id required", http.StatusBadRequest)
 		return
 	}
+	h.stateMu.Lock()
+	defer h.stateMu.Unlock()
 	st := h.deps.LoadCloudflareState()
 	// Check tunnel existence first (404).
 	found := false
@@ -598,12 +625,54 @@ func (h *Handler) TunnelStop(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "tunnel not found", http.StatusNotFound)
 		return
 	}
+	h.setStopped(st, id, true)
 	if err := h.deps.TunnelStop(id); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.RecordAudit(r, "cloudflare.tunnel.stop", "id: "+id, true)
 	jsonResponse(w, map[string]string{"status": "stopped"})
+}
+
+// TunnelUpdate changes whether a tunnel starts with UWAS. A running tunnel keeps
+// running.
+func (h *Handler) TunnelUpdate(w http.ResponseWriter, r *http.Request) {
+	if !h.deps.RequireAdmin(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	var req struct {
+		AutoStart *bool `json:"auto_start"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	if req.AutoStart == nil {
+		jsonError(w, "auto_start is required", http.StatusBadRequest)
+		return
+	}
+	h.stateMu.Lock()
+	defer h.stateMu.Unlock()
+	st := h.deps.LoadCloudflareState()
+	if st != nil {
+		for i := range st.Tunnels {
+			t := &st.Tunnels[i]
+			if t.ID != id {
+				continue
+			}
+			t.AutoStartOff = !*req.AutoStart
+			detail := fmt.Sprintf("id: %s auto_start: %v", id, *req.AutoStart)
+			if !h.saveState(w, r, st, "cloudflare.tunnel.update", detail) {
+				return
+			}
+			h.deps.RecordAudit(r, "cloudflare.tunnel.update", detail, true)
+			jsonResponse(w, tunnelToView(*t, h.deps))
+			return
+		}
+	}
+	jsonError(w, "tunnel not found", http.StatusNotFound)
 }
 
 func (h *Handler) TunnelLogs(w http.ResponseWriter, r *http.Request) {

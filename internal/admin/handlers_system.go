@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	cfadmin "github.com/uwaserver/uwas/internal/admin/cloudflare"
 	"github.com/uwaserver/uwas/internal/build"
 	"github.com/uwaserver/uwas/internal/doctor"
 	"github.com/uwaserver/uwas/internal/filemanager"
@@ -105,7 +106,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
-// stopChildrenForExec stops the app and PHP processes, as a shutdown does,
+// stopChildrenForExec stops the app, PHP and tunnel processes, as a shutdown does,
 // before UWAS replaces itself without systemd; the new image starts its own
 // (F73137). The returned function starts them again when that failed.
 func (s *Server) stopChildrenForExec() func() {
@@ -124,7 +125,23 @@ func (s *Server) stopChildrenForExec() func() {
 		}
 		s.phpMgr.StopAll()
 	}
+	var tunnels []cfadmin.Tunnel
+	if st := (&cfDeps{s: s}).LoadCloudflareState(); st != nil && s.cfRunner != nil {
+		for _, t := range st.Tunnels {
+			if s.cfRunner.StatusOf(t.ID).Running {
+				tunnels = append(tunnels, t)
+			}
+		}
+		if err := s.cfRunner.StopAll(); err != nil {
+			s.logger.Warn("failed to stop cloudflared tunnels", "error", err)
+		}
+	}
 	return func() {
+		for _, t := range tunnels {
+			if err := s.cfRunner.Start(t.ID, t.ConnectorToken); err != nil {
+				s.logger.Error("failed to start tunnel again", "tunnel", t.Name, "error", err)
+			}
+		}
 		if s.appsMgr != nil {
 			s.appsMgr.StartAll()
 		}

@@ -266,6 +266,8 @@ func toCFState(st *cloudflareState) *cfadmin.State {
 			DNSRecordID:    t.DNSRecordID,
 			CreatedAt:      t.CreatedAt,
 			Domain:         t.Domain,
+			AutoStartOff:   t.AutoStartOff,
+			Stopped:        t.Stopped,
 		}
 	}
 	return out
@@ -290,6 +292,7 @@ func toAdminState(st *cfadmin.State) *cloudflareState {
 			LocalTarget: t.LocalTarget, ConnectorToken: t.ConnectorToken,
 			ZoneID: t.ZoneID, DNSRecordID: t.DNSRecordID,
 			CreatedAt: t.CreatedAt, Domain: t.Domain,
+			AutoStartOff: t.AutoStartOff, Stopped: t.Stopped,
 		}
 	}
 	return out
@@ -329,6 +332,9 @@ func (s *Server) handleCloudflareTunnelCreate(w http.ResponseWriter, r *http.Req
 func (s *Server) handleCloudflareTunnelDelete(w http.ResponseWriter, r *http.Request) {
 	s.cfHandler.TunnelDelete(w, r)
 }
+func (s *Server) handleCloudflareTunnelUpdate(w http.ResponseWriter, r *http.Request) {
+	s.cfHandler.TunnelUpdate(w, r)
+}
 func (s *Server) handleCloudflareTunnelStart(w http.ResponseWriter, r *http.Request) {
 	s.cfHandler.TunnelStart(w, r)
 }
@@ -363,6 +369,25 @@ type cloudflareTunnel struct {
 	DNSRecordID    string    `json:"dns_record_id"`
 	CreatedAt      time.Time `json:"created_at,omitempty"`
 	Domain         string    `json:"domain,omitempty"`
+	AutoStartOff   bool      `json:"auto_start_off,omitempty"`
+	Stopped        bool      `json:"stopped,omitempty"`
+}
+
+// startSavedTunnels starts the tunnels that are to run with UWAS: all but those
+// with auto-start turned off or stopped by hand (F73166).
+func (s *Server) startSavedTunnels() {
+	st := (&cfDeps{s: s}).LoadCloudflareState()
+	if st == nil {
+		return
+	}
+	for _, t := range st.Tunnels {
+		if !t.StartsWithUWAS() || s.cfRunner.IsRunning(t.ID) {
+			continue
+		}
+		if err := s.cfRunner.Start(t.ID, t.ConnectorToken); err != nil {
+			s.logger.Error("cloudflare tunnel not started", "tunnel", t.Name, "error", err.Error())
+		}
+	}
 }
 
 const cloudflareStateSchemaCurrent = 2

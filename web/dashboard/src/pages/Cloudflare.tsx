@@ -34,6 +34,7 @@ import {
   fetchCloudflareTunnels,
   createCloudflareTunnel,
   deleteCloudflareTunnel,
+  setCloudflareTunnelAutoStart,
   startCloudflareTunnel,
   stopCloudflareTunnel,
   fetchCloudflareTunnelLogs,
@@ -188,6 +189,20 @@ export default function Cloudflare() {
       await loadData();
     } catch (err: unknown) {
       setError(errorMessage(err, 'start failed'));
+    } finally {
+      setTunnelBusy('');
+    }
+  };
+
+  const handleAutoStart = async (id: string, autoStart: boolean) => {
+    setTunnelBusy(id);
+    setError('');
+    setSuccess('');
+    try {
+      const saved = await setCloudflareTunnelAutoStart(id, autoStart);
+      setTunnels(prev => prev.map(t => (t.id === id ? saved : t)));
+    } catch (err: unknown) {
+      setError(errorMessage(err, 'could not save the auto-start setting'));
     } finally {
       setTunnelBusy('');
     }
@@ -723,6 +738,18 @@ export default function Cloudflare() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <label
+                          className="mr-2 flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer"
+                          title="Start this tunnel whenever UWAS starts. A tunnel you stopped yourself stays stopped until you start it."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={t.auto_start}
+                            disabled={tunnelBusy === t.id}
+                            onChange={(e) => handleAutoStart(t.id, e.target.checked)}
+                          />
+                          Auto-start
+                        </label>
                         {t.running ? (
                           <button
                             onClick={() => handleStopTunnel(t.id)}

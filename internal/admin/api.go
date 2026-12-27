@@ -365,6 +365,7 @@ func (s *Server) Start() error {
 			"listen", addr,
 			"fix", "set global.admin.api_key or enable global.users.enabled")
 	}
+	s.startSavedTunnels()
 
 	httpSrv := &http.Server{
 		Handler:      middleware.RequestID()(s.authMiddleware(requireJSONMiddleware(s.mux))),

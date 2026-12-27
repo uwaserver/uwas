@@ -2162,6 +2162,7 @@ export interface CloudflareTunnel {
   running: boolean;
   pid?: number;
   uptime?: string;
+  auto_start: boolean; // starts with UWAS, unless stopped by hand
 }
 
 export interface CloudflaredInfo {
@@ -2201,6 +2202,12 @@ export const createCloudflareTunnel = (name: string, hostname: string, localTarg
 
 export const deleteCloudflareTunnel = (id: string) =>
   api<{ status: string }>(`/api/v1/cloudflare/tunnels/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const setCloudflareTunnelAutoStart = (id: string, autoStart: boolean) =>
+  api<CloudflareTunnel>(`/api/v1/cloudflare/tunnels/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ auto_start: autoStart }),
+  });
 
 export const startCloudflareTunnel = (id: string) =>
   api<{ status: string }>(`/api/v1/cloudflare/tunnels/${encodeURIComponent(id)}/start`, { method: 'POST' });

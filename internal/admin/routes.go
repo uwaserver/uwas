@@ -287,6 +287,7 @@ func (s *Server) registerDNSAndCloudflareRoutes() {
 	s.mux.HandleFunc("POST /api/v1/cloudflare/disconnect", s.handleCloudflareDisconnect)
 	s.mux.HandleFunc("GET /api/v1/cloudflare/tunnels", s.handleCloudflareTunnels)
 	s.mux.HandleFunc("POST /api/v1/cloudflare/tunnels", s.handleCloudflareTunnelCreate)
+	s.mux.HandleFunc("PUT /api/v1/cloudflare/tunnels/{id}", s.handleCloudflareTunnelUpdate)
 	s.mux.HandleFunc("DELETE /api/v1/cloudflare/tunnels/{id}", s.handleCloudflareTunnelDelete)
 	s.mux.HandleFunc("POST /api/v1/cloudflare/tunnels/{id}/start", s.handleCloudflareTunnelStart)
 	s.mux.HandleFunc("POST /api/v1/cloudflare/tunnels/{id}/stop", s.handleCloudflareTunnelStop)
