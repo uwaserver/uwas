@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import {
   FolderOpen,
   File,
@@ -170,6 +170,17 @@ export default function FileManager() {
 
   useLoadEffect(loadFiles);
 
+  // A change that finishes late refreshes the place shown by then, not the one
+  // it was started from: that list's Delete buttons would act on the workspace
+  // selected now (F73079).
+  const loadFilesRef = useRef(loadFiles);
+  // What the editor holds now, to compare with what a save sent (F73080).
+  const editorRef = useRef({ workspace: '', file: null as string | null, content: '' });
+  useLayoutEffect(() => {
+    loadFilesRef.current = loadFiles;
+    editorRef.current = { workspace: selectedWorkspaceID, file: editingFile, content: editContent };
+  });
+
   const navigateTo = async (path: string) => {
     if (!await confirmDiscardEdits()) return;
     openSeq.current++;
@@ -273,15 +284,18 @@ export default function FileManager() {
 
   const handleSaveFile = useCallback(async () => {
     if (!editingFile || saving) return;
+    const stillOpen = () => editorRef.current.workspace === selectedWorkspaceID && editorRef.current.file === editingFile;
     setSaving(true);
     setError('');
     setSaveState('idle');
     try {
       await writeFile(selectedWorkspaceID, editingFile, editContent);
-      setEditDirty(false);
-      setSaveState('saved');
+      if (stillOpen() && editorRef.current.content === editContent) {
+        setEditDirty(false);
+        setSaveState('saved');
+      }
     } catch (e) {
-      setSaveState('error');
+      if (stillOpen()) setSaveState('error');
       setError((e as Error).message);
     } finally {
       setSaving(false);
@@ -319,7 +333,7 @@ export default function FileManager() {
         setEditDirty(false);
         setSaveState('idle');
       }
-      await loadFiles();
+      await loadFilesRef.current();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -336,7 +350,7 @@ export default function FileManager() {
       await createDir(selectedWorkspaceID, path);
       setShowNewFolder(false);
       setNewFolderName('');
-      await loadFiles();
+      await loadFilesRef.current();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -375,7 +389,7 @@ export default function FileManager() {
     try {
       const path = currentPath === '.' ? file.name : `${currentPath}/${file.name}`;
       await uploadFile(selectedWorkspaceID, path, file);
-      await loadFiles();
+      await loadFilesRef.current();
     } catch (err) {
       setError((err as Error).message);
     } finally {

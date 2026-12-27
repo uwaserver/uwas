@@ -340,9 +340,8 @@ func (p *PHPCommand) install(args []string) error {
 
 	// Check root (Unix only)
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-		fmt.Println("  \033[33m!\033[0m Root access required. Run with sudo:")
-		fmt.Printf("    sudo uwas php install %s\n\n", version)
-		return nil
+		// Nothing is installed, so this must not exit 0 (F73069).
+		return fmt.Errorf("root required — run: sudo uwas php install %s", version)
 	}
 
 	fmt.Println("  Running install...")

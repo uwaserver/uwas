@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +40,11 @@ func (s *Server) applyRewrites(ctx *router.RequestContext, domain *config.Domain
 		return false
 	}
 
-	vars := rewrite.BuildVariables(ctx.Request, domain.Root, ctx.ResolvedPath, ctx.IsHTTPS)
+	resolved := ctx.ResolvedPath
+	if script := pathInfoScript(domain, reqPath); script != "" && resolved == "" {
+		resolved = filepath.Join(domain.Root, script)
+	}
+	vars := rewrite.BuildVariables(ctx.Request, domain.Root, resolved, ctx.IsHTTPS)
 	result := engine.Process(reqPath, ctx.Request.URL.RawQuery, vars)
 
 	if result.Forbidden {
@@ -278,6 +283,7 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 		}
 		attrs.Inherit(rs)
 	}
+	withdrawErrorLifetime(ctx, applied)
 	replayHeaderRules(ctx, domain, applied)
 
 	// AddType: the declared content type replaces the extension default for a
@@ -341,6 +347,36 @@ func applyHeaderRule(h http.Header, rule htaccess.HeaderRule) {
 		h.Del(rule.Name)
 	case "append", "add":
 		h.Add(rule.Name, rule.Value)
+	}
+}
+
+// withdrawErrorLifetime takes a cache lifetime the Header rules gave the page
+// off an error response, as stampCacheControl does for a location's: a 404 for
+// "app.css" was kept by browsers and CDNs as long as the file (F73063). It is
+// installed before replayHeaderRules, whose hook then runs first.
+func withdrawErrorLifetime(ctx *router.RequestContext, rules []htaccess.HeaderRule) {
+	granted := map[string][]string{}
+	for _, h := range rules {
+		k := http.CanonicalHeaderKey(h.Name)
+		if h.Action != "unset" && (k == "Expires" || k == "Cache-Control" && grantsCacheLifetime(h.Value)) {
+			granted[k] = append(granted[k], h.Value)
+		}
+	}
+	if len(granted) == 0 {
+		return
+	}
+	prev := ctx.Response.BeforeHeader
+	ctx.Response.BeforeHeader = func(h http.Header, code int) {
+		if code >= http.StatusBadRequest {
+			for k, values := range granted {
+				if slices.Contains(values, h.Get(k)) {
+					h.Del(k)
+				}
+			}
+		}
+		if prev != nil {
+			prev(h, code)
+		}
 	}
 }
 
@@ -429,6 +465,29 @@ func (s *Server) applyRootHtaccess(ctx *router.RequestContext, domain *config.Do
 	return false
 }
 
+// pathInfoScript returns the script of a PATH_INFO request on a PHP site
+// ("/plugin.php" for "/plugin.php/x"), or "". REQUEST_FILENAME is that file, not
+// the whole path: without it the usual "!-f" front-controller rules sent the
+// request to the root index.php (F73059).
+func pathInfoScript(domain *config.Domain, urlPath string) string {
+	if domain.Type != "php" || domain.Root == "" {
+		return ""
+	}
+	for i := 1; i < len(urlPath); i++ {
+		if urlPath[i] != '/' || !hasPHPExt(urlPath[:i]) {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(domain.Root, urlPath[:i]))
+		if err != nil {
+			return ""
+		}
+		if info.Mode().IsRegular() {
+			return urlPath[:i]
+		}
+	}
+	return ""
+}
+
 // applyLevelRewrites applies one directory's RewriteRule and Redirect
 // directives; prefix is the URL path of that directory ("/" for the document
 // root). It reports whether the request was fully handled.
@@ -449,10 +508,21 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 	} else if perDirPath == clean && prefix != "/" {
 		return false // the request is no longer below this directory
 	}
-	if entry.engine != nil && entry.engine.MightMatch(perDirPath) {
+	script := pathInfoScript(domain, clean)
+	if entry.engine != nil && (script != "" || entry.engine.MightMatch(perDirPath)) {
 		requestFilename := filepath.Join(domain.Root, filepath.Clean("/"+ctx.Request.URL.Path))
+		if script != "" {
+			requestFilename = filepath.Join(domain.Root, script)
+		}
 		vars := rewrite.BuildVariables(ctx.Request, domain.Root, requestFilename, ctx.IsHTTPS)
 		result := entry.engine.Process(perDirPath, ctx.Request.URL.RawQuery, vars)
+		// A rule refusing the script by its own name ("^admin\.php$" [F])
+		// does not see the longer path, which runs the same script.
+		if perDirScript, below := strings.CutPrefix(script, prefix); below && !result.Forbidden && !result.Gone {
+			if own := entry.engine.Process(perDirScript, ctx.Request.URL.RawQuery, vars); own.Forbidden || own.Gone {
+				result = own
+			}
+		}
 		// Apache adds the directory prefix back to a relative substitution.
 		if result.Modified && !strings.HasPrefix(result.URI, "/") && !strings.Contains(result.URI, "://") {
 			result.URI = prefix + result.URI
@@ -486,8 +556,14 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 	// request. Before this block, Redirect rules were parsed into the
 	// RuleSet and silently dropped — a migrated Apache site's redirects
 	// were no-ops and requests fell through to 404.
+	script = pathInfoScript(domain, pathmatch.Clean(ctx.Request.URL.Path))
 	for _, redir := range entry.raw.Redirects {
 		location, status, ok := htaccess.MatchRedirect(redir, ctx.Request.URL.Path)
+		if !ok && script != "" {
+			// A refusal of the script holds with a path behind it, as above.
+			location, status, ok = htaccess.MatchRedirect(redir, script)
+			ok = ok && (status >= http.StatusBadRequest || location == "")
+		}
 		if !ok {
 			continue
 		}

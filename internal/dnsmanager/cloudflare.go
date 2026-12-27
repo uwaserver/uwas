@@ -246,8 +246,26 @@ func (c *CloudflareProvider) ListRecords(zoneID string) ([]Record, error) {
 
 // cfRecordBody is the request body for a record write. Record.Priority is
 // omitempty, which drops a valid preference of 0; Cloudflare requires the field
-// on MX, SRV and URI records.
+// on MX, SRV and URI records. SRV and CAA values go in "data": "content" is
+// read-only for them (F73060).
 func cfRecordBody(rec Record) any {
+	switch strings.ToUpper(rec.Type) {
+	case "SRV":
+		if d, ok := parseSRV(rec); ok {
+			return struct {
+				Record
+				Priority int     `json:"priority"`
+				Data     srvData `json:"data"`
+			}{rec, d.Priority, d}
+		}
+	case "CAA":
+		if d, ok := parseCAA(rec.Content); ok {
+			return struct {
+				Record
+				Data caaData `json:"data"`
+			}{rec, d}
+		}
+	}
 	switch strings.ToUpper(rec.Type) {
 	case "MX", "SRV", "URI":
 		return struct {

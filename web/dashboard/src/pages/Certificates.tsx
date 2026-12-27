@@ -57,6 +57,13 @@ function statusBadge(status: string) {
           <XCircle size={10} /> Expired
         </span>
       );
+    // A manual certificate whose files did not load (F73082).
+    case 'error':
+      return (
+        <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
+          <XCircle size={10} /> Load failed
+        </span>
+      );
     default:
       return (
         <span className="flex items-center gap-1 rounded-full bg-slate-500/15 px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -134,6 +141,8 @@ function groupSummary(group: CertGroup) {
   const names = (cs: CertInfo[]) => cs.map(c => c.host).join(', ');
   const expired = actionable.filter(c => c.status === 'expired');
   if (expired.length > 0) return { status: 'expired', label: `Expired: ${names(expired)}` };
+  const failed = actionable.filter(c => c.status === 'error');
+  if (failed.length > 0) return { status: 'error', label: `Certificate files not loaded: ${names(failed)}` };
   const notActive = actionable.filter(c => c.status !== 'active');
   if (notActive.length > 0) return { status: 'pending', label: `Not issued yet: ${names(notActive)}` };
   if (actionable.length > 0) return { status: 'expiring', label: `Expires within 7 days: ${names(actionable)}` };

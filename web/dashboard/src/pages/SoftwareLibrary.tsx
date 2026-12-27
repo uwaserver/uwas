@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   backupAllSoftware,
   backupSoftware,
@@ -260,17 +260,30 @@ export default function SoftwareLibrary() {
     }
   };
 
+  // The dialog open now; the jobs below can end after another was opened.
+  const monitorForRef = useRef('');
+  useLayoutEffect(() => {
+    monitorForRef.current = monitorFor;
+  });
+
+  // Refreshes the open dialog after a job, if it still shows that app (any app
+  // when no name is given), and drops the answer once another is open (F73084).
+  const refreshMonitor = async (name = monitorForRef.current) => {
+    if (!name || monitorForRef.current !== name) return;
+    const seq = ++monitorSeqRef.current;
+    const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(name), fetchSoftwareProcesses(name), fetchSoftwareBackups(name)]);
+    if (monitorSeqRef.current !== seq) return;
+    setMonitor(mon);
+    setProcesses(processList);
+    setBackups(backupList);
+  };
+
   const backup = async (inst: SoftwareInstance) => {
     setBusy(`${inst.name}:backup`);
     try {
       const result = await backupSoftware(inst.name);
       setStatus({ ok: true, message: result.files.length ? `${inst.name} backup created (${result.files.length} volume)` : `${inst.name} has no persistent volumes` });
-      if (monitorFor === inst.name) {
-        const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(inst.name), fetchSoftwareProcesses(inst.name), fetchSoftwareBackups(inst.name)]);
-        setMonitor(mon);
-        setProcesses(processList);
-        setBackups(backupList);
-      }
+      await refreshMonitor(inst.name);
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
     } finally {
@@ -285,12 +298,7 @@ export default function SoftwareLibrary() {
       const backupText = result.backup_files.length ? `backup created (${result.backup_files.length} volume)` : `backup ${result.backup_status}`;
       setStatus({ ok: true, message: `${inst.name} updated, ${backupText}` });
       await load();
-      if (monitorFor === inst.name) {
-        const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(inst.name), fetchSoftwareProcesses(inst.name), fetchSoftwareBackups(inst.name)]);
-        setMonitor(mon);
-        setProcesses(processList);
-        setBackups(backupList);
-      }
+      await refreshMonitor(inst.name);
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
     } finally {
@@ -308,12 +316,7 @@ export default function SoftwareLibrary() {
         message: `Backup all: ${result.created} created, ${result.skipped} skipped, ${result.failed} failed`,
       });
       await load();
-      if (monitorFor) {
-        const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(monitorFor), fetchSoftwareProcesses(monitorFor), fetchSoftwareBackups(monitorFor)]);
-        setMonitor(mon);
-        setProcesses(processList);
-        setBackups(backupList);
-      }
+      await refreshMonitor();
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
     } finally {
@@ -331,12 +334,7 @@ export default function SoftwareLibrary() {
         message: `Update all: ${result.updated} updated, ${result.failed} failed`,
       });
       await load();
-      if (monitorFor) {
-        const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(monitorFor), fetchSoftwareProcesses(monitorFor), fetchSoftwareBackups(monitorFor)]);
-        setMonitor(mon);
-        setProcesses(processList);
-        setBackups(backupList);
-      }
+      await refreshMonitor();
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
     } finally {
@@ -349,10 +347,7 @@ export default function SoftwareLibrary() {
     setBusy(`${monitorFor}:restore`);
     try {
       await restoreSoftwareBackup(monitorFor, backup.name);
-      const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(monitorFor), fetchSoftwareProcesses(monitorFor), fetchSoftwareBackups(monitorFor)]);
-      setMonitor(mon);
-      setProcesses(processList);
-      setBackups(backupList);
+      await refreshMonitor(monitorFor);
       setStatus({ ok: true, message: `${monitorFor} restored from ${backup.name}` });
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
@@ -366,7 +361,7 @@ export default function SoftwareLibrary() {
     setBusy(`${monitorFor}:backup-delete`);
     try {
       await deleteSoftwareBackup(monitorFor, backup.name);
-      setBackups(await fetchSoftwareBackups(monitorFor));
+      await refreshMonitor(monitorFor);
       setStatus({ ok: true, message: `${backup.name} deleted` });
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });

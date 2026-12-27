@@ -160,28 +160,38 @@ func checkPHPFPM(autoFix bool) Check {
 		sockets = append(sockets, fmt.Sprintf("/run/php/php%s-fpm.sock", v))
 	}
 	sockets = append(sockets, "/run/php/php-fpm.sock")
+	// A killed or removed php-fpm leaves its socket file behind; that must not
+	// hide a running one of another version (F73076).
+	dead := ""
 	for _, sock := range sockets {
-		if _, err := osStatFn(sock); err == nil {
-			conn, err := netDialTimeoutFn("unix", sock, 2*time.Second)
-			if err == nil {
-				conn.Close()
-				return Check{Name: "PHP-FPM", Status: StatusOK, Message: fmt.Sprintf("Running at %s", sock)}
-			}
-			// Socket exists but not listening
-			if autoFix {
-				ver := extractPHPVersion(sock)
-				if ver != "" {
-					execCommandFn("systemctl", "start", fmt.Sprintf("php%s-fpm", ver)).Run()
-					// Re-check
-					conn2, err2 := netDialTimeoutFn("unix", sock, 2*time.Second)
-					if err2 == nil {
-						conn2.Close()
-						return Check{Name: "PHP-FPM", Status: StatusFixed, Message: fmt.Sprintf("Started php%s-fpm", ver), Fix: fmt.Sprintf("systemctl start php%s-fpm", ver)}
-					}
-				}
-			}
-			return Check{Name: "PHP-FPM", Status: StatusFail, Message: fmt.Sprintf("Socket %s exists but not listening", sock), HowTo: "sudo systemctl start php8.3-fpm"}
+		if _, err := osStatFn(sock); err != nil {
+			continue
 		}
+		conn, err := netDialTimeoutFn("unix", sock, 2*time.Second)
+		if err == nil {
+			conn.Close()
+			return Check{Name: "PHP-FPM", Status: StatusOK, Message: fmt.Sprintf("Running at %s", sock)}
+		}
+		if dead == "" {
+			dead = sock
+		}
+	}
+	if dead != "" {
+		// Socket exists but not listening
+		ver := extractPHPVersion(dead)
+		if autoFix && ver != "" {
+			execCommandFn("systemctl", "start", fmt.Sprintf("php%s-fpm", ver)).Run()
+			// Re-check
+			conn2, err2 := netDialTimeoutFn("unix", dead, 2*time.Second)
+			if err2 == nil {
+				conn2.Close()
+				return Check{Name: "PHP-FPM", Status: StatusFixed, Message: fmt.Sprintf("Started php%s-fpm", ver), Fix: fmt.Sprintf("systemctl start php%s-fpm", ver)}
+			}
+		}
+		if ver == "" {
+			ver = "8.3"
+		}
+		return Check{Name: "PHP-FPM", Status: StatusFail, Message: fmt.Sprintf("Socket %s exists but not listening", dead), HowTo: fmt.Sprintf("sudo systemctl start php%s-fpm", ver)}
 	}
 
 	// No socket — check if php-fpm is installed (newest branch first)
@@ -386,7 +396,7 @@ func checkConfigFile(configPath string) Check {
 		// Try common paths
 		for _, p := range []string{"/etc/uwas/uwas.yaml", "/opt/uwas/uwas.yaml", "./uwas.yaml"} {
 			if fi, err := osStatFn(p); err == nil && !fi.IsDir() {
-				return Check{Name: "Config File", Status: StatusOK, Message: p}
+				return checkConfigLoads(p)
 			}
 		}
 		return Check{Name: "Config File", Status: StatusWarn, Message: "No config file found — run uwas serve to create one"}
@@ -398,7 +408,20 @@ func checkConfigFile(configPath string) Check {
 	if fi.IsDir() {
 		return Check{Name: "Config File", Status: StatusFail, Message: fmt.Sprintf("%s is a directory, not a config file", configPath)}
 	}
-	return Check{Name: "Config File", Status: StatusOK, Message: configPath}
+	return checkConfigLoads(configPath)
+}
+
+// checkConfigLoads reports what the loader says about path, as `uwas doctor`
+// does: a config the server cannot start with was OK here (F73076).
+func checkConfigLoads(path string) Check {
+	cfg, err := configLoadFn(path)
+	if err != nil {
+		return Check{Name: "Config File", Status: StatusFail, Message: path + ": " + err.Error(), HowTo: "Fix the error above; 'uwas config validate' shows it"}
+	}
+	if len(cfg.Warnings) > 0 {
+		return Check{Name: "Config File", Status: StatusWarn, Message: path + ": " + cfg.Warnings[0], HowTo: fmt.Sprintf("%d setting(s) ignored; 'uwas config validate' lists them", len(cfg.Warnings))}
+	}
+	return Check{Name: "Config File", Status: StatusOK, Message: path}
 }
 
 func checkDomainsDir(configPath string) Check {

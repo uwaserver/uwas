@@ -160,6 +160,13 @@ func createBackupCount(output, configPath, certsDir string) (int, error) {
 		}
 	} else {
 		fileCount++
+		// The credentials file next to it: UWAS_ADMIN_KEY for the CLI and what
+		// the config refers to as ${VAR} (F73071).
+		if err := addFileToTar(tw, filepath.Join(filepath.Dir(configPath), ".env"), "config/.env"); err == nil {
+			fileCount++
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "warning: could not add .env: %v\n", err)
+		}
 	}
 
 	// Add the per-domain files the config loads

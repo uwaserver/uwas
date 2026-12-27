@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Link as RouterLink } from 'react-router';
 import {
   Waypoints,
@@ -87,6 +87,14 @@ export default function DNS() {
   const [editRec, setEditRec] = useState({ content: '', ttl: '1', proxied: false });
   const [editLoading, setEditLoading] = useState(false);
 
+  // The domain selected now. Every answer below is dropped once another domain
+  // is selected: shown there, its records would be edited and deleted as that
+  // domain's (F73083).
+  const selectedRef = useRef('');
+  useLayoutEffect(() => {
+    selectedRef.current = selectedDomain;
+  });
+
   const loadDomains = useCallback(async () => {
     try {
       const data = await fetchDomains();
@@ -111,6 +119,11 @@ export default function DNS() {
   const changeDomain = (host: string) => {
     if (host === selectedDomain) return;
     setSelectedDomain(host);
+    setLoading(false);
+    setCfLoading(false);
+    setSyncLoading(false);
+    setAddLoading(false);
+    setEditLoading(false);
     setResult(null);
     setError('');
     setCfRecords([]);
@@ -129,11 +142,11 @@ export default function DNS() {
     setResult(null);
     try {
       const data = await checkDNS(selectedDomain);
-      setResult(data);
+      if (selectedRef.current === selectedDomain) setResult(data);
     } catch (e) {
-      setError((e as Error).message);
+      if (selectedRef.current === selectedDomain) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (selectedRef.current === selectedDomain) setLoading(false);
     }
   };
 
@@ -148,9 +161,11 @@ export default function DNS() {
     setSyncMsg('');
     try {
       const data = await fetchDNSRecords(selectedDomain);
+      if (selectedRef.current !== selectedDomain) return;
       setCfRecords(data.records ?? []);
       setCfLoadedFor(selectedDomain);
     } catch (e) {
+      if (selectedRef.current !== selectedDomain) return;
       const msg = (e as Error).message;
       if (msg.includes('501') || msg.toLowerCase().includes('not configured') || msg.toLowerCase().includes('no dns provider')) {
         setCfNotConfigured(true);
@@ -158,7 +173,7 @@ export default function DNS() {
         setCfError(msg);
       }
     } finally {
-      setCfLoading(false);
+      if (selectedRef.current === selectedDomain) setCfLoading(false);
     }
   }, [selectedDomain]);
 
@@ -189,9 +204,11 @@ export default function DNS() {
     setCfError('');
     try {
       const data = await syncDNS(selectedDomain);
+      if (selectedRef.current !== selectedDomain) return;
       setSyncMsg(`A record synced to ${data.ip}`);
       await handleLoadRecords();
     } catch (e) {
+      if (selectedRef.current !== selectedDomain) return;
       const msg = (e as Error).message;
       if (msg.includes('501') || msg.toLowerCase().includes('not configured') || msg.toLowerCase().includes('no dns provider')) {
         setCfNotConfigured(true);
@@ -199,7 +216,7 @@ export default function DNS() {
         setCfError(msg);
       }
     } finally {
-      setSyncLoading(false);
+      if (selectedRef.current === selectedDomain) setSyncLoading(false);
     }
   };
 
@@ -222,7 +239,7 @@ export default function DNS() {
       await deleteDNSRecord(selectedDomain, id);
       setCfRecords((prev) => prev.filter((r) => r.id !== id));
     } catch (e) {
-      setCfError((e as Error).message);
+      if (selectedRef.current === selectedDomain) setCfError((e as Error).message);
     } finally {
       setDeleteLoading(null);
     }
@@ -245,12 +262,13 @@ export default function DNS() {
         proxied: editRec.proxied,
         priority, // left out, the API stores 0 (F72989)
       });
+      if (selectedRef.current !== selectedDomain) return;
       setCfRecords(prev => prev.map(r => r.id === id ? updated : r));
       setEditId(null);
     } catch (e) {
-      setCfError((e as Error).message);
+      if (selectedRef.current === selectedDomain) setCfError((e as Error).message);
     } finally {
-      setEditLoading(false);
+      if (selectedRef.current === selectedDomain) setEditLoading(false);
     }
   };
 
@@ -267,13 +285,14 @@ export default function DNS() {
         proxied: newRec.proxied,
         priority: newRec.type === 'MX' || newRec.type === 'SRV' ? newRec.priority : 0,
       });
+      if (selectedRef.current !== selectedDomain) return;
       setCfRecords((prev) => [...prev, rec]);
       setNewRec({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 10 });
       setShowAddForm(false);
     } catch (e) {
-      setCfError((e as Error).message);
+      if (selectedRef.current === selectedDomain) setCfError((e as Error).message);
     } finally {
-      setAddLoading(false);
+      if (selectedRef.current === selectedDomain) setAddLoading(false);
     }
   };
 

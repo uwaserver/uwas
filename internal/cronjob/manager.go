@@ -283,7 +283,13 @@ func Add(job Job) error {
 		existing += "\n"
 	}
 	newCrontab := existing + entry
-	return writeCrontab(newCrontab)
+	err = writeCrontab(newCrontab)
+	// The rest of the file is what crontab accepted before, so a syntax error
+	// is the new job's: a value validateSchedule does not check (F73072).
+	if err != nil && strings.Contains(err.Error(), "errors in crontab file") {
+		return invalidJobError{err}
+	}
+	return err
 }
 
 // Remove removes a cron job by matching schedule + command.
@@ -347,6 +353,9 @@ func RemoveByDomain(domain string) error {
 	}
 	defer lockCrontab()()
 	existing, err := readCrontab()
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil // no crontab program, no jobs, as in RenameDomain (F73073)
+	}
 	if err != nil {
 		return err
 	}
@@ -423,6 +432,11 @@ func writeCrontab(content string) error {
 	}
 	tmp.Close()
 	_, err = runCrontab(execCommandFn("crontab", tmp.Name()), false)
+	// crontab explains a refusal on stderr.
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+		return fmt.Errorf("install crontab: %w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+	}
 	return err
 }
 

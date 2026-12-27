@@ -918,6 +918,7 @@ func TestCheckWebRoot_DefaultPath(t *testing.T) {
 
 func TestCheckConfigFile_Exists(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = fakeStat(map[string]bool{"/etc/uwas/uwas.yaml": true})
 
 	c := checkConfigFile("/etc/uwas/uwas.yaml")
@@ -941,6 +942,7 @@ func TestCheckConfigFile_Missing(t *testing.T) {
 
 func TestCheckConfigFile_EmptyPath_FoundDefault(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = fakeStat(map[string]bool{"/opt/uwas/uwas.yaml": true})
 
 	c := checkConfigFile("")
@@ -1485,6 +1487,7 @@ func TestRun_SummaryCounts(t *testing.T) {
 
 func TestCheckConfigFile_EmptyPath_FirstMatch(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = fakeStat(map[string]bool{"/etc/uwas/uwas.yaml": true})
 
 	c := checkConfigFile("")
@@ -1498,6 +1501,7 @@ func TestCheckConfigFile_EmptyPath_FirstMatch(t *testing.T) {
 
 func TestCheckConfigFile_EmptyPath_ThirdMatch(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = fakeStat(map[string]bool{"./uwas.yaml": true})
 
 	c := checkConfigFile("")

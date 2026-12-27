@@ -322,8 +322,8 @@ func TestPHPCommandInstallNoRoot(t *testing.T) {
 	// the root check should trigger.
 	cmd := &PHPCommand{}
 	err := cmd.install([]string{"8.3"})
-	if err != nil {
-		t.Fatalf("install with no root should print message and return nil, got: %v", err)
+	if os.Geteuid() != 0 && err == nil {
+		t.Fatal("install without root installs nothing and must return an error")
 	}
 }
 

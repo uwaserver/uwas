@@ -387,6 +387,7 @@ export default function Domains() {
   // upstream weight, and dropped preserve_path.
   const editProxyRef = useRef<DomainDetail['proxy']>(undefined);
   const editRedirectRef = useRef<DomainDetail['redirect']>(undefined);
+  const editIPRef = useRef('');
   const [showRedirect, setShowRedirect] = useState(false);
   const [redirectForm, setRedirectForm] = useState({ baseHost: '', targetHost: '', code: '301' });
 
@@ -649,6 +650,7 @@ export default function Domains() {
     editCompressionRef.current = false;
     editProxyRef.current = undefined;
     editRedirectRef.current = undefined;
+    editIPRef.current = '';
     setSelectedTemplate(null);
     setForm({ ...emptyForm });
     setPhpCustomInput(false);
@@ -667,6 +669,7 @@ export default function Domains() {
       editCompressionRef.current = !!d.compression;
       editProxyRef.current = d.proxy;
       editRedirectRef.current = d.redirect;
+      editIPRef.current = d.ip ?? '';
       const editForm: DomainFormState = {
         host: d.host,
         ip: d.ip ?? '',
@@ -754,7 +757,8 @@ export default function Domains() {
     };
     if (form.type !== 'redirect') payload.canonical_host = form.canonicalHost;
 
-    if (form.ip) payload.ip = form.ip;
+    // Empty is sent only to take a saved address away (F73081).
+    if (form.ip || (editingHost && editIPRef.current)) payload.ip = form.ip;
     // Only send type-specific fields
     if (form.type === 'proxy' && form.proxyUpstreams.split(',').some(a => a.trim())) {
       // On edit, start from the saved block and keep each upstream's weight.

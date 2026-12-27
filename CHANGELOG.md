@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A location with its own `root:` on a PHP domain no longer hands out `.php` files as source text; they answer 403 (F73066).
+
+### Fixed
+
+- `.htaccess`: `/plugin.php/x` on a site with front-controller rules (WordPress) runs `plugin.php` instead of the root `index.php`; rules that refuse a script (`[F]`, `RedirectMatch 403`) also cover the paths behind it (F73059).
+- `.htaccess`: 403/404 and other error responses no longer keep the `Cache-Control` lifetime or `Expires` that `Header` rules give the page (F73063).
+- PHP sites that send their own CORS headers while the domain has `cors` settings no longer answer with two `Access-Control-Allow-Origin` values, which browsers refuse; PHP's headers win, as on proxied sites (F73064).
+- A background cache refresh honours the `.htaccess` `DirectoryIndex`; it stored the wrong index page under the page's key (F73065).
+- DNS: SRV and CAA records are written to Cloudflare and DigitalOcean in the fields their APIs take, DigitalOcean's are listed completely, and Hetzner and Route53 receive the priority of an SRV record (F73060, F73061, F73062).
+- `uwas domain remove --cleanup`: the help said it never deletes the document root, but it deletes `<web_root>/<domain>` with all files. The help is corrected and the command lists what was deleted and kept (F73075).
+- `uwas uninstall` stops with an error, removing nothing, when systemd cannot stop the service; it removed the unit and binary of a running server (F73070).
+- `uwas backup` includes the `.env` next to the config (CLI key, PIN and `${VAR}` values) (F73071).
+- `uwas cert renew` and `uwas domain remove` wait up to 5 minutes; giving up after 15 seconds also cancelled the renewal (F73074).
+- `uwas php install` without root exits non-zero (F73069).
+- Cron: a schedule crontab refuses answers 400 with crontab's own message (F73072); deleting a domain with cleanup no longer fails on hosts without `crontab` (F73073).
+- Panel Doctor reports a config that does not load, and a leftover PHP-FPM socket no longer hides a running version (F73076).
+- WordPress debug mode keeps a custom `WP_DEBUG_LOG` path without defining the constant twice (F73077).
+- Dashboard, File Manager: an upload, new folder or delete that ends after switching site or folder no longer shows the old site's files under the new one (F73079); text typed during a save stays marked as modified (F73080).
+- Dashboard, Domains and IP Management: choosing the shared address clears a dedicated IP. `PUT /api/v1/domains/{host}` with `"ip": ""` now does so; it was ignored (F73081).
+- Dashboard, Certificates: manual certificates whose files did not load show "Load failed" (F73082).
+- Dashboard, DNS and Software Library: late answers for the previously selected domain or app no longer appear under the current one (F73083, F73084).
+- Dashboard, Settings: a field changed during a save stays unsaved instead of being marked saved or overwritten (F73085); a failed settings request shows an error instead of empty settings (F73086).
+
 ## [0.11.46] - 2026-12-27
 
 ### Security

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import AdminPinCard from '@/components/AdminPinCard';
 import {
   RefreshCw,
@@ -173,12 +173,16 @@ export default function Settings() {
   // Gather all field keys
   const allFields = [...SECTIONS.flatMap(s => s.fields), ...ALL_DYNAMIC_FIELDS];
 
+  // The form as shown now, for what must survive a save or reload (F73085).
+  const formRef = useRef({ values: {} as Record<string, string>, dirty: new Set<string>() });
+
   /** Load structured settings + raw config + health + system info. */
-  const load = useCallback(async () => {
+  const load = useCallback(async (keepEdits = false) => {
     setLoadError('');
     try {
       const [settings, raw, h, s, tfa] = await Promise.all([
-        fetchSettings().catch(() => ({})),
+        // Not optional: without it every setting looks empty (F73086).
+        fetchSettings(),
         fetchConfigRaw(),
         fetchHealth(),
         fetchSystem(),
@@ -193,6 +197,9 @@ export default function Settings() {
       for (const f of ALL_DYNAMIC_FIELDS) {
         if (!values[f.key]) values[f.key] = yamlGet(raw.content, f.key);
       }
+      if (keepEdits) {
+        for (const key of formRef.current.dirty) values[key] = formRef.current.values[key] ?? '';
+      }
       setFormValues(values);
       setHealth(h);
       setSystem(s);
@@ -206,7 +213,8 @@ export default function Settings() {
     }
   }, []);
 
-  useLoadEffect(load);
+  const initialLoad = useCallback(() => load(), [load]);
+  useLoadEffect(initialLoad);
 
   /** Show a temporary status message. */
   const showStatus = (ok: boolean, message: string) => {
@@ -217,6 +225,16 @@ export default function Settings() {
 
   // Track which fields were changed
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
+
+  useLayoutEffect(() => {
+    formRef.current = { values: formValues, dirty: dirtyKeys };
+  });
+
+  /** Unmark what a save sent; a field changed while it ran stays unsaved. */
+  const markSaved = (sent: Record<string, string>) => {
+    const now = formRef.current;
+    setDirtyKeys(new Set([...now.dirty].filter(k => !(k in sent) || (now.values[k] ?? '') !== (sent[k] ?? ''))));
+  };
 
   /** Update a single form value. */
   const updateField = (key: string, value: string) => {
@@ -245,7 +263,7 @@ export default function Settings() {
         }
       }
       await saveSettings(updates);
-      setDirtyKeys(new Set());
+      markSaved(Object.fromEntries([...dirtyKeys].map(k => [k, formValues[k] ?? ''])));
       showStatus(true, `Saved ${Object.keys(updates).length} settings`);
     } catch (e) {
       showStatus(false, (e as Error).message);
@@ -270,11 +288,11 @@ export default function Settings() {
           else updates[key] = val;
         }
         await saveSettings(updates);
-        setDirtyKeys(new Set());
+        markSaved(Object.fromEntries([...dirtyKeys].map(k => [k, formValues[k] ?? ''])));
       }
       await triggerReload();
       showStatus(true, 'Settings saved and configuration reloaded');
-      await load();
+      await load(true);
     } catch (e) {
       showStatus(false, (e as Error).message);
     } finally {

@@ -417,7 +417,13 @@ func SetDebugMode(webRoot string, enable bool) error {
 	content = re.ReplaceAllString(content, "")
 
 	if enable {
-		debugBlock := "define('WP_DEBUG', true);\ndefine('WP_DEBUG_LOG', true);\ndefine('WP_DEBUG_DISPLAY', true);\n\n"
+		logDefine := "define('WP_DEBUG_LOG', true);\n"
+		// A second define next to the custom path has no effect but a PHP
+		// "already defined" warning on every request (F73077).
+		if customDebugLogRE.MatchString(stripPHPComments(content)) {
+			logDefine = ""
+		}
+		debugBlock := "define('WP_DEBUG', true);\n" + logDefine + "define('WP_DEBUG_DISPLAY', true);\n\n"
 		if idx := findWPSettingsRequire(content); idx >= 0 {
 			content = content[:idx] + debugBlock + content[idx:]
 		} else if idx := strings.Index(content, "/* That's all"); idx >= 0 {
@@ -436,6 +442,8 @@ func SetDebugMode(webRoot string, enable bool) error {
 
 	return osWriteFileFn(configPath, []byte(content), 0600)
 }
+
+var customDebugLogRE = regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]WP_DEBUG_LOG['"]`)
 
 var wpSettingsRequireRE = regexp.MustCompile(`require_once\s*\(?\s*ABSPATH`)
 

@@ -217,14 +217,24 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 	headers.Del("Transfer-Encoding")
 	headers.Del("Connection")
 
-	for key, vals := range headers {
-		for _, v := range vals {
-			ctx.Response.Header().Add(key, v)
-		}
-	}
+	copyHeaders(ctx.Response.Header(), headers)
 	ctx.Response.WriteHeader(statusCode)
 	if len(bodyBytes) > 0 {
 		ctx.Response.Write(bodyBytes)
+	}
+}
+
+// copyHeaders adds the headers PHP sent to the response. CORS headers replace
+// the ones the domain's cors settings put there, as on a proxied site: browsers
+// refuse a response with two Access-Control-Allow-Origin values (F73064).
+func copyHeaders(dst, src http.Header) {
+	for key, vals := range src {
+		if strings.HasPrefix(http.CanonicalHeaderKey(key), "Access-Control-") {
+			dst.Del(key)
+		}
+		for _, v := range vals {
+			dst.Add(key, v)
+		}
 	}
 }
 
@@ -316,11 +326,7 @@ func (h *Handler) tryServeFile(ctx *router.RequestContext, domain *config.Domain
 		return false
 	}
 
-	for key, vals := range headers {
-		for _, v := range vals {
-			ctx.Response.Header().Add(key, v)
-		}
-	}
+	copyHeaders(ctx.Response.Header(), headers)
 	http.ServeContent(ctx.Response, ctx.Request, info.Name(), info.ModTime(), f)
 	return true
 }

@@ -739,7 +739,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// http.ServeFile serves ".env.production" and renders directory
 			// listings that directory_listing: false is meant to prevent (F3601,
 			// F3602).
-			if hasHiddenSegment(path) || static.IsPHPSourceLeftover(filepath.Base(filePath)) {
+			// Scripts do not run here, so on a PHP site a .php file would be
+			// handed out as source text (F73066).
+			if hasHiddenSegment(path) || static.IsPHPSourceLeftover(filepath.Base(filePath)) ||
+				domain.Type == "php" && hasPHPExt(filePath) {
 				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
 				return
 			}
@@ -928,6 +931,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				ttl := cacheTTLFor(ruleTTL, domain.Cache.TTL, s.defaultCacheTTL())
 				job := s.staleJobFor(cacheKey, r, domain, ttl, s.graceTTL())
 				job.cacheControl = ruleCacheControl
+				job.indexFiles = ctx.IndexFiles
 				s.scheduleRevalidate(domain, job)
 			}
 			var storedAge int64

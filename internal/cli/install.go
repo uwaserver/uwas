@@ -480,7 +480,15 @@ func (c *UninstallCmd) Run(args []string) error {
 	}
 
 	// Stop and disable service
-	installExecCommand("systemctl", "stop", "uwas").Run()
+	stopErr := installExecCommand("systemctl", "stop", "uwas").Run()
+	// The exit code alone does not tell: it is also non-zero when there is no
+	// such unit. Removing the unit and the binary of a server that still runs
+	// left it serving with nothing to stop it by (F73070).
+	out, _ := installExecCommand("systemctl", "is-active", "uwas").Output()
+	switch state := strings.TrimSpace(string(out)); state {
+	case "active", "activating", "reloading", "deactivating":
+		return fmt.Errorf("the uwas service could not be stopped (it is %s, systemctl stop: %v); nothing was removed — see journalctl -u uwas", state, stopErr)
+	}
 	installExecCommand("systemctl", "disable", "uwas").Run()
 	fmt.Println("  - Service stopped and disabled")
 

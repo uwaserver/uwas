@@ -134,6 +134,10 @@ func (p *DigitalOceanProvider) ListRecords(zoneID string) ([]Record, error) {
 				Data     string `json:"data"`
 				TTL      int    `json:"ttl"`
 				Priority int    `json:"priority"`
+				Port     int    `json:"port"`
+				Weight   int    `json:"weight"`
+				Flags    int    `json:"flags"`
+				Tag      string `json:"tag"`
 			} `json:"domain_records"`
 			Links struct {
 				Pages struct {
@@ -145,6 +149,13 @@ func (p *DigitalOceanProvider) ListRecords(zoneID string) ([]Record, error) {
 			return nil, err
 		}
 		for _, r := range resp.Records {
+			// The one-line form the panel shows and doRecordBody reads back.
+			switch r.Type {
+			case "SRV":
+				r.Data = fmt.Sprintf("%d %d %s", r.Weight, r.Port, r.Data)
+			case "CAA":
+				r.Data = fmt.Sprintf(`%d %s "%s"`, r.Flags, r.Tag, r.Data)
+			}
 			records = append(records, Record{
 				ID: fmt.Sprintf("%d", r.ID), Type: r.Type,
 				Name: r.Name, Content: r.Data, TTL: r.TTL, Priority: r.Priority,
@@ -158,11 +169,7 @@ func (p *DigitalOceanProvider) ListRecords(zoneID string) ([]Record, error) {
 }
 
 func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record, error) {
-	body := map[string]interface{}{
-		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": doRecordData(rec),
-		"priority": rec.Priority,
-	}
-	setTTL(body, rec.TTL)
+	body := doRecordBody(zoneID, rec)
 	data, err := p.doRequest("POST", "/domains/"+url.PathEscape(zoneID)+"/records", body)
 	if err != nil {
 		return nil, err
@@ -180,17 +187,38 @@ func (p *DigitalOceanProvider) CreateRecord(zoneID string, rec Record) (*Record,
 }
 
 func (p *DigitalOceanProvider) UpdateRecord(zoneID, recordID string, rec Record) (*Record, error) {
-	body := map[string]interface{}{
-		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": doRecordData(rec),
-		"priority": rec.Priority,
-	}
-	setTTL(body, rec.TTL)
+	body := doRecordBody(zoneID, rec)
 	_, err := p.doRequest("PUT", "/domains/"+url.PathEscape(zoneID)+"/records/"+url.PathEscape(recordID), body)
 	if err != nil {
 		return nil, err
 	}
 	rec.ID = recordID
 	return &rec, nil
+}
+
+// doRecordBody is the request body for a record write. DigitalOcean takes the
+// port and weight of an SRV record and the flags and tag of a CAA record as
+// fields of their own, with only the host in "data" (F73061).
+func doRecordBody(zoneID string, rec Record) map[string]interface{} {
+	body := map[string]interface{}{
+		"type": rec.Type, "name": zoneRelativeName(rec.Name, zoneID), "data": doRecordData(rec),
+		"priority": rec.Priority,
+	}
+	setTTL(body, rec.TTL)
+	switch strings.ToUpper(rec.Type) {
+	case "SRV":
+		if d, ok := parseSRV(rec); ok {
+			body["priority"], body["weight"], body["port"], body["data"] = d.Priority, d.Weight, d.Port, dottedHost(d.Target)
+		}
+	case "CAA":
+		if d, ok := parseCAA(rec.Content); ok {
+			body["flags"], body["tag"], body["data"] = d.Flags, d.Tag, d.Value
+			if !strings.EqualFold(d.Tag, "iodef") && !strings.Contains(d.Value, ";") {
+				body["data"] = dottedHost(d.Value)
+			}
+		}
+	}
+	return body
 }
 
 // doRecordData is the record value as DigitalOcean accepts it. It refuses a
@@ -200,11 +228,16 @@ func (p *DigitalOceanProvider) UpdateRecord(zoneID, recordID string, rec Record)
 func doRecordData(rec Record) string {
 	switch strings.ToUpper(rec.Type) {
 	case "CNAME", "MX", "NS":
-		if v := strings.TrimSpace(rec.Content); strings.Contains(v, ".") && !strings.HasSuffix(v, ".") {
-			return v + "."
-		}
+		return dottedHost(rec.Content)
 	}
 	return rec.Content
+}
+
+func dottedHost(host string) string {
+	if v := strings.TrimSpace(host); strings.Contains(v, ".") && !strings.HasSuffix(v, ".") {
+		return v + "."
+	}
+	return host
 }
 
 func (p *DigitalOceanProvider) DeleteRecord(zoneID, recordID string) error {

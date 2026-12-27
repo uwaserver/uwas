@@ -865,6 +865,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	clearsIP := false
+	for k, v := range raw {
+		if strings.EqualFold(k, "ip") && string(v) == `""` {
+			clearsIP = true
+		}
+	}
+
 	patchFields := config.DomainPatchFields{
 		HasAliases:      rawHas(raw, "aliases"),
 		HasLocations:    rawHas(raw, "locations"),
@@ -920,6 +927,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			oldHost = existing.Host
 			oldType = existing.Type
 			merged := config.MergeDomain(existing, d, patchFields, replaceMode)
+			// MergeDomain keeps the address when the patch has none; "" sent
+			// explicitly goes back to the shared addresses (F73081).
+			if clearsIP {
+				merged.IP = ""
+			}
 			domainutil.NormalizeDomainHostnames(&merged)
 			// Redirect domains cannot have aliases
 			if merged.Type == string(config.DomainTypeRedirect) {

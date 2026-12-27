@@ -25,6 +25,11 @@ var apiHTTPClient = &http.Client{
 	Timeout: 15 * time.Second,
 }
 
+// apiLongTimeout is for requests the server answers only once the work is done
+// (an ACME order, deleting a site's files), as in the dashboard. The renewal is
+// even abandoned when the client hangs up (F73074).
+const apiLongTimeout = 5 * time.Minute
+
 const maxAPIResponseSize = 10 << 20
 
 // apiClientFor returns the client for an admin API request. The TLS admin API
@@ -82,8 +87,10 @@ Flags for 'add':
   --ssl string     SSL mode: auto, manual, off (default "off")
 
 Flags for 'remove':
-  --cleanup        Also stop its PHP worker, purge its cache and remove its
-                   cron jobs and SFTP user (never deletes the document root)
+  --cleanup        Also purges its cache, removes its cron jobs and SFTP user
+                   and deletes the site directory <web_root>/<domain> with all
+                   its files. A document root outside that directory, or one
+                   shared with another domain, is kept
   --pin string     Admin PIN, required when the server has pin_code set
                    (env: UWAS_ADMIN_PIN; 'uwas install' and 'uwas init' save it
                    next to UWAS_ADMIN_KEY in the .env file)
@@ -191,7 +198,7 @@ func (d *DomainCommand) remove(args []string) error {
 	fs := flag.NewFlagSet("domain remove", flag.ContinueOnError)
 	apiURL := fs.String("api-url", "", "admin API URL")
 	apiKey := fs.String("api-key", os.Getenv("UWAS_ADMIN_KEY"), "admin API key")
-	cleanup := fs.Bool("cleanup", false, "also stop its PHP worker, purge its cache and remove its cron jobs and SFTP user")
+	cleanup := fs.Bool("cleanup", false, "also purge its cache, remove its cron jobs and SFTP user and delete its site directory with all files")
 	pin := fs.String("pin", adminPinFromEnv(), "admin PIN (env: UWAS_ADMIN_PIN); required when the server has pin_code set")
 	rest, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -215,12 +222,24 @@ func (d *DomainCommand) remove(args []string) error {
 	if *cleanup {
 		target += "&cleanup=true"
 	}
-	_, err = apiRequestPin("DELETE", target, *apiKey, *pin, nil)
+	body, err := apiRequestTimeout("DELETE", target, *apiKey, *pin, nil, apiLongTimeout)
 	if err != nil {
 		return fmt.Errorf("remove domain %s: %w", host, err)
 	}
 
 	fmt.Printf("Domain removed: %s\n", host)
+	var result struct {
+		Removed []string `json:"removed"`
+		Kept    []string `json:"kept"`
+	}
+	if json.Unmarshal(body, &result) == nil {
+		for _, p := range result.Removed {
+			fmt.Printf("  Deleted: %s\n", p)
+		}
+		for _, p := range result.Kept {
+			fmt.Printf("  Kept: %s\n", p)
+		}
+	}
 	return nil
 }
 
@@ -351,6 +370,11 @@ func apiRequest(method, url, apiKey string, body io.Reader) ([]byte, error) {
 
 // apiRequestPin is apiRequest with an explicit PIN (the --pin flag).
 func apiRequestPin(method, url, apiKey, pin string, body io.Reader) ([]byte, error) {
+	return apiRequestTimeout(method, url, apiKey, pin, body, 0)
+}
+
+// apiRequestTimeout is apiRequestPin with its own deadline; 0 is the general one.
+func apiRequestTimeout(method, url, apiKey, pin string, body io.Reader, timeout time.Duration) ([]byte, error) {
 	req, err := http.NewRequest(method, url, body)
 	if err != nil {
 		return nil, err
@@ -370,6 +394,11 @@ func apiRequestPin(method, url, apiKey, pin string, body io.Reader) ([]byte, err
 	client, err := apiClientFor(url)
 	if err != nil {
 		return nil, err
+	}
+	if timeout > 0 {
+		c := *client
+		c.Timeout = timeout
+		client = &c
 	}
 	resp, err := client.Do(req)
 	if err != nil {

@@ -41,6 +41,7 @@ func TestCheckWebRoot_RegularFileIsNotOK(t *testing.T) {
 // r148 F23901: a config path that is a directory is not a config file.
 func TestCheckConfigFile_DirectoryIsNotOK(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = fakeStat(map[string]bool{"/etc/uwas": true}) // fakeStat: directories
 	c := checkConfigFile("/etc/uwas")
 	fmt.Printf("EXPECTED: fail\nACTUAL: %s %q\n", c.Status, c.Message)
@@ -58,6 +59,7 @@ func TestCheckConfigFile_DirectoryIsNotOK(t *testing.T) {
 // Auto-discovery must skip a directory named like a default config path.
 func TestCheckConfigFile_AutoDiscoverySkipsDirectory(t *testing.T) {
 	saveAndRestoreHooks(t)
+	stubConfigLoads(t)
 	osStatFn = func(name string) (os.FileInfo, error) {
 		switch name {
 		case "/etc/uwas/uwas.yaml":
