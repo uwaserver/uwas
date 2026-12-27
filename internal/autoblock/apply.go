@@ -255,13 +255,18 @@ func (b *Blocker) queueRemove(ip string) {
 	case b.fwQueue <- fwOp{ip: ip, remove: true}:
 	default:
 		b.mu.Lock()
-		if b.fwPending == nil {
-			b.fwPending = make(map[string]struct{})
-		}
-		b.fwPending[ip] = struct{}{}
+		b.parkRemoveLocked(ip)
 		b.mu.Unlock()
 		b.log.Warn("autoblock firewall queue full, rule removal deferred", "ip", ip)
 	}
+}
+
+// parkRemoveLocked leaves a rule removal for expire to retry. Caller holds b.mu.
+func (b *Blocker) parkRemoveLocked(ip string) {
+	if b.fwPending == nil {
+		b.fwPending = make(map[string]struct{})
+	}
+	b.fwPending[ip] = struct{}{}
 }
 
 // retryPendingRemoves re-queues parked removals. An IP that has been blocked
@@ -323,8 +328,19 @@ func (b *Blocker) runFirewallOp(op fwOp) {
 			// this check queues its add behind this op, so it is safe.
 			return
 		}
-		if err := b.fwUnlock(op.ip); err != nil {
-			b.log.Debug("autoblock firewall unblock failed", "ip", op.ip, "error", err)
+		err := b.fwUnlock(op.ip)
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if err == nil {
+			delete(b.fwRules, op.ip)
+			return
+		}
+		b.log.Debug("autoblock firewall unblock failed", "ip", op.ip, "error", err)
+		// ufw and iptables fail while another process holds their lock. If the
+		// rule is installed, nothing else would ever remove it: retry from
+		// expire (F73092).
+		if _, installed := b.fwRules[op.ip]; installed {
+			b.parkRemoveLocked(op.ip)
 		}
 		return
 	}
@@ -337,6 +353,7 @@ func (b *Blocker) runFirewallOp(op fwOp) {
 		return
 	}
 	b.mu.Lock()
+	b.fwRules[op.ip] = struct{}{}
 	if a, ok := ParseAddr(op.ip); ok {
 		if e := b.blocked[a]; e != nil {
 			e.Firewall = true
@@ -481,15 +498,20 @@ func (b *Blocker) load() {
 		if !ok {
 			continue
 		}
+		if e.DryRun && !b.cfg.DryRun {
+			// Seen during calibration, never enforced. Kept, it would count as
+			// "already blocked" and shield the address from a real block (F73091).
+			continue
+		}
+		if e.Firewall && !e.DryRun {
+			b.fwRules[a.String()] = struct{}{}
+		}
 		if e.Expired(now) || b.Safe(a) {
 			// The block lapsed while we were down, or the IP is whitelisted
 			// now. Its kernel rule is still installed and nothing else knows
 			// about it any more, so park the removal for expire to deliver.
 			if e.Firewall && !e.DryRun {
-				if b.fwPending == nil {
-					b.fwPending = make(map[string]struct{})
-				}
-				b.fwPending[a.String()] = struct{}{}
+				b.parkRemoveLocked(a.String())
 			}
 			continue
 		}

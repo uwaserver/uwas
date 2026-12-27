@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - A location with its own `root:` on a PHP domain no longer hands out `.php` files as source text; they answer 403 (F73066).
+- Firewall: enabling it from the panel no longer mistakes an outbound, interface-bound or otherwise narrowed staged rule, or a port named in a rule comment, for the rule that keeps a port open. The real allow was skipped and SSH or the web ports could end up closed (F73089, F73090).
+- Automatic blocking: addresses only seen during `dry_run` can be blocked after it is turned off (F73091).
 
 ### Fixed
 
@@ -31,6 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, Certificates: manual certificates whose files did not load show "Load failed" (F73082).
 - Dashboard, DNS and Software Library: late answers for the previously selected domain or app no longer appear under the current one (F73083, F73084).
 - Dashboard, Settings: a field changed during a save stays unsaved instead of being marked saved or overwritten (F73085); a failed settings request shows an error instead of empty settings (F73086).
+- Backups: full backups include an auto-detected `domains.d`, `include:` files and the `.env` next to the config; when they cannot be read, older backups are kept (F73104). Restore works when `uwas.yaml` is missing; it created a directory of that name (F73105).
+- Backups: sites outside `web_root` are restored to their own place, and two of them with the same directory name no longer overwrite each other. Archives made by older versions still restore such sites below `web_root` (F73106).
+- Single-site backups hold the site's config wherever it is defined (F73107).
+- Databases: dropping one keeps its account while another database uses it (F73099); dropping one in a Docker container also removes its account and grants (F73101).
+- Databases: the forced uninstall no longer purges `php*-mysql`, `postfix-mysql` and the client libraries, and leaves `apt` with complete dependencies (F73100).
+- Clone and migration: a clone stops before changing anything when the database account exists with another password (F73102); a failed import removes the database and account it created, so it can be retried (F73103).
+- TLS: after switching a domain from a manual certificate to automatic, renewal asks only for that domain instead of every name on the old certificate (F73112).
+- Cache: pages with conditional `.htaccess` `Header` rules (`env=`, `expr=`) are cached per outcome of the conditions (F73110); a stale page is dropped when the refreshed one can no longer be cached under its key (F73111).
+- `.htaccess`: `Header always` keeps its `Cache-Control` and `Expires` on error responses, as in Apache (F73109).
+- Config: a negative `locations[].rate_limit` is refused; it meant no limit (F73113).
+- Automatic blocking: a firewall rule that could not be removed is retried instead of staying forever (F73092).
+- Webhooks stop after 10 redirects (F73093); the bandwidth list keeps its order (F73094).
+- Dashboard: an open delete question in File Manager is dropped when the site changes (F73095); a failed 2FA status request is no longer shown as "Disabled" (F73096).
 
 ## [0.11.46] - 2026-12-27
 

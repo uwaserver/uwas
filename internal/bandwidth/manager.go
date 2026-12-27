@@ -407,6 +407,7 @@ func (m *Manager) GetAllStatus() []Status {
 		hosts = append(hosts, host)
 	}
 	m.mu.RUnlock()
+	sort.Strings(hosts) // map order would shuffle the list on every call (F73094)
 
 	var statuses []Status
 	for _, host := range hosts {

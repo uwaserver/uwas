@@ -44,6 +44,10 @@ type RequestContext struct {
 	Upstream       string
 	PHPEnvOverride map[string]string // htaccess-derived PHP_VALUE override (per-request, not mutated on domain)
 	IndexFiles     []string          // htaccess-derived DirectoryIndex order (per-request, not mutated on domain)
+	// HeaderVariant tells which conditional .htaccess Header rules (env=, expr=)
+	// hold for this request; empty without any. Stored responses carry the
+	// effect of those rules, so it is part of the cache key.
+	HeaderVariant string
 
 	// Metrics
 	BytesSent int64

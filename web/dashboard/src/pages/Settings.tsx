@@ -164,6 +164,7 @@ export default function Settings() {
 
   // 2FA state
   const [twoFA, setTwoFA] = useState<{ enabled: boolean } | null>(null);
+  const [twoFAStatusError, setTwoFAStatusError] = useState('');
   const [twoFASetup, setTwoFASetup] = useState<{ secret: string; uri: string } | null>(null);
   const [twoFACode, setTwoFACode] = useState('');
   const [twoFALoading, setTwoFALoading] = useState(false);
@@ -186,7 +187,11 @@ export default function Settings() {
         fetchConfigRaw(),
         fetchHealth(),
         fetchSystem(),
-        fetch2FAStatus().catch(() => ({ enabled: false })),
+        // Optional, but a failure is not "2FA is off" (F73096).
+        fetch2FAStatus().then(
+          status => ({ status, error: '' }),
+          (e: unknown) => ({ status: null, error: (e as Error)?.message || 'request failed' }),
+        ),
       ]);
       // Prefer structured API values over YAML parsing
       const values: Record<string, string> = {};
@@ -203,7 +208,8 @@ export default function Settings() {
       setFormValues(values);
       setHealth(h);
       setSystem(s);
-      setTwoFA(tfa);
+      if (tfa.status) setTwoFA(tfa.status);
+      setTwoFAStatusError(tfa.error);
       return true;
     } catch (e) {
       setLoadError(`Could not load settings: ${(e as Error).message}`);
@@ -593,6 +599,13 @@ export default function Settings() {
           </div>
 
           {section.id === 'admin' && <AdminPinCard />}
+
+          {section.id === 'admin' && twoFAStatusError && (
+            <div className="mt-5 flex items-center justify-between gap-3 rounded bg-red-500/10 px-3 py-2 text-sm text-red-400">
+              <span>Could not check 2FA status: {twoFAStatusError}</span>
+              <button onClick={() => void load(true)} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Check again</button>
+            </div>
+          )}
 
           {/* Admin: 2FA Section */}
           {section.id === 'admin' && twoFA && (

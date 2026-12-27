@@ -176,13 +176,14 @@ func (e *Engine) GetByKey(key string) (*CachedResponse, string) {
 	return nil, StatusMiss
 }
 
-// SetByKey stores a response by explicit key (for ESI fragments).
-func (e *Engine) SetByKey(key string, resp *CachedResponse) {
+// SetByKey stores resp under an explicit key. It reports false, storing nothing and leaving
+// an older entry in place, when resp varies on a header the key does not cover.
+func (e *Engine) SetByKey(key string, resp *CachedResponse) bool {
 	// The key only distinguishes the headers in varyKeys. A response that
 	// varies on anything else (Origin, Accept-Language, User-Agent, ...)
 	// would be served to requests carrying a different value of that header.
 	if !e.varyCoveredByKey(resp.Headers) {
-		return
+		return false
 	}
 	gen := e.purgeGen.Load() // before the L1 store a purge may then remove
 	e.memory.Set(key, resp)
@@ -214,6 +215,7 @@ func (e *Engine) SetByKey(key string, resp *CachedResponse) {
 		default:
 		}
 	}
+	return true
 }
 
 // varyCoveredByKey reports whether every header named in the response's Vary

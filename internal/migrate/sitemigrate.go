@@ -363,9 +363,15 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 			log.WriteString(fmt.Sprintf("local database user %s already exists; it is not reused\n", req.DBUser))
 			return fmt.Sprintf("error: local database user %q already exists", req.DBUser)
 		}
+		// What this run creates goes again when it fails: the checks above
+		// would refuse every retry because of it (F73103).
+		undo := newDBRollback(bin, req.DBName)
+		defer undo.run(log)
 		// Create DB
-		execCommandFn(bin, "-u", "root", "-e",
-			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(req.DBName))).Run()
+		if execCommandFn(bin, "-u", "root", "-e",
+			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(req.DBName))).Run() == nil {
+			undo.dbCreated()
+		}
 		safeUser := sqlString(req.DBUser)
 		safePass := sqlString(req.DBPass)
 		// Feed CREATE USER over stdin, not -e: the SQL embeds the plaintext
@@ -382,6 +388,7 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 			log.WriteString(fmt.Sprintf("create user error: %s — %s\n", err, strings.TrimSpace(string(out))))
 			return "error: create user failed"
 		}
+		undo.user = req.DBUser
 		if out, err := execCommandFn(bin, "-u", "root", "-e",
 			fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO '%s'@'localhost'; FLUSH PRIVILEGES", grantIdent(req.DBName), safeUser)).CombinedOutput(); err != nil {
 			log.WriteString(fmt.Sprintf("grant error: %s — %s\n", err, strings.TrimSpace(string(out))))
@@ -403,12 +410,46 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 			log.WriteString(fmt.Sprintf("import error: %s — %s\n", err, string(out)))
 			return "error: import failed"
 		}
+		undo.done = true
 		log.WriteString("Database imported successfully\n")
 		return "ok"
 	}
 
 	log.WriteString("Neither mariadb nor mysql client found\n")
 	return "error: no mysql client"
+}
+
+// dbRollback removes the schema and the account a failed import created. Both
+// stay when they were there before.
+type dbRollback struct {
+	bin, db, user string // user is set once the account was created
+	dbNew, dropDB bool
+	done          bool // the import succeeded: nothing to remove
+}
+
+func newDBRollback(bin, db string) *dbRollback {
+	n, err := migrateRootCount(bin, fmt.Sprintf(
+		"SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='%s'", sqlString(db)))
+	return &dbRollback{bin: bin, db: db, dbNew: err == nil && n == "0"}
+}
+
+func (r *dbRollback) dbCreated() { r.dropDB = r.dbNew }
+
+func (r *dbRollback) run(log *strings.Builder) {
+	if r.done {
+		return
+	}
+	drop := func(sql string) {
+		if out, err := execCommandFn(r.bin, "-u", "root", "-e", sql).CombinedOutput(); err != nil {
+			fmt.Fprintf(log, "WARNING: cleanup after the failed import: %s: %s\n", err, strings.TrimSpace(string(out)))
+		}
+	}
+	if r.dropDB {
+		drop("DROP DATABASE IF EXISTS " + sqlIdent(r.db))
+	}
+	if r.user != "" {
+		drop(fmt.Sprintf("DROP USER IF EXISTS '%s'@'localhost'", sqlString(r.user)))
+	}
 }
 
 // migrateRootCount runs a COUNT(*) query as root and returns its trimmed value.

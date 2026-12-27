@@ -32,6 +32,9 @@ func TestRestoreAcceptsFileExactlyAtMaxFileSize(t *testing.T) {
 
 	dstDir := t.TempDir()
 	configBase := filepath.Join(dstDir, "cfg")
+	if err := os.Mkdir(configBase, 0o755); err != nil { // an existing directory is the restore base
+		t.Fatal(err)
+	}
 	m.SetPaths(configBase, "")
 
 	if err := m.RestoreBackup("t.tar.gz", "mem"); err != nil {
@@ -85,6 +88,9 @@ func TestRestoreAcceptsFilesUnderMaxFileSize(t *testing.T) {
 
 		dstDir := t.TempDir()
 		configBase := filepath.Join(dstDir, "cfg")
+		if err := os.Mkdir(configBase, 0o755); err != nil { // an existing directory is the restore base
+			t.Fatal(err)
+		}
 		m.SetPaths(configBase, "")
 
 		if err := m.RestoreBackup("t.tar.gz", "mem"); err != nil {

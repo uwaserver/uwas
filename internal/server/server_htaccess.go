@@ -270,12 +270,17 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 		HTTPS:      ctx.IsHTTPS,
 	}
 	var applied []htaccess.HeaderRule
+	var conditions []byte
 	for _, rs := range chain {
 		rules := append(append([]htaccess.HeaderRule(nil), rs.Headers...), rs.HeadersForFile(servedFile)...)
 		for _, h := range rules {
 			// "env=VAR" / "env=!VAR" limits a rule to requests where the variable
 			// is (not) set; it used to be dropped and the rule applied to all (F8830).
-			if !h.AppliesTo(rs, attrs) {
+			applies := h.AppliesTo(rs, attrs)
+			if h.Env != "" || h.Expr != "" {
+				conditions = strconv.AppendBool(conditions, applies)
+			}
+			if !applies {
 				continue
 			}
 			applyHeaderRule(ctx.Response.Header(), h)
@@ -283,6 +288,7 @@ func (s *Server) applyHtaccessLevels(ctx *router.RequestContext, domain *config.
 		}
 		attrs.Inherit(rs)
 	}
+	ctx.HeaderVariant = string(conditions)
 	withdrawErrorLifetime(ctx, applied)
 	replayHeaderRules(ctx, domain, applied)
 
@@ -353,10 +359,15 @@ func applyHeaderRule(h http.Header, rule htaccess.HeaderRule) {
 // withdrawErrorLifetime takes a cache lifetime the Header rules gave the page
 // off an error response, as stampCacheControl does for a location's: a 404 for
 // "app.css" was kept by browsers and CDNs as long as the file (F73063). It is
-// installed before replayHeaderRules, whose hook then runs first.
+// installed before replayHeaderRules, whose hook then runs first. What the
+// "Header always" rules give stays: they are written for errors too (F73109).
 func withdrawErrorLifetime(ctx *router.RequestContext, rules []htaccess.HeaderRule) {
 	granted := map[string][]string{}
+	kept := http.Header{}
 	for _, h := range rules {
+		if h.Always {
+			applyHeaderRule(kept, h)
+		}
 		k := http.CanonicalHeaderKey(h.Name)
 		if h.Action != "unset" && (k == "Expires" || k == "Cache-Control" && grantsCacheLifetime(h.Value)) {
 			granted[k] = append(granted[k], h.Value)
@@ -371,6 +382,9 @@ func withdrawErrorLifetime(ctx *router.RequestContext, rules []htaccess.HeaderRu
 			for k, values := range granted {
 				if slices.Contains(values, h.Get(k)) {
 					h.Del(k)
+					if v := kept.Values(k); len(v) > 0 {
+						h[k] = slices.Clone(v)
+					}
 				}
 			}
 		}

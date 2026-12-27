@@ -270,11 +270,36 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 			return fmt.Errorf("target database %q already has tables and is not overwritten", dstDB)
 		}
 
+		// CREATE USER IF NOT EXISTS below leaves an existing account and its
+		// password alone. The source site's own account is the normal case,
+		// but with another password the clone could not connect (F73102).
+		newUser := true
+		if user != "" && pass != "" {
+			n, err := migrateRootCount(bin, fmt.Sprintf(
+				"SELECT COUNT(*) FROM mysql.user WHERE User='%s' AND Host='localhost'", sqlString(user)))
+			if err != nil {
+				return fmt.Errorf("check database user %q: %w", user, err)
+			}
+			if count, perr := strconv.Atoi(n); perr == nil && count > 0 {
+				newUser = false
+				login := execCommandFn(bin, "-u", user, "-e", "SELECT 1")
+				// HOME: a password in root's ~/.my.cnf would win over MYSQL_PWD.
+				login.Env = append(os.Environ(), "MYSQL_PWD="+pass, "HOME="+os.DevNull)
+				if out, err := login.CombinedOutput(); err != nil {
+					return fmt.Errorf("database user %q already exists and does not accept the given password: %w: %s", user, err, strings.TrimSpace(string(out)))
+				}
+			}
+		}
+
+		undo := newDBRollback(bin, dstDB) // as in migrateDBReal (F73103)
+		defer undo.run(log)
+
 		// Create target database
 		if err := execCommandFn(bin, "-u", "root", "-e",
 			fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", sqlIdent(dstDB))).Run(); err != nil {
 			return fmt.Errorf("create database %q: %w", dstDB, err)
 		}
+		undo.dbCreated()
 
 		// Create user if provided
 		if user != "" && pass != "" {
@@ -285,6 +310,9 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 				fmt.Sprintf("CREATE USER IF NOT EXISTS '%s'@'localhost' IDENTIFIED BY '%s'", sqlString(user), sqlString(pass)))
 			if err := userCmd.Run(); err != nil {
 				return fmt.Errorf("create user %q in %s: %w", user, dstDB, err)
+			}
+			if newUser {
+				undo.user = user
 			}
 			if err := execCommandFn(bin, "-u", "root", "-e",
 				fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO '%s'@'localhost'; FLUSH PRIVILEGES", grantIdent(dstDB), sqlString(user))).Run(); err != nil {
@@ -318,6 +346,7 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 		if out, err := importCmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("import to %s: %w — %s", dstDB, err, string(out))
 		}
+		undo.done = true
 		return nil
 	}
 	return fmt.Errorf("mysql client not found")

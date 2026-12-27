@@ -939,6 +939,7 @@ func TestHandleCloudflareTunnelCreate_NotConnected(t *testing.T) {
 
 func TestHandleCloudflareTunnelDelete_NotConnected(t *testing.T) {
 	s := testServer()
+	disconnectCloudflare(t)
 	rec := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec, httptest.NewRequest("DELETE", "/api/v1/cloudflare/tunnels/test-id", nil))
 	if rec.Code != 400 {
@@ -968,6 +969,7 @@ func TestHandleCloudflareTunnelStop_NotConnected(t *testing.T) {
 
 func TestHandleCloudflareCachePurge_NotConnected(t *testing.T) {
 	s := testServer()
+	disconnectCloudflare(t)
 	rec := httptest.NewRecorder()
 	body := strings.NewReader(`{"url":"https://example.com","everything":false}`)
 	s.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/cloudflare/cache/purge", body))
@@ -978,6 +980,7 @@ func TestHandleCloudflareCachePurge_NotConnected(t *testing.T) {
 
 func TestHandleCloudflareZones_NotConnected(t *testing.T) {
 	s := testServer()
+	disconnectCloudflare(t)
 	rec := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/cloudflare/zones", nil))
 	if rec.Code != 200 {

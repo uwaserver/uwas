@@ -912,7 +912,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 	// the key + reallocating the vary slice on the Set path).
 	var cacheKey string
 	if cacheEnabled {
-		cacheKey = s.cache.Key(r)
+		// One entry per outcome of the conditional .htaccess Header rules: the
+		// entry holds what they did for whoever filled it, and was replayed to
+		// visitors their condition does not hold for (F73110).
+		cacheKey = s.cache.Key(r) + ctx.HeaderVariant
 		cached, status := s.cache.GetByKey(cacheKey)
 		if cached != nil && (status == cache.StatusHit || status == cache.StatusStale) {
 			// The cache is filled by whoever the .htaccess allowed; it must not

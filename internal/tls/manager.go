@@ -1139,9 +1139,16 @@ func (m *Manager) checkRenewals(ctx context.Context) {
 		}
 		remaining := time.Until(leaf.NotAfter)
 		if remaining < 30*24*time.Hour {
+			names := append([]string(nil), leaf.DNSNames...)
+			// A manual certificate held over after a switch to auto carries the
+			// names the operator bought it for (a wildcard, other sites). ACME
+			// cannot validate those here and refused the whole order (F73112).
+			if _, manual := m.manualCerts.Load(host); manual {
+				names = []string{host}
+			}
 			candidates = append(candidates, renewalCandidate{
 				host:      host,
-				dnsNames:  append([]string(nil), leaf.DNSNames...),
+				dnsNames:  names,
 				remaining: remaining,
 				alertOnly: alertOnly,
 			})

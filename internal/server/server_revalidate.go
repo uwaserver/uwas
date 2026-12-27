@@ -194,7 +194,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 
 	isESI := s.prepareCacheEntry(domain, req, hdrs, body)
 
-	s.cache.SetByKey(job.key, &cache.CachedResponse{
+	stored := s.cache.SetByKey(job.key, &cache.CachedResponse{
 		StatusCode:  result.StatusCode,
 		Headers:     hdrs,
 		Body:        body,
@@ -204,6 +204,11 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 		Tags:        job.tags,
 		ESITemplate: isESI,
 	})
+	if !stored {
+		// The Vary became one the key cannot express: the old entry was served,
+		// and refreshed on every hit, until its grace ran out (F73111).
+		s.cache.PurgeKey(job.key)
+	}
 }
 
 // keepLateNoStore copies into hdrs, the headers as the response started, a

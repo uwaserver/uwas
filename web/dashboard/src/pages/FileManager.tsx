@@ -435,6 +435,8 @@ export default function FileManager() {
               }
               openSeq.current++;
               setSelectedWorkspaceID(nextWorkspaceID);
+              // The question belongs to the other site's file (F73095).
+              setConfirmDelete(null);
               setCurrentPath('.');
               setFileFilter('');
               setPage(0);

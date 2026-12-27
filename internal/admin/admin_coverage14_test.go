@@ -1025,6 +1025,7 @@ func TestHandleCloudflareCachePurgeNotConnected(t *testing.T) {
 
 func TestHandleCloudflareStatusNotConnected(t *testing.T) {
 	s := testServer()
+	disconnectCloudflare(t)
 
 	rec := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/cloudflare/status", nil))

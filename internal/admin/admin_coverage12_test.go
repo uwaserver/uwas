@@ -54,6 +54,21 @@ func resetCloudflareConfig() {
 	cloudflareMu.Unlock()
 }
 
+// disconnectCloudflare starts a test from "not connected" whatever ran before it,
+// and puts the shared state back afterwards.
+func disconnectCloudflare(t *testing.T) {
+	t.Helper()
+	cloudflareMu.Lock()
+	prev := cloudflareConfig
+	cloudflareConfig = nil
+	cloudflareMu.Unlock()
+	t.Cleanup(func() {
+		cloudflareMu.Lock()
+		cloudflareConfig = prev
+		cloudflareMu.Unlock()
+	})
+}
+
 // ── 1. api.go: handleMonitor (uncovered branch) ─────────────────────────
 
 func TestMonitorNotEnabled(t *testing.T) {

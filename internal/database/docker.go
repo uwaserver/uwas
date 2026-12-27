@@ -477,17 +477,34 @@ func dockerPGCreateDatabase(containerName, dbName, user, password string) (*Crea
 	return &CreateResult{Name: dbName, User: user, Password: password, Host: containerName}, nil
 }
 
-// DockerDBDropDatabase drops a database from a Docker container.
+// DockerDBDropDatabase drops a database from a Docker container, with the grants
+// on it and the account DockerDBCreateDatabase named after it, unless another
+// database uses that account (F73101).
 func DockerDBDropDatabase(containerName, dbName string) error {
 	if !ValidDBIdentifier(dbName) {
 		return invalidInputf("invalid database name %q", dbName)
 	}
-	sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s;", backtick(dbName))
-	if image, err := dockerContainerImage(containerName); err == nil && strings.Contains(image, "postgres") {
+	run := func(sql string) (string, error) { return DockerDBExecSQL(containerName, sql) }
+	image, err := dockerContainerImage(containerName)
+	postgres := err == nil && strings.Contains(image, "postgres")
+	var sql string
+	if postgres {
 		sql = fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE);", pgIdent(dbName))
+	} else {
+		sql = schemaRevokeSQL(run, dbName) + fmt.Sprintf("DROP DATABASE IF EXISTS %s;", backtick(dbName))
+		_, protected := protectedMySQLUsers[dbName]
+		if !protected && !usedByOtherSchema(run, dbName, dbName, "%") {
+			sql += fmt.Sprintf(" DROP USER IF EXISTS '%s'@'%%';", escapeSQL(dbName))
+		}
+		sql += " FLUSH PRIVILEGES;"
 	}
-	if _, err := DockerDBExecSQL(containerName, sql); err != nil {
+	if _, err := run(sql); err != nil {
 		return fmt.Errorf("drop database %q in container %q: %w", dbName, containerName, err)
+	}
+	if postgres {
+		// The server refuses this while the role owns or may use anything
+		// else, and then the role has to stay.
+		_, _ = run(fmt.Sprintf("DROP ROLE IF EXISTS %s;", pgIdent(dbName)))
 	}
 	return nil
 }

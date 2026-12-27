@@ -253,7 +253,7 @@ func TestPruneOldBackups(t *testing.T) {
 	// Create one more to trigger pruning.
 	tmpDir := t.TempDir()
 	cfgFile := filepath.Join(tmpDir, "uwas.yaml")
-	os.WriteFile(cfgFile, []byte("test"), 0644)
+	os.WriteFile(cfgFile, []byte("global: {}\n"), 0644)
 	m.SetPaths(cfgFile, "")
 
 	_, err := m.CreateBackup("mem")

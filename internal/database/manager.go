@@ -260,7 +260,7 @@ func ForceUninstall() (string, error) {
 		out, _ := execCommandFn("dpkg", "-l").Output()
 		for _, line := range strings.Split(string(out), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) >= 2 && (strings.Contains(fields[1], "mariadb") || strings.Contains(fields[1], "mysql")) {
+			if len(fields) >= 2 && isDBServerPackage(fields[1]) {
 				pkg := fields[1]
 				o, _ := execCommandFn("dpkg", "--force-all", "--purge", pkg).CombinedOutput()
 				log.WriteString("purge " + pkg + ": " + strings.TrimSpace(string(o)) + "\n")
@@ -289,13 +289,32 @@ func ForceUninstall() (string, error) {
 	execCommandFn("groupdel", "mysql").Run()
 	log.WriteString("Removed mysql user/group\n")
 
+	// The client libraries that stay need mariadb-common and mysql-common, which
+	// were purged above: apt refuses every later install until they are back
+	// (F73100).
+	var fixErr error
+	if _, err := execLookPathFn("apt"); err == nil {
+		if out, err := execCommandFn("apt", "--fix-broken", "install", "-y").CombinedOutput(); err != nil {
+			log.WriteString("apt --fix-broken install: " + strings.TrimSpace(string(out)) + "\n")
+			fixErr = fmt.Errorf("packages removed, but apt could not repair the dependencies of the remaining ones; run 'apt --fix-broken install': %w", err)
+		}
+	}
+
 	// Clean apt cache
 	execCommandFn("apt", "autoremove", "-y").Run()
 	execCommandFn("apt", "clean").Run()
 	execCommandFn("systemctl", "daemon-reload").Run()
 	log.WriteString("Cleaned apt cache + daemon-reload\n")
 
-	return log.String(), nil
+	return log.String(), fixErr
+}
+
+// isDBServerPackage reports whether pkg is one of MariaDB's or MySQL's own
+// packages. php8.3-mysql or postfix-mysql belong to other programs, and the
+// lib* client libraries are what those link against; purging them with
+// --force-all broke every PHP site for good (F73100).
+func isDBServerPackage(pkg string) bool {
+	return strings.HasPrefix(pkg, "mariadb-") || strings.HasPrefix(pkg, "mysql-") || strings.HasPrefix(pkg, "default-mysql-")
 }
 
 // presentPackages returns those of names dpkg has on the system, or all of them
@@ -681,11 +700,11 @@ func DropDatabase(name, user, host string) error {
 	// with its own name or host (e.g. site_user@%) would keep ALL on this
 	// schema name and silently gain access to whatever database is later
 	// created under it (F11600).
-	sql := schemaRevokeSQL(name) + fmt.Sprintf(`
-		DROP DATABASE IF EXISTS %s;
-		DROP USER IF EXISTS '%s'@'%s';
-		FLUSH PRIVILEGES;
-	`, backtick(name), escapeSQL(user), escapeSQL(host))
+	sql := schemaRevokeSQL(runMySQLFn, name) + fmt.Sprintf("DROP DATABASE IF EXISTS %s;\n", backtick(name))
+	if !usedByOtherSchema(runMySQLFn, name, user, host) {
+		sql += fmt.Sprintf("DROP USER IF EXISTS '%s'@'%s';\n", escapeSQL(user), escapeSQL(host))
+	}
+	sql += "FLUSH PRIVILEGES;\n"
 
 	if _, err := runMySQLFn(sql); err != nil {
 		return fmt.Errorf("drop database %q (user %q@%q): %w", name, user, host, err)
@@ -696,10 +715,11 @@ func DropDatabase(name, user, host string) error {
 // schemaRevokeSQL returns REVOKE statements for every account holding a
 // schema-level grant on name (as granted by CreateDatabase, which escapes the
 // wildcards, or by an older unescaped grant). The lookup is best effort: if it
-// fails the caller drops the database as before.
-func schemaRevokeSQL(name string) string {
+// fails the caller drops the database as before. run executes a query on the
+// server.
+func schemaRevokeSQL(run func(string) (string, error), name string) string {
 	esc := grantEscape(name)
-	out, err := runMySQLFn(fmt.Sprintf(
+	out, err := run(fmt.Sprintf(
 		"SELECT User, Host, IF(Db = '%s', 'esc', 'plain') FROM mysql.db WHERE Db IN ('%s', '%s')",
 		escapeSQL(esc), escapeSQL(esc), escapeSQL(name)))
 	if err != nil {
@@ -728,6 +748,25 @@ func schemaRevokeSQL(name string) string {
 		fmt.Fprintf(&b, "REVOKE ALL PRIVILEGES ON %s.* FROM '%s'@'%s';\n", ident, escapeSQL(u), escapeSQL(h))
 	}
 	return b.String()
+}
+
+// usedByOtherSchema reports whether the account holds a grant on a database
+// other than name, i.e. another site connects with it (F73099). An account that
+// could not be looked up counts as used: a leftover account can be dropped
+// later, another site's password cannot be brought back.
+func usedByOtherSchema(run func(string) (string, error), name, user, host string) bool {
+	out, err := run(fmt.Sprintf(
+		"SELECT COUNT(*) FROM mysql.db WHERE User = '%s' AND Host = '%s' AND Db NOT IN ('%s', '%s')",
+		escapeSQL(user), escapeSQL(host), escapeSQL(grantEscape(name)), escapeSQL(name)))
+	if err != nil {
+		return true
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if n, convErr := strconv.Atoi(strings.TrimSpace(line)); convErr == nil && n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // protectedMySQLUsers must never be dropped via the panel.

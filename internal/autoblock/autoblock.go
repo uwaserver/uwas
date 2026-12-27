@@ -213,10 +213,14 @@ type Blocker struct {
 	fwBlock  func(ip, comment string) error
 	fwUnlock func(ip string) error
 
-	// fwPending holds rule removals that found fwQueue full. Dropping one
-	// would leave the kernel deny rule in place forever once the block is
-	// gone from memory and the state file, so expire retries them. Guarded
-	// by mu.
+	// fwRules holds the IPs whose kernel rule is known to be installed: the
+	// add succeeded and no removal has yet. Guarded by mu.
+	fwRules map[string]struct{}
+
+	// fwPending holds rule removals that found fwQueue full or that the
+	// firewall refused. Dropping one would leave the kernel deny rule in
+	// place forever once the block is gone from memory and the state file,
+	// so expire retries them. Guarded by mu.
 	fwPending map[string]struct{}
 
 	saveOnce  chan struct{}
@@ -237,6 +241,7 @@ func New(cfg Config, log *logger.Logger) *Blocker {
 		log:      log,
 		blocked:  make(map[netip.Addr]*Entry),
 		history:  make(map[netip.Addr]int),
+		fwRules:  make(map[string]struct{}),
 		fwQueue:  make(chan fwOp, 1024),
 		saveOnce: make(chan struct{}, 1),
 	}

@@ -2289,9 +2289,10 @@ func TestCloneDBRealDumpFails(t *testing.T) {
 	callIdx := 0
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
 		callIdx++
-		// Call 1: table-count probe (F72720), Call 2: CREATE DATABASE,
-		// Calls 3-4: CREATE USER and GRANT (succeed), Call 5: mysqldump (fails).
-		if callIdx >= 5 {
+		// Calls 1-3: table, account and schema probes (F72720, F73102, F73103),
+		// Call 4: CREATE DATABASE, Calls 5-6: CREATE USER and GRANT (succeed),
+		// Call 7: mysqldump (fails).
+		if callIdx >= 7 {
 			return exec.Command("__nonexistent_binary__")
 		}
 		return exec.Command("go", "version")
@@ -2324,10 +2325,11 @@ func TestCloneDBRealImportFails(t *testing.T) {
 	callIdx := 0
 	execCommandFn = func(name string, args ...string) *exec.Cmd {
 		callIdx++
-		// Calls 1-4: table-count probe (F72720), CREATE DATABASE, CREATE USER, GRANT (succeed).
-		// Call 5: mysqldump (succeed).
-		// Call 6: import (fails).
-		if callIdx >= 6 {
+		// Calls 1-6: table, account and schema probes (F72720, F73102, F73103),
+		// CREATE DATABASE, CREATE USER, GRANT (succeed).
+		// Call 7: mysqldump (succeed).
+		// Call 8: import (fails).
+		if callIdx >= 8 {
 			return exec.Command("__nonexistent_binary__")
 		}
 		return exec.Command("go", "version")

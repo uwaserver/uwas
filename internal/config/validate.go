@@ -619,6 +619,10 @@ func validateDomainShape(prefix string, d *Domain, partial bool, errs *[]string)
 		if !ValidLocationRedirectCode(loc.RedirectCode) {
 			*errs = append(*errs, fmt.Sprintf("%s.locations[%d].redirect_code: invalid %d (must be 301, 302, 303, 307, 308)", prefix, j, loc.RedirectCode))
 		}
+		// A negative limit or window is no limit at run time (F73113).
+		if loc.RateLimit != nil {
+			validateRateLimitConfig(fmt.Sprintf("%s.locations[%d].rate_limit", prefix, j), *loc.RateLimit, errs)
+		}
 	}
 
 	// Domain-level cache TTL validation

@@ -180,6 +180,9 @@ type HeaderRule struct {
 	// Expr is the expression of an "expr=..." condition, empty when the rule has
 	// none. See AppliesTo.
 	Expr string
+	// Always marks "Header always ...", which covers error responses too; the
+	// plain and "onsuccess" forms cover successful ones (F73109).
+	Always bool
 }
 
 // FilesMatchBlock represents a <FilesMatch> block.
@@ -199,6 +202,7 @@ type FilesMatchBlock struct {
 // parseHeaderDirective converts one Header directive.
 func parseHeaderDirective(d Directive) (HeaderRule, bool) {
 	args := d.Args
+	always := len(args) > 0 && strings.EqualFold(args[0], "always")
 	// "Header always set ..." / "Header onsuccess set ..." only choose
 	// which responses the rule covers; the action follows (F5800).
 	if len(args) > 0 && (strings.EqualFold(args[0], "always") || strings.EqualFold(args[0], "onsuccess")) {
@@ -207,7 +211,7 @@ func parseHeaderDirective(d Directive) (HeaderRule, bool) {
 	if len(args) < 2 {
 		return HeaderRule{}, false
 	}
-	hr := HeaderRule{Action: strings.ToLower(args[0])}
+	hr := HeaderRule{Action: strings.ToLower(args[0]), Always: always}
 	rest := args[2:]
 	if hr.Action == "unset" {
 		hr.Name = args[1]

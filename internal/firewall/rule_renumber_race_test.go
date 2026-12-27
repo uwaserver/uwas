@@ -43,7 +43,7 @@ func runAtFirstDelete(t *testing.T, fn func() error) <-chan error {
 	var once sync.Once
 	res := make(chan error, 1)
 	execCommandFn = func(name string, arg ...string) *exec.Cmd {
-		if len(arg) == 3 && arg[0] == "--force" && arg[1] == "delete" && isNumericPort(arg[2]) {
+		if len(arg) == 3 && arg[0] == "--force" && arg[1] == "delete" && isPortToken(arg[2]) {
 			once.Do(func() {
 				go func() { done <- fn() }()
 				select {

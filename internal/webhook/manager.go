@@ -314,7 +314,11 @@ func (m *Manager) deliver(qe *queuedEvent) {
 		Timeout: timeout,
 		// Re-validate redirect targets so a redirect can't smuggle the delivery
 		// to an internal address after the initial URL passed the SSRF check.
-		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Keep net/http's own limit, which a custom CheckRedirect replaces (F73093).
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
 			// A 301/302/303 turns the POST into a body-less GET; a 2xx from
 			// that hop is not a delivery of the event.
 			if req.Method != http.MethodPost {

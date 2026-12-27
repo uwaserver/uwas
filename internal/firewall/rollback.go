@@ -147,11 +147,13 @@ func stagedRules() []Rule {
 		if !ok {
 			continue
 		}
+		// The comment is free text: split it off before reading the rule (F73090).
+		rest, comment, _ := strings.Cut(rest, " comment '")
 		fields := strings.Fields(rest)
 		if len(fields) == 0 {
 			continue
 		}
-		r := Rule{}
+		r := Rule{Comment: strings.TrimSuffix(comment, "'")}
 		switch strings.ToLower(fields[0]) {
 		case "allow":
 			r.Action = "ALLOW"
@@ -166,56 +168,59 @@ func stagedRules() []Rule {
 		}
 		// Find a port/proto token ("22/tcp" or "443") or a from-address.
 		// Also handles: "from 1.2.3.4 to any port 3306 proto tcp" and
-		// "from any to any".
+		// "from any to any". Whatever narrows the rule beyond that (direction,
+		// interface, destination, source port, app profile) goes into scope,
+		// so it is never taken for the plain inbound rule (F73089).
+		var scope []string
+		dir, side := "IN", ""
 		for i := 1; i < len(fields); i++ {
 			f := fields[i]
+			next := ""
+			if i+1 < len(fields) {
+				next = fields[i+1]
+			}
 			switch f {
 			case "from":
-				if i+1 < len(fields) {
-					r.From = fields[i+1]
-					if r.From == "any" {
-						r.From = ""
-					}
-					i++
+				side = f
+				if next != "any" {
+					r.From = next
 				}
-			case "to", "in", "out", "on":
-				continue
+				i++
+			case "to":
+				side = f
+				if next != "any" {
+					scope = append(scope, next)
+				}
+				i++
+			case "in", "log", "log-all":
+			case "out":
+				dir = "OUT"
+			case "on":
+				scope = append(scope, "on", next)
+				i++
 			case "port":
-				if i+1 < len(fields) {
-					r.Port = fields[i+1]
-					r.To = r.Port
-					i++
+				if side == "from" {
+					scope = append(scope, "from port", next)
+				} else {
+					r.Port, r.To = next, next
 				}
+				i++
 			case "proto":
-				if i+1 < len(fields) {
-					r.Proto = fields[i+1]
-					i++
-				}
+				r.Proto = next
+				i++
 			default:
-				if strings.Contains(f, "/") {
-					pp := strings.SplitN(f, "/", 2)
-					r.Port, r.Proto, r.To = pp[0], pp[1], f
-				} else if strings.ContainsAny(f, ".:") && r.From == "" && f != "any" {
-					r.From = f
-				} else if r.Port == "" && isNumericPort(f) {
-					r.Port = f
+				if isPortToken(f) {
+					r.Port, r.Proto, _ = strings.Cut(f, "/")
 					r.To = f
+				} else {
+					scope = append(scope, f)
 				}
 			}
+		}
+		if len(scope) > 0 || dir != "IN" {
+			r.scope = strings.Join(scope, " ") + "|" + dir
 		}
 		rules = append(rules, r)
 	}
 	return rules
-}
-
-func isNumericPort(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
 }

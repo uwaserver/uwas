@@ -308,6 +308,9 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		if err := addFileToTar(tw, configPath, "config/"+filepath.Base(configPath)); err != nil {
 			return fmt.Errorf("add config to archive: %w", err)
 		}
+		if !m.addConfigFiles(tw, configPath, domainsDir) {
+			rootsIncomplete.Store(true)
+		}
 
 		// domains.d/ — best-effort: log and continue if it fails, since the
 		// rest of the backup is still useful.
@@ -448,6 +451,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 	certsDir := m.certsDir
 	domainsDir := m.domainsDir
 	webRoot := m.webRoot
+	domainRoots := slices.Clone(m.domainRoots)
 	m.mu.Unlock()
 
 	if configPath == "" {
@@ -527,9 +531,11 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 			if rel == "" {
 				continue
 			}
-			configBase := configPath
-			if info, err := os.Stat(configPath); err == nil && info.Mode().IsRegular() {
-				configBase = filepath.Dir(configPath)
+			// A missing config file is what a restore is for: only a directory
+			// is a base of its own (F73105).
+			configBase := filepath.Dir(configPath)
+			if info, err := os.Stat(configPath); err == nil && info.IsDir() {
+				configBase = configPath
 			}
 			restoreBase = configBase
 			var ok bool
@@ -576,18 +582,23 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 				continue
 			}
 		case strings.HasPrefix(hdr.Name, "sites/"):
-			// Restore domain web content to web root
-			if webRoot == "" {
-				continue
-			}
+			// Restore domain web content to web root, or to the configured
+			// root outside it that the entry was archived from (F73106).
 			rel := strings.TrimPrefix(hdr.Name, "sites/")
-			if rel == "" {
+			restoreBase = webRoot
+			if strings.HasPrefix(rel, externalSites) {
+				if root, sub := externalSiteRoot(webRoot, domainRoots, rel); root != "" {
+					restoreBase, rel = root, sub
+				} else {
+					m.logger.Warn("backup restore: the entry's site root is not configured, restoring it below web_root", "name", hdr.Name)
+				}
+			}
+			if restoreBase == "" || rel == "" {
 				continue
 			}
-			restoreBase = webRoot
 			tenantTree = true
 			var ok bool
-			outPath, ok = safeRestorePath(webRoot, rel)
+			outPath, ok = safeRestorePath(restoreBase, rel)
 			if !ok {
 				// Say so. A silently dropped entry means the operator is
 				// told the restore succeeded while files are missing.
@@ -1393,6 +1404,7 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 
 	m.mu.Lock()
 	domainsDir := m.domainsDir
+	configPath := m.configPath
 	m.mu.Unlock()
 
 	ctx := context.Background() // bounded by progress inside archiveAndUpload (F9810)
@@ -1408,14 +1420,25 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 				return fmt.Errorf("archive web root: %w", statErr)
 			}
 		}
+		hasConfig := false
 		if domainsDir != "" {
 			cfgFile := filepath.Join(domainsDir, domain+".yaml")
 			if _, statErr := os.Stat(cfgFile); statErr == nil {
 				if err := addFileToTar(tw, cfgFile, "config/"+domain+".yaml"); err != nil {
 					return fmt.Errorf("archive domain config: %w", err)
 				}
+				hasConfig = true
 			} else if !errors.Is(statErr, fs.ErrNotExist) {
 				return fmt.Errorf("archive domain config: %w", statErr) // F72926
+			}
+		}
+		// The site may be defined under another file name, in an include file
+		// or in the main config (F73107).
+		if !hasConfig {
+			if data := m.siteConfig(configPath, domainsDir, domain); data == nil {
+				m.logger.Warn("backup: no config found for the domain, the backup does not hold it", "domain", domain)
+			} else if err := addBytesToTar(tw, data, "config/"+domain+".yaml"); err != nil {
+				return fmt.Errorf("archive domain config: %w", err)
 			}
 		}
 		if dbName != "" {
@@ -1689,7 +1712,8 @@ func IsInsideDir(path, base string) bool {
 // siteArchiveDir names a domain root inside the archive's sites/ tree.
 // RestoreBackup writes sites/<rel> back under web_root, so a root inside
 // web_root is stored by its path relative to web_root and round-trips to the
-// same place. Roots outside web_root keep the legacy <parent>/<base> name.
+// same place. Any other root is stored by its absolute path below
+// externalSites, so that no two sites share a name (F73106).
 func siteArchiveDir(webRoot, root string) string {
 	if webRoot != "" {
 		if rel, err := filepath.Rel(filepath.Clean(webRoot), filepath.Clean(root)); err == nil &&
@@ -1697,7 +1721,30 @@ func siteArchiveDir(webRoot, root string) string {
 			return filepath.ToSlash(rel)
 		}
 	}
-	return filepath.Base(filepath.Dir(root)) + "/" + filepath.Base(root)
+	if abs, err := filepath.Abs(root); err == nil {
+		root = abs
+	}
+	return externalSites + strings.TrimPrefix(strings.ReplaceAll(filepath.ToSlash(root), ":", ""), "/")
+}
+
+// externalSites holds the roots outside web_root inside the sites/ tree.
+const externalSites = "_external/"
+
+// externalSiteRoot returns the configured domain root the archive path rel
+// (below sites/) belongs to and the path inside it, "" when none is. Only
+// configured roots count: an archive must not name its own destination.
+func externalSiteRoot(webRoot string, roots []string, rel string) (root, sub string) {
+	best := ""
+	for _, r := range roots {
+		if r == "" {
+			continue
+		}
+		dir := strings.TrimSuffix(siteArchiveDir(webRoot, r), "/") + "/"
+		if strings.HasPrefix(dir, externalSites) && strings.HasPrefix(rel, dir) && len(dir) > len(best) {
+			best, root, sub = dir, r, strings.TrimPrefix(rel, dir)
+		}
+	}
+	return root, sub
 }
 
 // safeRestorePath joins an archive-relative path to a restore root while
