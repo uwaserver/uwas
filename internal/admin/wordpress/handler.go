@@ -68,6 +68,15 @@ func jsonError(w http.ResponseWriter, msg string, code int) {
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+// audit records an action that changed (or failed to change) a site. Updates,
+// plugin actions, reinstall and permission fixes left no entry (F73259).
+func (h *Handler) audit(r *http.Request, action, detail string, err error) {
+	if err != nil {
+		detail += ": " + err.Error()
+	}
+	h.deps.RecordAudit(r, action, detail, err == nil)
+}
+
 // ── Handlers ──
 
 func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
@@ -216,6 +225,7 @@ func (h *Handler) UpdateCore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := wp.UpdateCore(root)
+	h.audit(r, "wordpress.update_core", domain, err)
 	if err != nil {
 		jsonError(w, "update failed: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -230,6 +240,7 @@ func (h *Handler) UpdatePlugins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := wp.UpdateAllPlugins(root)
+	h.audit(r, "wordpress.update_plugins", domain, err)
 	if err != nil {
 		jsonError(w, "update failed: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -260,6 +271,7 @@ func (h *Handler) PluginAction(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "invalid action: "+action, http.StatusBadRequest)
 		return
 	}
+	h.audit(r, "wordpress.plugin", domain+": "+action+" "+plugin, err)
 	if err != nil {
 		jsonError(w, action+" failed: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -274,6 +286,7 @@ func (h *Handler) FixPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := wp.FixPermissions(root)
+	h.audit(r, "wordpress.fix_permissions", domain, err)
 	if err != nil {
 		jsonError(w, "fix failed: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -292,6 +305,7 @@ func (h *Handler) Reinstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := wp.ReinstallWordPress(root)
+	h.audit(r, "wordpress.reinstall", domain, err)
 	if err != nil {
 		jsonError(w, "reinstall failed: "+err.Error(), http.StatusInternalServerError)
 		return

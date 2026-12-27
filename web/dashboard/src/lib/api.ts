@@ -1094,7 +1094,7 @@ export const importDatabase = async (name: string, file: File) => {
 
 // Docker Database Containers
 export interface DockerDBContainer { id: string; name: string; engine: string; image: string; port: number; status: string; running: boolean; root_pass?: string; }
-export interface DockerDBListResult { docker: boolean; version?: string; containers: DockerDBContainer[]; }
+export interface DockerDBListResult { docker: boolean; installed?: boolean; version?: string; containers: DockerDBContainer[]; }
 export const fetchDockerDBs = () => api<DockerDBListResult>('/api/v1/database/docker');
 export const createDockerDB = (engine: string, name: string, port: number, root_pass: string, data_dir?: string) =>
   api<DockerDBContainer>('/api/v1/database/docker', { method: 'POST', body: JSON.stringify({ engine, name, port, root_pass, data_dir }), timeoutMs: LONG_REQUEST_TIMEOUT });
@@ -1129,6 +1129,8 @@ export interface AdminUserCreated extends AdminUser { password: string; api_key:
 export const fetchAdminUsers = () => api<AdminUser[]>('/api/v1/auth/users').then(r => r ?? []);
 export const createAdminUser = (user: { username: string; password: string; role: string; email?: string; domains?: string[] }) =>
   api<AdminUserCreated>('/api/v1/auth/users', { method: 'POST', body: JSON.stringify(user) });
+export const setAdminUserDomains = (username: string, domains: string[]) =>
+  api<{ status: string }>(`/api/v1/auth/users/${encodeURIComponent(username)}`, { method: 'PUT', body: JSON.stringify({ domains }) });
 export const deleteAdminUser = (username: string) => api<{ status: string }>(`/api/v1/auth/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
 export const changeAdminPassword = (username: string, password: string, currentPassword?: string) =>
   api<{ status: string }>(`/api/v1/auth/users/${encodeURIComponent(username)}/password`, { method: 'POST', body: JSON.stringify({ new_password: password, ...(currentPassword ? { current_password: currentPassword } : {}) }) });
@@ -1161,7 +1163,7 @@ export const fetchDNSRecords = (domain: string) => api<{ zone_id: string; zone: 
 export const createDNSRecord = (domain: string, rec: Partial<DNSRecord>) => api<DNSRecord>(`/api/v1/dns/${encodeURIComponent(domain)}/records`, { method: 'POST', body: JSON.stringify(rec) });
 export const updateDNSRecord = (domain: string, id: string, rec: Partial<DNSRecord>) => api<DNSRecord>(`/api/v1/dns/${encodeURIComponent(domain)}/records/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(rec) });
 export const deleteDNSRecord = (domain: string, id: string) => api<{ status: string }>(`/api/v1/dns/${encodeURIComponent(domain)}/records/${encodeURIComponent(id)}`, { method: 'DELETE' });
-export const syncDNS = (domain: string) => api<{ status: string; ip: string }>(`/api/v1/dns/${encodeURIComponent(domain)}/sync`, { method: 'POST' });
+export const syncDNS = (domain: string) => api<{ status: string; ip: string; other_records?: string[] }>(`/api/v1/dns/${encodeURIComponent(domain)}/sync`, { method: 'POST' });
 
 // Security
 export interface SecurityStats { waf_blocked: number; bot_blocked: number; rate_blocked: number; hotlink_blocked: number; total_blocked: number; }
@@ -1889,7 +1891,7 @@ export const checkSoftwarePort = (port?: number, defaultPort?: number) => {
   return api<SoftwarePortCheck>(`/api/v1/software/ports/check?${params.toString()}`);
 };
 export const installSoftware = (body: SoftwareInstallRequest) =>
-  api<SoftwareInstance>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_REQUEST_TIMEOUT });
+  api<SoftwareInstance & { generated_env?: Record<string, string> }>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const connectSoftwareDomain = (name: string, domain: string) =>
   api<SoftwareInstance>(`/api/v1/software/${encodeURIComponent(name)}/domain`, {
     method: 'POST',

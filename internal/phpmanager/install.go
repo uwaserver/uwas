@@ -192,7 +192,9 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 		info.Commands = []string{
 			"dnf install -y epel-release",
 			fmt.Sprintf("dnf install -y https://rpms.remirepo.net/enterprise/remi-release-%s.rpm", rhelMajor),
-			fmt.Sprintf("dnf module enable -y php:remi-%s", short),
+			// No "dnf module enable php:remi-X": the phpXY-php-* packages do not
+			// need it, and dnf refuses to switch the stream for a second version
+			// (F73267).
 			fmt.Sprintf("dnf install -y php%s-php-cgi php%s-php-fpm php%s-php-mysqlnd php%s-php-gd php%s-php-mbstring",
 				strings.Replace(short, ".", "", 1), strings.Replace(short, ".", "", 1),
 				strings.Replace(short, ".", "", 1), strings.Replace(short, ".", "", 1),

@@ -1381,6 +1381,9 @@ func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		log.Error("backup restore: mysql import failed", "error", err, "output", string(out))
+		if reason := strings.TrimSpace(string(out)); reason != "" {
+			return fmt.Errorf("mysql import failed: %w: %s", err, reason) // F73243
+		}
 		return fmt.Errorf("mysql import failed: %w", err)
 	}
 	log.Info("backup restore: database imported", "size", len(data))
@@ -1536,13 +1539,21 @@ func runDump(bin string, args, extra []string, missing string, tail ...string) (
 		cmd.Env = mysqlConnectEnv() // F39600
 		return cmd.Output()
 	}
+	// The client's own message is the reason; the exit status is not (F73243).
+	withReason := func(err error) error {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+			return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+		}
+		return err
+	}
 	out, err := run(args, extra, tail)
 	if err == nil {
 		return out, nil
 	}
 	out, retryErr := run(args, tail)
 	if retryErr != nil {
-		return nil, err
+		return nil, withReason(err)
 	}
 	return out, &reducedDumpError{missing: missing, cause: err}
 }

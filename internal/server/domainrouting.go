@@ -45,7 +45,9 @@ func (s *Server) rebuildDomainRouting(domains []config.Domain, trustedProxies []
 		}
 		rules := rewrite.ConvertConfigRewrites(cfgRewrites)
 		if len(rules) > 0 {
-			newRewriteCache[d.Host] = rewrite.NewEngine(rules)
+			engine := rewrite.NewEngine(rules)
+			engine.SinglePass = true // one pass, as in Apache (F73260)
+			newRewriteCache[d.Host] = engine
 		}
 	}
 

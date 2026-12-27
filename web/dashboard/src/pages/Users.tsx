@@ -302,7 +302,7 @@ export default function Users() {
             <div className="space-y-1.5">
               {(() => {
                 const host = created.server_ip || 'your-server-ip';
-                const cmd = `sftp ${created.username}@${host}`;
+                const cmd = `sftp ${created.port && created.port !== '22' ? `-P ${created.port} ` : ''}${created.username}@${host}`;
                 return (
                   <div className="flex items-center gap-2">
                     <code className="flex-1 text-xs font-mono text-card-foreground select-all">{cmd}</code>
@@ -314,7 +314,7 @@ export default function Users() {
                 );
               })()}
               <p className="text-[10px] text-muted-foreground">
-                Or use FileZilla / WinSCP / Cyberduck — Protocol: SFTP, Host: {created.server_ip || 'your-server-ip'}, Port: 22
+                Or use FileZilla / WinSCP / Cyberduck — Protocol: SFTP, Host: {created.server_ip || 'your-server-ip'}, Port: {created.port || '22'}
               </p>
             </div>
           </div>

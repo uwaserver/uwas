@@ -3,6 +3,7 @@ package admin
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -428,9 +429,16 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 	if req.Env == nil {
 		req.Env = map[string]string{}
 	}
+	typed := maps.Clone(req.Env)
 	if err := fillSoftwareSecrets(tpl.ID, req.Env); err != nil {
 		jsonError(w, "generate software secret: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+	generated := map[string]string{}
+	for k, v := range req.Env {
+		if v != typed[k] {
+			generated[k] = v
+		}
 	}
 
 	dir := filepath.Join(softwareLibraryRoot, req.Name)
@@ -495,7 +503,12 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	inst.Status = "running"
 	s.recordAuditR(r, "software.install", req.Name+" ("+tpl.Name+")", true)
-	jsonResponse(w, inst)
+	// The generated passwords are given once, here: nothing else in the panel
+	// tells them (F73244).
+	jsonResponse(w, struct {
+		softwareInstance
+		GeneratedEnv map[string]string `json:"generated_env,omitempty"`
+	}{inst, generated})
 }
 
 func (s *Server) handleSoftwareStart(w http.ResponseWriter, r *http.Request) {

@@ -1,9 +1,11 @@
 import { useState, useCallback } from 'react';
-import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Shield, Lock } from 'lucide-react';
-import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, type AdminUser } from '@/lib/api';
+import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Shield, Lock, Globe } from 'lucide-react';
+import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, setAdminUserDomains, type AdminUser } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
 import { copyText } from '@/lib/clipboard';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
+
+const parseDomains = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
 export default function AdminUsers() {
   const { confirmAction } = useConfirm();
@@ -15,7 +17,7 @@ export default function AdminUsers() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [status, setStatus] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ username: '', password: '', role: 'user', email: '' });
+  const [form, setForm] = useState({ username: '', password: '', role: 'user', email: '', domains: '' });
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ username: string; password: string; api_key: string } | null>(null);
   const [copied, setCopied] = useState('');
@@ -34,6 +36,8 @@ export default function AdminUsers() {
   // after the server says it needs one.
   const [keyUser, setKeyUser] = useState<string | null>(null);
   const [keyPw, setKeyPw] = useState('');
+  const [domainsUser, setDomainsUser] = useState<string | null>(null);
+  const [domainsText, setDomainsText] = useState('');
   const [actionLoading, setActionLoading] = useState('');
 
   const load = useCallback(async () => {
@@ -62,9 +66,11 @@ export default function AdminUsers() {
     if (!form.username || !form.password) return;
     setCreating(true); setError('');
     try {
-      const res = await createAdminUser(form);
+      const { domains, ...account } = form;
+      // An admin manages every domain; the others only assigned ones (F73253).
+      const res = await createAdminUser(form.role === 'admin' ? account : { ...account, domains: parseDomains(domains) });
       setCreated({ username: res.username, password: form.password, api_key: res.api_key });
-      setForm({ username: '', password: '', role: 'user', email: '' });
+      setForm({ username: '', password: '', role: 'user', email: '', domains: '' });
       setShowForm(false);
       await load();
     } catch (e) { setError((e as Error).message); }
@@ -98,6 +104,17 @@ export default function AdminUsers() {
       await changeAdminPassword(username, newPw, curPw);
       setPwUser(null); setNewPw(''); setCurPw('');
       showStatus(`Password changed for ${username}`);
+    } catch (e) { setError((e as Error).message); }
+    finally { setActionLoading(''); }
+  };
+
+  const handleSetDomains = async (username: string) => {
+    setActionLoading('domains-' + username);
+    try {
+      await setAdminUserDomains(username, parseDomains(domainsText));
+      setDomainsUser(null);
+      showStatus(`Domains changed for ${username}`);
+      await load();
     } catch (e) { setError((e as Error).message); }
     finally { setActionLoading(''); }
   };
@@ -243,6 +260,14 @@ export default function AdminUsers() {
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
               </div>
             </div>
+            {form.role !== 'admin' && (
+              <div>
+                <label htmlFor="new-user-domains" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domains</label>
+                <input id="new-user-domains" type="text" value={form.domains} onChange={e => setForm({ ...form, domains: e.target.value })} placeholder="example.com, shop.example.com"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
+                <p className="mt-1 text-[11px] text-muted-foreground">The only domains this user can manage. Separate them with commas.</p>
+              </div>
+            )}
             <div className="flex gap-2">
               <button onClick={handleCreate} disabled={creating || !form.username || !form.password}
                 className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
@@ -284,7 +309,15 @@ export default function AdminUsers() {
                   <td className="px-4 py-3 text-muted-foreground text-xs">{u.domains?.length ? u.domains.join(', ') : u.role === 'admin' ? 'all' : 'none assigned'}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      {keyUser === u.username ? (
+                      {domainsUser === u.username ? (
+                        <div className="flex items-center gap-1">
+                          <input type="text" aria-label={`Domains for ${u.username}`} value={domainsText} onChange={e => setDomainsText(e.target.value)} placeholder="example.com, shop.example.com"
+                            className="w-64 rounded border border-border bg-background px-2 py-1 text-xs text-foreground outline-none" />
+                          <button disabled={actionLoading === 'domains-' + u.username} onClick={() => handleSetDomains(u.username)}
+                            className="rounded bg-blue-600 px-2 py-1 text-xs text-white disabled:opacity-50">Save</button>
+                          <button onClick={() => setDomainsUser(null)} className="text-xs text-muted-foreground">X</button>
+                        </div>
+                      ) : keyUser === u.username ? (
                         <div className="flex items-center gap-1">
                           <input type="password" value={keyPw} onChange={e => setKeyPw(e.target.value)} placeholder="Current password"
                             className="w-36 rounded border border-border bg-background px-2 py-1 text-xs text-foreground outline-none" />
@@ -304,6 +337,9 @@ export default function AdminUsers() {
                         </div>
                       ) : (
                         <>
+                          {u.role !== 'admin' && (
+                            <button onClick={() => { setDomainsUser(u.username); setDomainsText((u.domains ?? []).join(', ')); }} className="rounded bg-accent/50 p-1.5 text-muted-foreground hover:text-foreground" title="Assign domains" aria-label={`Assign domains to ${u.username}`}><Globe size={12} /></button>
+                          )}
                           <button onClick={() => { setPwUser(u.username); setNewPw(''); setCurPw(''); }} className="rounded bg-accent/50 p-1.5 text-muted-foreground hover:text-foreground" title="Change password"><Lock size={12} /></button>
                           <button disabled={actionLoading === 'key-' + u.username} onClick={() => handleRegenKey(u.username)} className="rounded bg-accent/50 p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-50" title="Regenerate API key"><Key size={12} /></button>
                           {confirmDelete === u.username ? (

@@ -394,7 +394,9 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		}
 		rules := rewrite.ConvertConfigRewrites(cfgRewrites)
 		if len(rules) > 0 {
-			s.rewriteCache[d.Host] = rewrite.NewEngine(rules)
+			engine := rewrite.NewEngine(rules)
+			engine.SinglePass = true // one pass, as in Apache (F73260)
+			s.rewriteCache[d.Host] = engine
 		}
 	}
 
@@ -661,7 +663,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 			Level:   "critical",
 			Type:    "cert_expiry",
 			Host:    host,
-			Message: fmt.Sprintf("certificate expires in %d days, renewal failed", daysLeft),
+			Message: certExpiryMessage(daysLeft),
 		})
 		s.webhookMgr.Fire(webhook.EventCertExpiry, map[string]any{
 			"host":      host,
@@ -2519,4 +2521,18 @@ func logConfigWarnings(log *logger.Logger, cfg *config.Config) {
 	for _, w := range cfg.Warnings {
 		log.Warn("config: " + w)
 	}
+}
+
+// certExpiryMessage is the text of a cert_expiry alert; daysLeft is negative once
+// the certificate has expired (F73261).
+func certExpiryMessage(daysLeft int) string {
+	switch {
+	case daysLeft < 0:
+		return "certificate has expired, renewal failed"
+	case daysLeft == 0:
+		return "certificate expires in less than a day, renewal failed"
+	case daysLeft == 1:
+		return "certificate expires in 1 day, renewal failed"
+	}
+	return fmt.Sprintf("certificate expires in %d days, renewal failed", daysLeft)
 }

@@ -132,10 +132,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := dbpkg.ListDatabases()
 	if err != nil {
-		h.deps.LogDebug("database list failed", "error", err)
-		jsonResponse(w, PaginatedResponse{
-			Items: []dbpkg.DBInfo{}, Total: 0, Limit: limit, Offset: offset,
-		})
+		// Not an empty list: the server runs and may hold databases (F73246).
+		h.deps.LogError("database list failed", "error", err)
+		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if dbs == nil {
@@ -543,7 +542,8 @@ func (h *Handler) DockerList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !dbpkg.DockerAvailable() {
-		jsonResponse(w, map[string]any{"docker": false, "containers": []any{}})
+		// Installed but not answering is not the same as missing (F73247).
+		jsonResponse(w, map[string]any{"docker": false, "installed": dbpkg.DockerInstalled(), "containers": []any{}})
 		return
 	}
 	containers, err := dbpkg.ListDockerDBs()
@@ -998,7 +998,7 @@ func (h *Handler) ExploreQuery(w http.ResponseWriter, r *http.Request) {
 	out, err := runExplorerQuery(fullSQL)
 	if err != nil {
 		h.deps.LogError("db explorer query failed", "db", db, "error", err)
-		jsonError(w, "query execution failed", http.StatusBadRequest)
+		jsonError(w, clientError(err), http.StatusBadRequest) // F73248
 		return
 	}
 	lines := clientLines(out)

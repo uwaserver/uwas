@@ -171,8 +171,8 @@ func TestGetInstallInfoCentos(t *testing.T) {
 		if !strings.Contains(info.Packages[0], "php83") {
 			t.Errorf("first package = %q, expected php83", info.Packages[0])
 		}
-		if len(info.Commands) != 4 {
-			t.Errorf("Commands count = %d, want 4", len(info.Commands))
+		if len(info.Commands) != 3 {
+			t.Errorf("Commands count = %d, want 3", len(info.Commands))
 		}
 		if !strings.Contains(info.Notes, "Remi") {
 			t.Errorf("Notes = %q", info.Notes)

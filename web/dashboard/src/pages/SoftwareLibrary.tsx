@@ -81,7 +81,10 @@ export default function SoftwareLibrary() {
   const [monitorFor, setMonitorFor] = useState('');
   const [monitor, setMonitor] = useState<SoftwareMonitor | null>(null);
   const [processes, setProcesses] = useState<SoftwareProcessInfo[]>([]);
+  const [processesError, setProcessesError] = useState('');
   const [backups, setBackups] = useState<SoftwareBackupInfo[]>([]);
+  // Passwords the server made up for the last install; it tells them once (F73244).
+  const [generated, setGenerated] = useState<{ name: string; env: Record<string, string> } | null>(null);
   const [domainFor, setDomainFor] = useState<SoftwareInstance | null>(null);
   const [domainValue, setDomainValue] = useState('');
 
@@ -171,6 +174,7 @@ export default function SoftwareLibrary() {
         env: form.env,
       });
       setStatus({ ok: true, message: `${inst.template} installed` });
+      if (inst.generated_env) setGenerated({ name: inst.name, env: inst.generated_env });
       setSelected(null);
       await load();
     } catch (e) {
@@ -241,17 +245,30 @@ export default function SoftwareLibrary() {
     }
   };
 
+  // The process list fails on its own for a container that keeps restarting;
+  // the figures and the backups are still needed then (F73249).
+  const fetchMonitor = (name: string) => Promise.all([
+    fetchSoftwareMonitor(name),
+    fetchSoftwareProcesses(name).then(
+      items => ({ items, error: '' }),
+      (e: Error) => ({ items: [] as SoftwareProcessInfo[], error: e.message }),
+    ),
+    fetchSoftwareBackups(name),
+  ]);
+
   const openMonitor = async (inst: SoftwareInstance) => {
     const seq = ++monitorSeqRef.current;
     setMonitorFor(inst.name);
     setMonitor(null);
     setProcesses([]);
+    setProcessesError('');
     setBackups([]);
     try {
-      const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(inst.name), fetchSoftwareProcesses(inst.name), fetchSoftwareBackups(inst.name)]);
+      const [mon, processList, backupList] = await fetchMonitor(inst.name);
       if (monitorSeqRef.current !== seq) return; // superseded — do not commit
       setMonitor(mon);
-      setProcesses(processList);
+      setProcesses(processList.items);
+      setProcessesError(processList.error);
       setBackups(backupList);
     } catch (e) {
       if (monitorSeqRef.current !== seq) return; // superseded — do not surface
@@ -271,10 +288,11 @@ export default function SoftwareLibrary() {
   const refreshMonitor = async (name = monitorForRef.current) => {
     if (!name || monitorForRef.current !== name) return;
     const seq = ++monitorSeqRef.current;
-    const [mon, processList, backupList] = await Promise.all([fetchSoftwareMonitor(name), fetchSoftwareProcesses(name), fetchSoftwareBackups(name)]);
+    const [mon, processList, backupList] = await fetchMonitor(name);
     if (monitorSeqRef.current !== seq) return;
     setMonitor(mon);
-    setProcesses(processList);
+    setProcesses(processList.items);
+    setProcessesError(processList.error);
     setBackups(backupList);
   };
 
@@ -431,7 +449,7 @@ export default function SoftwareLibrary() {
           >
             <DatabaseBackup size={14} /> Backup All
           </button>
-          <button onClick={() => load()} className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-accent">
+          <button onClick={initialLoad} className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-accent">
             <RefreshCw size={14} /> Refresh
           </button>
         </div>
@@ -440,6 +458,23 @@ export default function SoftwareLibrary() {
       {status && (
         <div className={`rounded-md px-4 py-3 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
           {status.message}
+        </div>
+      )}
+
+      {generated && (
+        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm text-emerald-400">Generated for {generated.name}. Save this now, it will not be shown again.</p>
+            <button onClick={() => setGenerated(null)} className="text-muted-foreground hover:text-foreground" aria-label="Dismiss passwords">
+              <X size={16} />
+            </button>
+          </div>
+          {Object.entries(generated.env).map(([key, value]) => (
+            <div key={key} className="mt-2 flex flex-wrap items-center gap-x-3 rounded-md bg-background px-3 py-2 text-sm">
+              <span className="text-xs text-muted-foreground">{key}</span>
+              <span className="select-all break-all font-mono text-foreground">{value}</span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -732,7 +767,9 @@ export default function SoftwareLibrary() {
                   </div>
                   <div className="space-y-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Processes</h3>
-                    {processes.length === 0 ? (
+                    {processesError ? (
+                      <div className="whitespace-pre-wrap rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{processesError}</div>
+                    ) : processes.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No container processes reported.</div>
                     ) : (
                       <div className="overflow-x-auto rounded-md border border-border">

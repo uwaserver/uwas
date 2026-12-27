@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router';
 import BrowserCacheCard from '@/components/BrowserCacheCard';
 import {
@@ -103,6 +103,8 @@ export default function DomainDetail() {
   // Monotonic sequence for load(): only the newest load may apply its
   // responses (guards inside load).
   const loadSeqRef = useRef(0);
+  // The host whose Security tab has unsaved edits, '' when there are none.
+  const unsavedSecurityHostRef = useRef('');
 
   const load = useCallback(async () => {
     if (!host) return;
@@ -127,25 +129,28 @@ export default function DomainDetail() {
       setStats((statsMap as Record<string, typeof stats>)[host] ?? null);
       setAnalytics(an);
 
-      // Security state
-      setWafEnabled(d.security?.waf?.enabled ?? false);
-      setCloudflareOnly(d.security?.cloudflare_only ?? false);
-      setHotlinkEnabled(d.security?.hotlink_protection?.enabled ?? false);
-      setRateLimitReqs(d.security?.rate_limit?.requests ?? 0);
-      setRateLimitWindow(normalizeWindowValue(d.security?.rate_limit?.window));
-      setRateLimitBy(d.security?.rate_limit?.by?.trim() || 'ip');
-      setBlockedPaths(d.security?.blocked_paths ?? []);
-      setIpBlacklist(d.security?.ip_blacklist ?? []);
-      setGeoBlock((d.security?.geo_block_countries ?? []).join(', '));
-      setGeoAllow((d.security?.geo_allow_countries ?? []).join(', '));
-      setCpuPercent(d.resources?.cpu_percent ?? 0);
-      setMemoryMB(d.resources?.memory_mb ?? 0);
-      setPidMax(d.resources?.pid_max ?? 0);
-      setBasicAuthEnabled(d.basic_auth?.enabled ?? false);
-      setBasicAuthRealm(d.basic_auth?.realm ?? '');
-      setBasicAuthUsers(Object.entries(d.basic_auth?.users || {}).map(([username, password]) => ({ username, password })));
-      setNewBasicAuthUser('');
-      setNewBasicAuthPass('');
+      // Security state. Edits not saved yet stay in the form when an action on
+      // another tab reloads the domain (F73265).
+      if (unsavedSecurityHostRef.current !== host) {
+        setWafEnabled(d.security?.waf?.enabled ?? false);
+        setCloudflareOnly(d.security?.cloudflare_only ?? false);
+        setHotlinkEnabled(d.security?.hotlink_protection?.enabled ?? false);
+        setRateLimitReqs(d.security?.rate_limit?.requests ?? 0);
+        setRateLimitWindow(normalizeWindowValue(d.security?.rate_limit?.window));
+        setRateLimitBy(d.security?.rate_limit?.by?.trim() || 'ip');
+        setBlockedPaths(d.security?.blocked_paths ?? []);
+        setIpBlacklist(d.security?.ip_blacklist ?? []);
+        setGeoBlock((d.security?.geo_block_countries ?? []).join(', '));
+        setGeoAllow((d.security?.geo_allow_countries ?? []).join(', '));
+        setCpuPercent(d.resources?.cpu_percent ?? 0);
+        setMemoryMB(d.resources?.memory_mb ?? 0);
+        setPidMax(d.resources?.pid_max ?? 0);
+        setBasicAuthEnabled(d.basic_auth?.enabled ?? false);
+        setBasicAuthRealm(d.basic_auth?.realm ?? '');
+        setBasicAuthUsers(Object.entries(d.basic_auth?.users || {}).map(([username, password]) => ({ username, password })));
+        setNewBasicAuthUser('');
+        setNewBasicAuthPass('');
+      }
       setSecurityBaseline(securitySnapshot({
         waf: d.security?.waf?.enabled ?? false,
         cloudflareOnly: d.security?.cloudflare_only ?? false,
@@ -232,6 +237,9 @@ export default function DomainDetail() {
     basicAuthEnabled, basicAuthRealm, basicAuthUsers,
   });
   const securityDirty = securityBaseline !== '' && currentSecuritySnapshot !== securityBaseline;
+  useEffect(() => {
+    unsavedSecurityHostRef.current = securityDirty ? detail?.host ?? '' : '';
+  }, [securityDirty, detail?.host]);
 
   const saveSecurity = async () => {
     if (!host) return;

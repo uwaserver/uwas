@@ -435,28 +435,39 @@ func SetDebugMode(webRoot string, enable bool) error {
 	re := regexp.MustCompile(`(?mi)^\s*define\s*\(\s*['"]WP_DEBUG(?:_LOG|_DISPLAY)?['"]\s*,\s*(?:true|false|[01]|'[01]'|"[01]")\s*\)\s*;\s*\n?`)
 	content = re.ReplaceAllString(content, "")
 
+	// Where the new defines go: -1 when neither landmark is there.
+	insertAt := findWPSettingsRequire(content)
+	if insertAt < 0 {
+		insertAt = strings.Index(content, "/* That's all")
+	}
+	before := content
+	if insertAt >= 0 {
+		before = content[:insertAt]
+	}
+	settled, err := earlierDefine(before, "WP_DEBUG", enable)
+	if err != nil {
+		return err
+	}
+
 	if enable {
+		debugDefine := "define('WP_DEBUG', true);\n"
+		if settled {
+			debugDefine = ""
+		}
 		logDefine := "define('WP_DEBUG_LOG', true);\n"
 		// A second define next to the custom path has no effect but a PHP
 		// "already defined" warning on every request (F73077).
 		if customDebugLogRE.MatchString(stripPHPComments(content)) {
 			logDefine = ""
 		}
-		debugBlock := "define('WP_DEBUG', true);\n" + logDefine + "define('WP_DEBUG_DISPLAY', true);\n\n"
-		if idx := findWPSettingsRequire(content); idx >= 0 {
-			content = content[:idx] + debugBlock + content[idx:]
-		} else if idx := strings.Index(content, "/* That's all"); idx >= 0 {
-			content = content[:idx] + debugBlock + content[idx:]
+		debugBlock := debugDefine + logDefine + "define('WP_DEBUG_DISPLAY', true);\n\n"
+		if insertAt >= 0 {
+			content = content[:insertAt] + debugBlock + content[insertAt:]
 		} else {
 			content += "\n" + debugBlock
 		}
-	} else {
-		debugOff := "define('WP_DEBUG', false);\n\n"
-		if idx := findWPSettingsRequire(content); idx >= 0 {
-			content = content[:idx] + debugOff + content[idx:]
-		} else if idx := strings.Index(content, "/* That's all"); idx >= 0 {
-			content = content[:idx] + debugOff + content[idx:]
-		}
+	} else if insertAt >= 0 && !settled {
+		content = content[:insertAt] + "define('WP_DEBUG', false);\n\n" + content[insertAt:]
 	}
 
 	return osWriteFileFn(configPath, []byte(content), 0600)

@@ -149,9 +149,8 @@ func Harden(webRoot string, opts HardenOptions) (string, error) {
 	changed := false
 
 	if opts.DisableFileEdit != nil {
-		var ok bool
-		if content, ok = setWPConfigDefine(content, "DISALLOW_FILE_EDIT", *opts.DisableFileEdit); !ok {
-			return log.String(), errNoWPSettingsRequire
+		if content, err = setWPConfigDefine(content, "DISALLOW_FILE_EDIT", *opts.DisableFileEdit); err != nil {
+			return log.String(), err
 		}
 		if *opts.DisableFileEdit {
 			log.WriteString("File editing disabled (DISALLOW_FILE_EDIT)\n")
@@ -162,9 +161,8 @@ func Harden(webRoot string, opts HardenOptions) (string, error) {
 	}
 
 	if opts.ForceSSLAdmin != nil {
-		var ok bool
-		if content, ok = setWPConfigDefine(content, "FORCE_SSL_ADMIN", *opts.ForceSSLAdmin); !ok {
-			return log.String(), errNoWPSettingsRequire
+		if content, err = setWPConfigDefine(content, "FORCE_SSL_ADMIN", *opts.ForceSSLAdmin); err != nil {
+			return log.String(), err
 		}
 		if *opts.ForceSSLAdmin {
 			log.WriteString("SSL forced for admin (FORCE_SSL_ADMIN)\n")
@@ -175,9 +173,8 @@ func Harden(webRoot string, opts HardenOptions) (string, error) {
 	}
 
 	if opts.DisableWPCron != nil {
-		var ok bool
-		if content, ok = setWPConfigDefine(content, "DISABLE_WP_CRON", *opts.DisableWPCron); !ok {
-			return log.String(), errNoWPSettingsRequire
+		if content, err = setWPConfigDefine(content, "DISABLE_WP_CRON", *opts.DisableWPCron); err != nil {
+			return log.String(), err
 		}
 		if *opts.DisableWPCron {
 			log.WriteString("WP-Cron disabled (use system cron instead)\n")
@@ -248,16 +245,41 @@ remove_action('wp_head', 'rsd_link');
 				log.WriteString("Directory listing blocked (Options -Indexes)\n")
 			}
 		} else {
-			htContent = strings.Replace(htContent, "Options -Indexes\n\n", "", 1)
-			htContent = strings.Replace(htContent, "Options -Indexes\n", "", 1)
-			if err := osWriteFileFn(htPath, []byte(htContent), 0644); err != nil {
-				return log.String(), fmt.Errorf("write .htaccess: %w", err)
+			if allowed := removeNoIndexes(htContent); allowed != htContent {
+				if err := osWriteFileFn(htPath, []byte(allowed), 0644); err != nil {
+					return log.String(), fmt.Errorf("write .htaccess: %w", err)
+				}
 			}
 			log.WriteString("Directory listing allowed\n")
 		}
 	}
 
 	return log.String(), nil
+}
+
+var noIndexesTokenRe = regexp.MustCompile(`(?i)[ \t]+-Indexes\b`)
+
+// removeNoIndexes takes -Indexes out of every active Options line, however it
+// is spelled; other options on the line stay. Only the exact line UWAS writes
+// was removed before, once (F73257).
+func removeNoIndexes(htaccess string) string {
+	var out strings.Builder
+	dropped := false // the line before was removed: so is the blank line after it
+	for _, line := range strings.SplitAfter(htaccess, "\n") {
+		if noIndexesRe.MatchString(line) {
+			line = noIndexesTokenRe.ReplaceAllString(line, "")
+			if dropped = strings.EqualFold(strings.TrimSpace(line), "Options"); dropped {
+				continue
+			}
+		} else if dropped {
+			dropped = false
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+		}
+		out.WriteString(line)
+	}
+	return out.String()
 }
 
 // errNoWPSettingsRequire is returned by Harden when wp-config.php has no
@@ -269,13 +291,14 @@ var errNoWPSettingsRequire = errors.New("wp-config.php: no require_once ABSPATH 
 var wpSettingsRequireRe = regexp.MustCompile(`require_once\s*\(?\s*ABSPATH`)
 
 // setWPConfigDefine replaces constant's define with value, inserted before the
-// wp-settings.php require. It returns false (and content unchanged) when there
-// is no such require to anchor on, so the old define is never stripped without
-// a replacement.
-func setWPConfigDefine(content, constant string, value bool) (string, bool) {
+// wp-settings.php require. It returns an error (and content unchanged) when
+// there is no such require to anchor on, so the old define is never stripped
+// without a replacement, and when another define would win over ours.
+func setWPConfigDefine(content, constant string, value bool) (string, error) {
+	original := content
 	loc := wpSettingsRequireRe.FindStringIndex(content)
 	if loc == nil {
-		return content, false
+		return content, errNoWPSettingsRequire
 	}
 
 	// Remove existing define for this constant. PHP accepts either quote style,
@@ -295,7 +318,40 @@ func setWPConfigDefine(content, constant string, value bool) (string, bool) {
 
 	loc = wpSettingsRequireRe.FindStringIndex(content)
 	idx := loc[0]
-	return content[:idx] + define + content[idx:], true
+	settled, err := earlierDefine(content[:idx], constant, value)
+	if err != nil {
+		return original, err
+	}
+	if settled {
+		return content, nil
+	}
+	return content[:idx] + define + content[idx:], nil
+}
+
+// errDefinedElsewhere is returned when wp-config.php sets a constant in a way
+// UWAS cannot replace, such as from an environment variable.
+var errDefinedElsewhere = errors.New("already set in wp-config.php by code UWAS cannot change; edit that line by hand")
+
+// earlierDefine looks at the defines of constant left in code that runs before
+// the one UWAS is about to add. PHP keeps the first, so one with another value
+// makes ours ineffective: that is an error, where it was reported as done
+// (F73256). It returns true when a define guarded by defined() already sets the
+// wanted value; another one would only make PHP warn on every request.
+func earlierDefine(before, constant string, value bool) (bool, error) {
+	code := stripPHPComments(before)
+	name := `\s*\(\s*['"]` + constant + `['"]`
+	wanted := regexp.MustCompile(`^(?i:false|0|'0'|"0")\s*\)`)
+	if value {
+		wanted = regexp.MustCompile(`^(?i:true|1|'1'|"1")\s*\)`)
+	}
+	defines := regexp.MustCompile(`(?i:\bdefine)`+name+`\s*,\s*`).FindAllStringIndex(code, -1)
+	for _, loc := range defines {
+		if !wanted.MatchString(code[loc[1]:]) {
+			return false, fmt.Errorf("%s is %w", constant, errDefinedElsewhere)
+		}
+	}
+	guarded := regexp.MustCompile(`(?i:\bdefined)` + name).MatchString(code)
+	return len(defines) > 0 && guarded, nil
 }
 
 // phpVersionRE matches the PHP_VERSION a wp-cli eval echoes, e.g. 8.4.27 or

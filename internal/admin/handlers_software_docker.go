@@ -283,7 +283,11 @@ func collectSoftwareProcesses(inst softwareInstance) ([]softwareProcessInfo, err
 		if err != nil {
 			return out, fmt.Errorf("docker top %s failed: %w\n%s", id, err, topOut)
 		}
-		out = append(out, parseSoftwareTopOutput(id, meta[id], topOut)...)
+		m, ok := meta[id]
+		if !ok && len(id) > 12 {
+			m = meta[id[:12]] // the JSON output shortens the IDs (F73245)
+		}
+		out = append(out, parseSoftwareTopOutput(id, m, topOut)...)
 	}
 	return out, nil
 }

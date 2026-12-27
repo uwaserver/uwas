@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -836,7 +837,8 @@ func (m *Manager) GetUserByID(id string) (*User, bool) {
 	return cloneUser(user), true
 }
 
-// ListUsers returns all users.
+// ListUsers returns all users, sorted by name: map order made the rows of the
+// Admin Users page change places on every refresh (F73254).
 func (m *Manager) ListUsers() []*User {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -845,6 +847,7 @@ func (m *Manager) ListUsers() []*User {
 	for _, user := range m.users {
 		result = append(result, cloneUser(user))
 	}
+	slices.SortFunc(result, func(a, b *User) int { return strings.Compare(a.Username, b.Username) })
 	return result
 }
 

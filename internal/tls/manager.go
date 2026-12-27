@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
 	neturl "net/url"
@@ -1168,12 +1169,18 @@ func (m *Manager) checkRenewals(ctx context.Context) {
 	}
 }
 
+// daysLeft rounds down, so that a certificate expired since this morning is not
+// reported like one valid until tonight (F73261).
+func daysLeft(remaining time.Duration) int {
+	return int(math.Floor(remaining.Hours() / 24))
+}
+
 func (m *Manager) renewOne(ctx context.Context, c renewalCandidate) {
 	if c.alertOnly {
 		m.logger.Warn("certificate near expiry; not managed by ACME, replace it manually",
 			"domain", c.host, "expires_in", c.remaining.Round(time.Hour))
 		if m.onCertExpiry != nil {
-			m.onCertExpiry(c.host, int(c.remaining.Hours()/24))
+			m.onCertExpiry(c.host, daysLeft(c.remaining))
 		}
 		return
 	}
@@ -1187,8 +1194,7 @@ func (m *Manager) renewOne(ctx context.Context, c renewalCandidate) {
 	if _, err := m.issueCert(ctx, c.host, c.dnsNames, true); err != nil {
 		m.logger.Error("renewal failed", "domain", c.host, "error", err)
 		if m.onCertExpiry != nil {
-			daysLeft := int(c.remaining.Hours() / 24)
-			m.onCertExpiry(c.host, daysLeft)
+			m.onCertExpiry(c.host, daysLeft(c.remaining))
 		}
 		return
 	}

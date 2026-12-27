@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/siteuser"
 )
 
 // Testable hooks — override in tests to avoid real system calls.
@@ -151,7 +152,7 @@ func checkPorts() Check {
 
 // phpFPMVersions lists the PHP branches probed by checkPHPFPM, newest first.
 // 8.1 is end-of-life but a running 8.1 pool is still reported as running.
-var phpFPMVersions = []string{"8.5", "8.4", "8.3", "8.2", "8.1"}
+var phpFPMVersions = []string{"8.6", "8.5", "8.4", "8.3", "8.2", "8.1"}
 
 func checkPHPFPM(autoFix bool) Check {
 	// Check for php-fpm socket
@@ -480,6 +481,24 @@ func checkSSLCerts(configPath string) Check {
 	return Check{Name: "SSL Certificates", Status: StatusOK, Message: fmt.Sprintf("%d certificate(s)", count)}
 }
 
+// sshdConfigFile is where the SSH ports are read from. Overridden in tests.
+var sshdConfigFile = "/etc/ssh/sshd_config"
+
+// allowSSHPorts returns the ufw commands, ending in " && ", that keep SSH
+// reachable: ufw denies everything else once enabled, and following the advice
+// over SSH locked the operator out (F73268).
+func allowSSHPorts() string {
+	ports := siteuser.SSHPorts(sshdConfigFile)
+	if len(ports) == 0 {
+		ports = []int{22}
+	}
+	var b strings.Builder
+	for _, p := range ports {
+		fmt.Fprintf(&b, "sudo ufw allow %d/tcp && ", p)
+	}
+	return b.String()
+}
+
 func checkFirewall() Check {
 	out, err := execCommandFn("ufw", "status").Output()
 	if err != nil {
@@ -487,7 +506,7 @@ func checkFirewall() Check {
 	}
 	status := string(out)
 	if strings.Contains(status, "inactive") {
-		return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw is inactive", HowTo: "sudo ufw allow 80,443/tcp && sudo ufw enable"}
+		return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw is inactive", HowTo: allowSSHPorts() + "sudo ufw allow 80,443/tcp && sudo ufw enable"}
 	}
 	if !ufwAllowsPort(status, 80) || !ufwAllowsPort(status, 443) {
 		return Check{Name: "Firewall", Status: StatusWarn, Message: "Port 80/443 may not be allowed in firewall", HowTo: "sudo ufw allow 80,443/tcp"}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/uwaserver/uwas/internal/config"
@@ -347,8 +348,9 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "list records: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// Find existing A record or create new one
-	found := false
+	// The domain's A records. A name may have several (load balancing), so the
+	// ones that point elsewhere are reported, not removed (F73255).
+	var current []dnsmanager.Record
 	for _, rec := range records {
 		// "@" is the zone apex: it stands for the domain only when the domain
 		// is the zone itself, never for a subdomain under it.
@@ -360,19 +362,23 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		relative := rec.Name != "@" && rec.Name != "" &&
 			sameConfiguredHost(rec.Name+"."+strings.TrimSuffix(zone.Name, "."), domain)
 		if rec.Type == "A" && (sameConfiguredHost(rec.Name, domain) || apex || relative) {
-			if rec.Content != ip {
-				rec.Content = ip
-				if _, err := cf.UpdateRecord(zone.ID, rec.ID, rec); err != nil {
-					s.recordAuditR(r, "dns.sync", domain, false)
-					jsonError(w, "update A record: "+err.Error(), http.StatusInternalServerError)
-					return
-				}
-			}
-			found = true
-			break
+			current = append(current, rec)
 		}
 	}
-	if !found {
+	pointsHere := func(rec dnsmanager.Record) bool { return rec.Content == ip }
+	switch {
+	case slices.ContainsFunc(current, pointsHere):
+		// Rewriting another record to the same address would be a duplicate.
+	case len(current) > 0:
+		rec := current[0]
+		rec.Content = ip
+		if _, err := cf.UpdateRecord(zone.ID, rec.ID, rec); err != nil {
+			s.recordAuditR(r, "dns.sync", domain, false)
+			jsonError(w, "update A record: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		current = current[1:]
+	default:
 		if _, err := cf.CreateRecord(zone.ID, dnsmanager.Record{Type: "A", Name: domain, Content: ip, TTL: 1}); err != nil {
 			s.recordAuditR(r, "dns.sync", domain, false)
 			jsonError(w, "create A record: "+err.Error(), http.StatusInternalServerError)
@@ -381,5 +387,15 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordAuditR(r, "dns.sync", domain+" → "+ip, true)
 	s.logger.Info("DNS synced", "domain", domain, "ip", ip)
-	jsonResponse(w, map[string]string{"status": "synced", "domain": domain, "ip": ip})
+	resp := map[string]any{"status": "synced", "domain": domain, "ip": ip}
+	var others []string
+	for _, rec := range current {
+		if !pointsHere(rec) {
+			others = append(others, rec.Content)
+		}
+	}
+	if len(others) > 0 {
+		resp["other_records"] = others
+	}
+	jsonResponse(w, resp)
 }

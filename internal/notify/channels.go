@@ -12,12 +12,14 @@ import (
 	"html"
 	"io"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/http"
 	"net/mail"
 	"net/smtp"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -422,6 +424,10 @@ func sendMailBounded(addr string, a smtp.Auth, from string, to []string, msg []b
 	return c.Quit()
 }
 
+// maxMailLine is the longest line a message may have (RFC 5322, 2.1.1); mail
+// servers refuse longer ones, and the alert with them (F73263).
+const maxMailLine = 998
+
 func sendEmail(cfg map[string]string, msg Message) error {
 	host := cfg["smtp_host"]
 	port := cfg["smtp_port"]
@@ -458,6 +464,9 @@ func sendEmail(cfg map[string]string, msg Message) error {
 	envFrom, msgIDHost := from, "localhost"
 	if a, err := mail.ParseAddress(from); err == nil {
 		envFrom = a.Address
+		if strings.ContainsFunc(a.Name, func(r rune) bool { return r > 127 }) {
+			from = a.String() // encodes the name (F73262)
+		}
 		if i := strings.LastIndexByte(a.Address, '@'); i >= 0 {
 			msgIDHost = a.Address[i+1:]
 		}
@@ -473,11 +482,19 @@ func sendEmail(cfg map[string]string, msg Message) error {
 			}
 		}
 	}
+	text, encoding := msg.Body+"\n\nSource: "+msg.Source, "8bit"
+	if slices.ContainsFunc(strings.Split(text, "\n"), func(l string) bool { return len(l) > maxMailLine }) {
+		var b strings.Builder
+		w := quotedprintable.NewWriter(&b)
+		_, _ = w.Write([]byte(text))
+		_ = w.Close()
+		text, encoding = b.String(), "quoted-printable"
+	}
 	var rnd [12]byte
 	_, _ = rand.Read(rnd[:])
-	body := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\n\nSource: %s",
+	body := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: %s\r\n\r\n%s",
 		from, strings.Join(hdrTo, ", "), mime.QEncoding.Encode("utf-8", subject),
-		time.Now().Format(time.RFC1123Z), hex.EncodeToString(rnd[:]), msgIDHost, msg.Body, msg.Source)
+		time.Now().Format(time.RFC1123Z), hex.EncodeToString(rnd[:]), msgIDHost, encoding, text)
 
 	addr := net.JoinHostPort(host, port)
 	var auth smtp.Auth

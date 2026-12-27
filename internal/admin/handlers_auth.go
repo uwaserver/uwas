@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -261,14 +263,22 @@ func adminUserDTO(user *auth.User, revealAPIKey bool) adminUserResponse {
 
 // --- SFTP Users ---
 
+// Test seams: account listing and creation use this machine's /etc/passwd,
+// useradd and sshd_config.
+var (
+	siteUserList   = siteuser.ListUsers
+	siteUserCreate = siteuser.CreateUserForWebDir
+)
+
 func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
 	}
-	users := siteuser.ListUsers()
+	users := siteUserList()
 	if users == nil {
 		users = []siteuser.User{}
 	}
+	s.nameSiteUserTargets(users)
 	limit, offset := parsePagination(r)
 	users, total := paginateSlice(users, limit, offset)
 	w.Header().Set("Content-Type", "application/json")
@@ -278,6 +288,47 @@ func (s *Server) handleUserList(w http.ResponseWriter, r *http.Request) {
 		"limit":  limit,
 		"offset": offset,
 	})
+}
+
+// nameSiteUserTargets corrects the domain of accounts whose name is a hash and
+// whose home is not named after the host (an app, a domain with a root of its
+// own). The listing can only guess there, and the panel deletes accounts and
+// edits keys by that domain: deleting a guessed one answered "deleted" while
+// the account kept working (F73250).
+func (s *Server) nameSiteUserTargets(users []siteuser.User) {
+	var targets map[string]string // account name -> domain or app identity
+	for i, u := range users {
+		if siteuser.AccountName(u.Domain) == u.Username {
+			continue
+		}
+		if targets == nil {
+			targets = map[string]string{}
+			s.configMu.RLock()
+			for _, d := range s.config.Domains {
+				targets[siteuser.AccountName(d.Host)] = d.Host
+			}
+			s.configMu.RUnlock()
+			if s.appsMgr != nil {
+				for _, app := range s.appsMgr.Instances() {
+					identity := appSFTPIdentity(app.Name)
+					targets[siteuser.AccountName(identity)] = identity
+				}
+			}
+		}
+		if target, ok := targets[u.Username]; ok {
+			users[i].Domain = target
+		}
+	}
+}
+
+// sftpPort is the port to show for a new account: 22 unless sshd is configured
+// to listen only elsewhere (F73252).
+func sftpPort() string {
+	ports := siteuser.SSHPorts(sshdConfigFile)
+	if len(ports) == 0 || slices.Contains(ports, 22) {
+		return "22"
+	}
+	return strconv.Itoa(ports[0])
 }
 
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +363,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	if appName, ok := appSFTPTargetName(req.Domain); ok {
 		identity = appSFTPIdentity(appName)
 	}
-	user, password, err := siteuser.CreateUserForWebDir(root, identity)
+	user, password, err := siteUserCreate(root, identity)
 	if err != nil {
 		s.recordAuditR(r, "user.create", req.Domain, false)
 		if errors.Is(err, siteuser.ErrInvalidInput) {
@@ -333,7 +384,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		"home_dir":  user.HomeDir,
 		"web_dir":   user.WebDir,
 		"server_ip": serverip.PublicIP(),
-		"port":      "22",
+		"port":      sftpPort(),
 	})
 }
 

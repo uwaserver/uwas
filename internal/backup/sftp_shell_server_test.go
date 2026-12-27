@@ -15,16 +15,20 @@ import (
 
 // startShellSSHServer is an SSH server that runs each exec request with the
 // local sh, as OpenSSH does, so the provider's real commands are exercised.
-// Callers point the provider at a temporary directory.
-func startShellSSHServer(t *testing.T) (string, int) {
+// Callers point the provider at a temporary directory. Without hostKeys it has
+// one new ed25519 key.
+func startShellSSHServer(t *testing.T, hostKeys ...ssh.Signer) (string, int) {
 	t.Helper()
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewSignerFromKey(priv)
-	if err != nil {
-		t.Fatal(err)
+	if len(hostKeys) == 0 {
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signer, err := ssh.NewSignerFromKey(priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hostKeys = []ssh.Signer{signer}
 	}
 	cfg := &ssh.ServerConfig{PasswordCallback: func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
 		if string(p) != "p" {
@@ -32,7 +36,9 @@ func startShellSSHServer(t *testing.T) (string, int) {
 		}
 		return nil, nil
 	}}
-	cfg.AddHostKey(signer)
+	for _, k := range hostKeys {
+		cfg.AddHostKey(k)
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

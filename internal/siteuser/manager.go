@@ -208,6 +208,7 @@ func ListUsers() []User {
 		return nil
 	}
 
+	sshdConfig, _ := osReadFileFn(sshdConfigPath) // unreadable: the usual directory
 	var users []User
 	for _, line := range strings.Split(string(data), "\n") {
 		fields := strings.Split(line, ":")
@@ -225,11 +226,34 @@ func ListUsers() []User {
 			Username: username,
 			Domain:   domain,
 			HomeDir:  homeDir,
-			WebDir:   filepath.Join(homeDir, "public_html"),
+			WebDir:   filepath.Join(homeDir, sftpStartDir(string(sshdConfig), username)),
 		})
 	}
 	return users
 }
+
+// sftpStartDir returns the directory, relative to the account's home, that the
+// sshd_config block UWAS wrote for username starts a session in. For an app or
+// a domain with a root of its own it is not public_html, which was listed for
+// every account (F73251); without such a block it is.
+func sftpStartDir(sshdConfig, username string) string {
+	_, block, ok := strings.Cut(sshdConfig, "\nMatch User "+username+"\n")
+	if ok {
+		for _, line := range strings.Split(block, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "Match ") {
+				break
+			}
+			if dir, ok := strings.CutPrefix(line, "ForceCommand internal-sftp -d "); ok {
+				return dir
+			}
+		}
+	}
+	return "public_html"
+}
+
+// AccountName returns the system account DeleteUser removes for hostname.
+func AccountName(hostname string) string { return accountName(hostname, "") }
 
 // domainForAccount names the domain an account belongs to. The home directory
 // is named after the host, and that is checked against the account name, so

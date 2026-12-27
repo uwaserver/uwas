@@ -632,7 +632,7 @@ var (
 var doctorDial = func(path string) (net.Conn, error) { return net.DialTimeout("unix", path, 2*time.Second) }
 
 func checkCLI_PHPFPM(autoFix bool) cliCheck {
-	versions := []string{"8.5", "8.4", "8.3", "8.2", "8.1"}
+	versions := []string{"8.6", "8.5", "8.4", "8.3", "8.2", "8.1"}
 	installed := ""
 	for _, v := range versions {
 		sock := "/run/php/php" + v + "-fpm.sock"

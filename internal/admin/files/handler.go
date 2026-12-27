@@ -424,6 +424,11 @@ func (h *Handler) Write(w http.ResponseWriter, r *http.Request) {
 		Content string `json:"content"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) { // it was called invalid JSON (F73258)
+			jsonError(w, "file is too large to save here (10 MB at most); upload it or use SFTP instead", http.StatusRequestEntityTooLarge)
+			return
+		}
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}

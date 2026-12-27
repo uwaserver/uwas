@@ -481,6 +481,8 @@ export default function Domains() {
     setExpandedHost(host);
     setDetail(null);
     setDetailLoading(true);
+    // A certificate is issued minutes after its domain is added (F73264).
+    loadCerts();
     fetchDomainDetail(host)
       .then(d => { if (seq === expandSeq.current) setDetail(d); })
       .catch(() => {

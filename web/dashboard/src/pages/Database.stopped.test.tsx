@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import Database from './Database';
 import { ConfirmContext } from '@/components/useConfirm';
@@ -99,5 +99,38 @@ describe('Database page with MariaDB stopped', () => {
     await flush();
     expect(screen.getByText('Start MariaDB')).toBeTruthy();
     expect(screen.queryByText('MariaDB Not Installed')).toBeNull();
+  });
+
+  // F73246: an unreadable list is not an empty one, and the containers below
+  // do not depend on it.
+  it('does not call a failed list "no databases", and still loads the containers', async () => {
+    apiMocks.fetchDBStatus.mockResolvedValue({ backend: 'mariadb', installed: true, running: true, version: 'mariadb 10.11' });
+    apiMocks.fetchDatabases.mockRejectedValue(new Error('Access denied'));
+    renderPage();
+    await flush();
+    expect(screen.getByText('Access denied')).toBeTruthy();
+    expect(screen.queryByText(/No databases found/)).toBeNull();
+    expect(screen.queryByText('Databases (0)')).toBeNull();
+    expect(apiMocks.fetchDockerDBs).toHaveBeenCalledTimes(1);
+  });
+
+  // F73247
+  it('says Docker is not answering when it is installed', async () => {
+    apiMocks.fetchDatabases.mockResolvedValue([]);
+    renderPage();
+    await flush();
+    expect(screen.getByText(/Docker is not installed/)).toBeTruthy(); // control
+    cleanup();
+    apiMocks.fetchDockerDBs.mockResolvedValue({ docker: false, installed: true, containers: [] });
+    renderPage();
+    await flush();
+    expect(screen.queryByText(/Docker is not installed/)).toBeNull();
+    expect(screen.getByText(/Docker is installed but not answering/)).toBeTruthy();
+    cleanup();
+    apiMocks.fetchDockerDBs.mockRejectedValue(new Error('docker ps: exit status 1'));
+    renderPage();
+    await flush();
+    expect(screen.queryByText(/Docker is not installed/)).toBeNull();
+    expect(screen.getByText(/docker ps: exit status 1/)).toBeTruthy();
   });
 });

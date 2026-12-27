@@ -32,8 +32,8 @@ func TestDockerDBImportExportRejectInvalidNames(t *testing.T) {
 
 	for _, db := range []string{"shop", "my-db", "a_b", strings.Repeat("x", 64)} {
 		calls = nil
-		if err := DockerDBImport("web", db, []byte("x")); err != nil || len(calls) != 1 || !strings.HasSuffix(calls[0][len(calls[0])-1], " "+db+"; fi") {
-			t.Errorf("DockerDBImport(%q): err=%v calls=%v, want one call targeting %q", db, err, calls, db)
+		if err := DockerDBImport("web", db, []byte("x")); err != nil || len(calls) != 2 || calls[0][0] != "inspect" || !strings.HasSuffix(calls[1][len(calls[1])-1], " "+db+"; fi") {
+			t.Errorf("DockerDBImport(%q): err=%v calls=%v, want the engine lookup and one call targeting %q", db, err, calls, db)
 		}
 		calls = nil
 		if _, err := DockerDBExport("web", db); err != nil || len(calls) != 1 || !strings.HasSuffix(calls[0][len(calls[0])-1], " "+db+"; fi") {

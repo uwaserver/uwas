@@ -249,6 +249,9 @@ export default function Database() {
   const [dockerAvailable, setDockerAvailable] = useState(false);
   const [dockerContainers, setDockerContainers] = useState<DockerDBContainer[]>([]);
   const [dockerVersion, setDockerVersion] = useState('');
+  // Why there is no container list although Docker may be there (F73247).
+  const [dockerProblem, setDockerProblem] = useState('');
+  const [listFailed, setListFailed] = useState(false);
   const [showDockerForm, setShowDockerForm] = useState(false);
   const [dockerForm, setDockerForm] = useState({ engine: 'mariadb', name: '', port: '3307', root_pass: '' });
   const [dockerAction, setDockerAction] = useState('');
@@ -349,9 +352,17 @@ export default function Database() {
       // Installed/Running cards empty, which read as "not installed" (#177).
       const s = await fetchDBStatus();
       setDbStatus(s);
-      const dbs = await fetchDatabases();
-      setDatabases(dbs ?? []);
-      setError('');
+      // A list that failed is not an empty one, and the rest does not depend
+      // on it (F73246).
+      try {
+        const dbs = await fetchDatabases();
+        setDatabases(dbs ?? []);
+        setListFailed(false);
+        setError('');
+      } catch (e) {
+        setListFailed(true);
+        setError((e as Error).message);
+      }
       // Load users (may fail if DB not running)
       fetchDBUsers().then(u => setDbUsers(u ?? [])).catch(() => {});
       // Load Docker containers
@@ -359,7 +370,8 @@ export default function Database() {
         setDockerAvailable(d.docker);
         setDockerVersion(d.version || '');
         setDockerContainers(d.containers ?? []);
-      }).catch(() => {});
+        setDockerProblem(!d.docker && d.installed ? 'Docker is installed but not answering. Start its service to see and manage the containers.' : '');
+      }).catch(e => setDockerProblem(`The containers could not be listed: ${(e as Error).message}`));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -860,7 +872,7 @@ export default function Database() {
       <div className="rounded-lg border border-border bg-card shadow-md">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-sm font-semibold text-card-foreground">
-            Databases ({dbStatus?.installed && !dbStatus.running ? 'stopped' : databases.length})
+            Databases ({dbStatus?.installed && !dbStatus.running ? 'stopped' : listFailed ? 'unknown' : databases.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -946,6 +958,7 @@ export default function Database() {
                     <HardDrive size={32} className="mx-auto mb-3 opacity-40" />
                     {dbStatus?.installed && !dbStatus.running
                       ? 'MariaDB is stopped, so its databases cannot be listed. They are still on disk; start MariaDB to see them.'
+                      : listFailed ? 'The databases could not be listed; the reason is above.'
                       : <>No databases found.{' '}
                         {dbStatus?.installed
                           ? 'Create your first database above.'
@@ -1107,7 +1120,10 @@ export default function Database() {
       )}
 
       {/* Docker Database Containers */}
-      {!dockerAvailable && (
+      {dockerProblem && (
+        <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{dockerProblem}</div>
+      )}
+      {!dockerAvailable && !dockerProblem && (
         <div className="rounded-lg border border-border bg-card p-5">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-2">
             Docker Containers

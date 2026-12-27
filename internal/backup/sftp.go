@@ -323,17 +323,59 @@ func (p *SFTPProvider) Delete(ctx context.Context, filename string) error {
 
 // --- SSH helpers ---
 
+// knownHostKeyAlgorithms returns the host-key algorithms to offer for addr
+// with the key types known_hosts holds for it ahead of the others, or nil (the
+// default order) for an unknown host. A server has one key per type and shows
+// the one the client asks for first: with the default order a host whose
+// ed25519 key is known presented its ECDSA key, which was refused as a changed
+// key (F73240). Certificates stay first, as in the default order.
+func knownHostKeyAlgorithms(known ssh.HostKeyCallback, addr string) []string {
+	// A key that matches nothing makes the callback list the ones it knows.
+	var keyErr *knownhosts.KeyError
+	if !errors.As(known(addr, &net.TCPAddr{}, noHostKey{}), &keyErr) || len(keyErr.Want) == 0 {
+		return nil
+	}
+	wanted := map[string]bool{}
+	for _, k := range keyErr.Want {
+		wanted[k.Key.Type()] = true
+		if k.Key.Type() == ssh.KeyAlgoRSA {
+			wanted[ssh.KeyAlgoRSASHA256], wanted[ssh.KeyAlgoRSASHA512] = true, true
+		}
+	}
+	algos := append(ssh.SupportedAlgorithms().HostKeys, ssh.InsecureAlgorithms().HostKeys...)
+	rank := func(a string) int {
+		switch {
+		case strings.Contains(a, "-cert"):
+			return 0
+		case wanted[a]:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(algos, func(i, j int) bool { return rank(algos[i]) < rank(algos[j]) })
+	return algos
+}
+
+// noHostKey is a public key no known_hosts line holds.
+type noHostKey struct{}
+
+func (noHostKey) Type() string                        { return "none" }
+func (noHostKey) Marshal() []byte                     { return nil }
+func (noHostKey) Verify([]byte, *ssh.Signature) error { return errors.New("not a key") }
+
 func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 	var authMethods []ssh.AuthMethod
 
 	// Key-based auth.
+	var keyErr error // why key_file is not used, for the errors below (F73242)
 	if p.keyFile != "" {
 		key, err := os.ReadFile(p.keyFile)
-		if err == nil {
-			signer, err := ssh.ParsePrivateKey(key)
-			if err == nil {
-				authMethods = append(authMethods, ssh.PublicKeys(signer))
-			}
+		if err != nil {
+			keyErr = fmt.Errorf("key_file: %w", err)
+		} else if signer, err := ssh.ParsePrivateKey(key); err != nil {
+			keyErr = fmt.Errorf("key_file %s: %w", p.keyFile, err)
+		} else {
+			authMethods = append(authMethods, ssh.PublicKeys(signer))
 		}
 	}
 
@@ -343,11 +385,16 @@ func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 	}
 
 	if len(authMethods) == 0 {
+		if keyErr != nil {
+			return nil, keyErr
+		}
 		return nil, fmt.Errorf("no SSH auth method configured (set key_file or password)")
 	}
 
 	// Determine the host-key verification policy.
+	addr := net.JoinHostPort(p.host, strconv.Itoa(p.port))
 	var hostKeyCallback ssh.HostKeyCallback
+	var hostKeyAlgorithms []string // nil: the package's default order
 	if p.insecureKnownHosts {
 		// Explicit dev/test opt-out: accept any host key without consulting or
 		// writing known_hosts. (Persisting + re-validating would otherwise
@@ -384,6 +431,7 @@ func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 				return nil, fmt.Errorf("init knownhosts: %w", err)
 			}
 		}
+		hostKeyAlgorithms = knownHostKeyAlgorithms(knownCb, addr)
 		hostKeyCallback = func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 			err := knownCb(hostname, remote, key)
 			if err != nil {
@@ -401,13 +449,12 @@ func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 	}
 
 	config := &ssh.ClientConfig{
-		User:            p.user,
-		Auth:            authMethods,
-		HostKeyCallback: hostKeyCallback,
-		Timeout:         10 * time.Second,
+		User:              p.user,
+		Auth:              authMethods,
+		HostKeyCallback:   hostKeyCallback,
+		HostKeyAlgorithms: hostKeyAlgorithms,
+		Timeout:           10 * time.Second,
 	}
-
-	addr := net.JoinHostPort(p.host, strconv.Itoa(p.port))
 
 	// Respect context cancellation via a net.Dialer.
 	dialer := &net.Dialer{Timeout: config.Timeout}
@@ -424,6 +471,9 @@ func (p *SFTPProvider) dial(ctx context.Context) (*ssh.Client, error) {
 		conn.Close()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if keyErr != nil {
+			return nil, fmt.Errorf("%w (%w)", err, keyErr)
 		}
 		return nil, err
 	}

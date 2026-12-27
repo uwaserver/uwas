@@ -453,8 +453,8 @@ func ConvertConfigRewrites(rewrites []ConfigRewrite) []*Rule {
 			rule.Flags.Redirect = redirectStatus(rw.Status)
 		}
 
-		// Default: last flag
-		if !rule.Flags.Chain && rule.Flags.Redirect == 0 {
+		// Default: last flag. Not for [S=N], which needs the rules after it (F73260).
+		if !rule.Flags.Chain && rule.Flags.Redirect == 0 && rule.Flags.Skip == 0 {
 			rule.Flags.Last = true
 		}
 

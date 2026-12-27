@@ -79,6 +79,8 @@ export default function DNS() {
   const [cfNotConfigured, setCfNotConfigured] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
+  // Shown with syncMsg: A records of the domain that point elsewhere (F73255).
+  const [syncOthers, setSyncOthers] = useState<string[]>([]);
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newRec, setNewRec] = useState({ type: 'A', name: '', content: '', ttl: '1', proxied: false, priority: 10 });
@@ -205,8 +207,10 @@ export default function DNS() {
     try {
       const data = await syncDNS(selectedDomain);
       if (selectedRef.current !== selectedDomain) return;
+      await handleLoadRecords(); // clears the message, so it is set after
+      if (selectedRef.current !== selectedDomain) return;
       setSyncMsg(`A record synced to ${data.ip}`);
-      await handleLoadRecords();
+      setSyncOthers(data.other_records ?? []);
     } catch (e) {
       if (selectedRef.current !== selectedDomain) return;
       const msg = (e as Error).message;
@@ -554,6 +558,11 @@ export default function DNS() {
             <div className="mb-4 flex items-center gap-2 rounded-md bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-400">
               <CheckCircle size={16} className="shrink-0" />
               {syncMsg}
+            </div>
+          )}
+          {syncMsg && syncOthers.length > 0 && (
+            <div className="mb-4 rounded-md bg-amber-500/10 px-4 py-2.5 text-sm text-amber-400">
+              {`This name also has A records for ${syncOthers.join(', ')}. Part of its visitors go there: delete them below unless that is intended.`}
             </div>
           )}
 

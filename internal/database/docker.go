@@ -49,6 +49,13 @@ func DockerAvailable() bool {
 	return err == nil && len(strings.TrimSpace(string(out))) > 0
 }
 
+// DockerInstalled reports whether the docker client is on this host, running
+// daemon or not.
+func DockerInstalled() bool {
+	_, err := execLookPathFn("docker")
+	return err == nil
+}
+
 // DockerVersion returns Docker version string.
 func DockerVersion() string {
 	out, _ := dockerExecCommandFn("docker", "version", "--format", "{{.Server.Version}}").Output()
@@ -555,26 +562,53 @@ func DockerDBImport(containerName, dbName string, sql []byte) error {
 	if !strings.HasPrefix(fullName, containerPrefix) {
 		fullName = containerPrefix + containerName
 	}
-	// Probe for the client and exec exactly one (same pattern as
-	// DockerDBExecSQL): the old `mysql || mariadb` masked failures — if mysql
-	// failed mid-import it had already consumed stdin, so mariadb ran on empty
-	// stdin and exited 0, reporting a failed import as success. Stderr is not
-	// discarded so failures stay diagnosable.
-	if err := CheckDumpTarget(dbName, sql); err != nil {
-		return err
-	}
 	dbArg, err := dockerDBNameArg(dbName)
 	if err != nil {
 		return err
 	}
-	cmd := dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
-		fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
-			dbArg, dbArg))
-	// --binary-mode: client commands in the dump ("\! cmd") stay inert.
+	image, err := dockerContainerImage(fullName)
+	var cmd *exec.Cmd
+	if err == nil && strings.Contains(image, "postgres") {
+		// A PostgreSQL container has no MySQL client, only its own (F73241).
+		// Without ON_ERROR_STOP psql exits 0 after a failed statement.
+		if err := checkPGDumpTarget(dbName, sql); err != nil {
+			return err
+		}
+		cmd = dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
+			"exec psql -X -q -U postgres -v ON_ERROR_STOP=1 -d "+dbArg)
+	} else {
+		if err := CheckDumpTarget(dbName, sql); err != nil {
+			return err
+		}
+		// Probe for the client and exec exactly one (same pattern as
+		// DockerDBExecSQL): the old `mysql || mariadb` masked failures — if mysql
+		// failed mid-import it had already consumed stdin, so mariadb ran on empty
+		// stdin and exited 0, reporting a failed import as success. Stderr is not
+		// discarded so failures stay diagnosable.
+		// --binary-mode: client commands in the dump ("\! cmd") stay inert.
+		cmd = dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
+			fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
+				dbArg, dbArg))
+	}
 	cmd.Stdin = bytes.NewReader(sql) // the upload as is, no string copies (F72302)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("docker import: %w — %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// pgConnectRE matches psql's command for switching to another database, as
+// pg_dump --create and pg_dumpall write it.
+var pgConnectRE = regexp.MustCompile(`(?m)^[ \t]*\\c(?:onnect)?[ \t]+([^\r\n]+)`)
+
+// checkPGDumpTarget is CheckDumpTarget for PostgreSQL, where CREATE SCHEMA is
+// a part of the database and only \connect leaves it.
+func checkPGDumpTarget(name string, sqlData []byte) error {
+	for _, m := range pgConnectRE.FindAllSubmatch(sqlData, -1) {
+		if other := strings.TrimSpace(string(m[1])); strings.Trim(other, `"`) != name {
+			return invalidInputf("this dump targets another database (\\connect %s); remove that line, or import a dump of %q alone", other, name)
+		}
 	}
 	return nil
 }
