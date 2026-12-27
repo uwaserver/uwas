@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import UnknownDomains from './UnknownDomains';
 
@@ -37,5 +37,22 @@ describe('UnknownDomains load failure', () => {
     renderPage(); await flush();
     expect(screen.getByText(/No unknown domains detected/)).toBeTruthy();
     expect(screen.queryByText(/Could not load/)).toBeNull();
+  });
+});
+
+// F73143: a host blocked before the last restart is listed without times.
+describe('UnknownDomains blocked host without requests', () => {
+  it('lists it as blocked with no last-seen time and lets it be unblocked', async () => {
+    vi.clearAllMocks();
+    apiMocks.fetchFeatures.mockResolvedValue({});
+    apiMocks.fetchDomains.mockResolvedValue([]);
+    apiMocks.unblockUnknownDomain.mockResolvedValue({});
+    apiMocks.fetchUnknownDomains.mockResolvedValue([{ host: 'old.test', hits: 0, blocked: true }]);
+    renderPage(); await flush();
+    expect(screen.getByText('Blocked (1)')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.queryByText(/ago/)).toBeNull();
+    fireEvent.click(screen.getByTitle('Unblock')); await flush();
+    expect(apiMocks.unblockUnknownDomain).toHaveBeenCalledWith('old.test');
   });
 });

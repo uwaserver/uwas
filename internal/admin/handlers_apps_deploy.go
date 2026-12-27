@@ -432,6 +432,7 @@ func (s *Server) rollbackDeployedApp(
 	// Run git reset --hard <sha> via exec
 	cmd := exec.CommandContext(ctx, "git", "reset", "--hard", rollbackSHA)
 	cmd.Dir = def.WorkDir
+	cmd.Env = deployadmin.GitWorkDirEnv(nil, def.WorkDir)
 	var combined strings.Builder
 	cmd.Stdout = &combined
 	cmd.Stderr = &combined
@@ -445,8 +446,24 @@ func (s *Server) rollbackDeployedApp(
 		logBuf.WriteString(combined.String())
 	}
 	if restart {
+		// The new version's build output is still in the work dir: rebuild, or
+		// the "previous version" runs the build that just failed (F73131).
+		// Not ctx: the failed deploy may have used up most of its time.
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+		defer cancel()
+		if logBuf == nil {
+			logBuf = &strings.Builder{}
+		}
+		buildErr := deployadmin.RunAppBuild(buildCtx, def, deployCfg.BuildCmd, env, logBuf)
 		if err := s.appsMgr.Restart(name); err != nil {
-			return false, rollbackSHA, "restart failed: " + err.Error()
+			note := "restart failed: " + err.Error()
+			if buildErr != nil {
+				note = "rebuilding the previous version: " + buildErr.Error() + "; " + note
+			}
+			return false, rollbackSHA, note
+		}
+		if buildErr != nil {
+			return false, rollbackSHA, "sources reset and app restarted, but rebuilding the previous version: " + buildErr.Error()
 		}
 	}
 	return true, rollbackSHA, "rolled back to " + rollbackSHA

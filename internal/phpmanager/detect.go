@@ -96,6 +96,7 @@ func (m *Manager) Detect() error {
 	m.mu.Unlock()
 
 	m.refreshDomainVersions(found)
+	m.refreshProcessVersions(found)
 	m.logger.Info("PHP detection complete", "count", len(found))
 	return nil
 }
@@ -123,6 +124,49 @@ func (m *Manager) refreshDomainVersions(installs []PHPInstall) {
 			inst.version = v
 		}
 	}
+}
+
+// refreshProcessVersions is refreshDomainVersions for the shared workers UWAS
+// started: they are kept under their full version, so after a patch update the
+// running one was listed as stopped, and Stop and Restart could not find it
+// while it held its port (F73122).
+func (m *Manager) refreshProcessVersions(installs []PHPInstall) {
+	installed := make(map[string]bool, len(installs))
+	for _, in := range installs {
+		installed[in.Version] = true
+	}
+	m.processes.Range(func(key, val any) bool {
+		old, _ := key.(string)
+		info, ok := val.(*processInfo)
+		if !ok || info == nil || info.starting || installed[old] {
+			return true
+		}
+		for _, in := range installs {
+			if shortVersion(in.Version) != shortVersion(old) {
+				continue
+			}
+			if _, taken := m.processes.LoadOrStore(in.Version, info); taken {
+				continue
+			}
+			// Exited (or stopped) since: its entry is gone, so must the new one be.
+			if !m.processes.CompareAndDelete(old, info) {
+				m.processes.CompareAndDelete(in.Version, info)
+			}
+			break
+		}
+		return true
+	})
+}
+
+// forgetProcess removes info from the process table, under whichever version
+// refreshProcessVersions has moved it to. A replacement entry is left alone.
+func (m *Manager) forgetProcess(info *processInfo) {
+	m.processes.Range(func(key, val any) bool {
+		if val == any(info) {
+			m.processes.CompareAndDelete(key, info)
+		}
+		return true
+	})
 }
 
 // runtimeGOOS is the OS identifier used by candidatePaths. Overridden in tests.

@@ -18,8 +18,8 @@ import (
 type UnknownHostEntry struct {
 	Host      string    `json:"host"`
 	Hits      int64     `json:"hits"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
+	FirstSeen time.Time `json:"first_seen,omitzero"` // absent: blocked, no request seen
+	LastSeen  time.Time `json:"last_seen,omitzero"`
 	Blocked   bool      `json:"blocked"`
 }
 
@@ -193,20 +193,31 @@ func (t *UnknownHostTracker) Dismiss(host string) {
 	t.saveBlocked()
 }
 
-// List returns all tracked unknown hosts sorted by hit count descending.
+// List returns all tracked unknown hosts sorted by hit count descending. A
+// blocked host is listed even when it has sent no request since the start:
+// the block list outlives a restart, and one that is not shown cannot be
+// lifted from the panel (F73143).
 func (t *UnknownHostTracker) List() []UnknownHostEntry {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
-	entries := make([]UnknownHostEntry, 0, len(t.hosts))
+	entries := make([]UnknownHostEntry, 0, len(t.hosts)+len(t.blocked))
 	for host, e := range t.hosts {
 		if _, ok := normalizeUnknownHost(host); !ok {
 			continue
 		}
 		entries = append(entries, *e)
 	}
+	for host := range t.blocked {
+		if _, tracked := t.hosts[host]; !tracked {
+			entries = append(entries, UnknownHostEntry{Host: host, Blocked: true})
+		}
+	}
 	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].Hits > entries[j].Hits
+		if entries[i].Hits != entries[j].Hits {
+			return entries[i].Hits > entries[j].Hits
+		}
+		return entries[i].Host < entries[j].Host
 	})
 	return entries
 }

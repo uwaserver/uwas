@@ -575,6 +575,12 @@ func (m *Manager) ensureStartPortAvailable(p *process) error {
 	if isPortFreeFn(p.port) {
 		return nil
 	}
+	if p.runtimeKind == RuntimeDocker {
+		// A UWAS that was killed leaves the app's container running on this
+		// port. startDocker removes it anyway; do it before giving up the port
+		// that routes and firewalls may name (F73136).
+		removeContainer(containerName(p.name))
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1423,11 +1429,11 @@ func detectCommand(runtimeName, workDir string) string {
 		}
 	case "python":
 		if _, err := osStatFn(filepath.Join(workDir, "manage.py")); err == nil {
-			return "python manage.py runserver 127.0.0.1:${PORT}"
+			return pythonCommand() + " manage.py runserver 127.0.0.1:${PORT}"
 		}
 		for _, f := range []string{"app.py", "main.py", "wsgi.py"} {
 			if _, err := osStatFn(filepath.Join(workDir, f)); err == nil {
-				return "python " + f
+				return pythonCommand() + " " + f
 			}
 		}
 		if _, err := osStatFn(filepath.Join(workDir, "requirements.txt")); err == nil {
@@ -1441,6 +1447,17 @@ func detectCommand(runtimeName, workDir string) string {
 		return "./main"
 	}
 	return ""
+}
+
+// pythonCommand names the installed interpreter: Debian and Ubuntu ship
+// python3 without a python command (F73133).
+func pythonCommand() string {
+	if _, err := exec.LookPath("python"); err != nil {
+		if _, err := exec.LookPath("python3"); err == nil {
+			return "python3"
+		}
+	}
+	return "python"
 }
 
 func detectNodePackageCommand(workDir string) string {

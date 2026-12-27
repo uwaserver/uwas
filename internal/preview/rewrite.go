@@ -18,8 +18,8 @@ type pair struct {
 // Rewriter maps the site's real origin to the preview origin (responses) and
 // back (requests). Only URL forms are rewritten: scheme://host, the
 // JSON-escaped scheme:\/\/host, the percent-encoded scheme%3A%2F%2Fhost and
-// protocol-relative //host. A bare host name in text (an e-mail address, a
-// sentence) is left alone.
+// protocol-relative //host, the first three also for WebSocket URLs. A bare
+// host name in text (an e-mail address, a sentence) is left alone.
 type Rewriter struct {
 	out   []pair
 	in    []pair
@@ -43,12 +43,15 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 			continue
 		}
 		seen[n] = true
-		for _, scheme := range []string{"https", "http"} {
+		// The preview has no certificate, so wss:// must become ws:// just as
+		// https:// becomes http:// (F73144).
+		for _, s := range [][2]string{{"https", "http"}, {"http", "http"}, {"wss", "ws"}, {"ws", "ws"}} {
+			scheme, plain := s[0], s[1]
 			rw.out = append(rw.out,
-				pair{[]byte(scheme + "://" + n), []byte("http://" + p), true, true},
-				pair{[]byte(scheme + `:\/\/` + n), []byte(`http:\/\/` + p), true, true},
-				pair{[]byte(scheme + "%3A%2F%2F" + n), []byte("http%3A%2F%2F" + p), true, true},
-				pair{[]byte(scheme + "%3a%2f%2f" + n), []byte("http%3A%2F%2F" + p), true, true},
+				pair{[]byte(scheme + "://" + n), []byte(plain + "://" + p), true, true},
+				pair{[]byte(scheme + `:\/\/` + n), []byte(plain + `:\/\/` + p), true, true},
+				pair{[]byte(scheme + "%3A%2F%2F" + n), []byte(plain + "%3A%2F%2F" + p), true, true},
+				pair{[]byte(scheme + "%3a%2f%2f" + n), []byte(plain + "%3A%2F%2F" + p), true, true},
 			)
 		}
 		rw.out = append(rw.out,
@@ -59,9 +62,9 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 		)
 	}
 
-	scheme := "http"
+	scheme, wsScheme := "http", "ws"
 	if realHTTPS {
-		scheme = "https"
+		scheme, wsScheme = "https", "wss"
 	}
 	// The preview name is a random token, so it is matched without a
 	// boundary check; the form with the port goes first.
@@ -78,6 +81,10 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 			pair{[]byte(`http:\/\/` + f), []byte(scheme + `:\/\/` + primary), false, false},
 			pair{[]byte("http%3A%2F%2F" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
 			pair{[]byte("http%3a%2f%2f" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("ws://" + f), []byte(wsScheme + "://" + primary), false, false},
+			pair{[]byte(`ws:\/\/` + f), []byte(wsScheme + `:\/\/` + primary), false, false},
+			pair{[]byte("ws%3A%2F%2F" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("ws%3a%2f%2f" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
 		)
 	}
 	for _, f := range forms {

@@ -374,6 +374,17 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	branch := req.GitBranch
+	if branch == "" {
+		branch = req.Branch
+	}
+	if err := h.storeFirstGitSource(name, apps.DeployConfig{
+		GitURL: req.GitURL, GitBranch: branch, BuildCmd: req.BuildCmd,
+		HealthPath: req.Health, SSHKeyPath: req.SSHKey, GitToken: req.GitToken,
+	}); err != nil {
+		h.deps.LogError("saving the git source after deploy failed", "app", name, "error", err)
+	}
+
 	h.deps.RecordAudit(r, "app.deploy", name+" @ "+commitSHA, true)
 	h.recordHistory(name, DeployHistoryEntry{
 		Source: "manual", StartedAt: startedAt, Finished: time.Now(),
@@ -386,6 +397,43 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		OK: true, CommitSHA: commitSHA, Message: "deployed successfully",
 		Log: logBuf.String(), LogTail: tailString(logBuf.String(), 2048),
 	})
+}
+
+// storeFirstGitSource keeps the git settings of the first successful manual
+// deploy for the webhook, which otherwise answers "run /deploy first" forever
+// (F73135). An app that already has a source is left alone: there the request's
+// values are one-off overrides (F66001).
+func (h *Handler) storeFirstGitSource(name string, used apps.DeployConfig) error {
+	if used.GitURL == "" {
+		return nil
+	}
+	store := h.deps.AppsManager().Store()
+	cur, err := store.Get(name) // as stored now, not the pre-deploy snapshot
+	if err != nil {
+		return err
+	}
+	if cur == nil || cur.Deploy.GitURL != "" {
+		return nil
+	}
+	for _, f := range []struct {
+		dst *string
+		val string
+	}{
+		{&cur.Deploy.GitURL, used.GitURL},
+		{&cur.Deploy.GitBranch, used.GitBranch},
+		{&cur.Deploy.BuildCmd, used.BuildCmd},
+		{&cur.Deploy.HealthPath, used.HealthPath},
+		{&cur.Deploy.SSHKeyPath, used.SSHKeyPath},
+		{&cur.Deploy.GitToken, used.GitToken},
+	} {
+		if f.val != "" {
+			*f.dst = f.val
+		}
+	}
+	if err := h.deps.ValidateDeployConfig(cur); err != nil {
+		return err
+	}
+	return store.Save(cur)
 }
 
 func wantsDeployStream(r *http.Request) bool {
@@ -456,8 +504,19 @@ func appForPreflightResponse(a *apps.App) *apps.App {
 		Name:        a.Name,
 		WorkDir:     a.WorkDir,
 		AutoRestart: a.AutoRestart,
-		Docker:      a.Docker,
-		Port:        a.Port,
+		// Without build args and extra args, as the app endpoints answer: they
+		// can carry secrets (F73139).
+		Docker: apps.DockerSpec{
+			Image: a.Docker.Image,
+			Build: apps.DockerBuild{
+				Context:    a.Docker.Build.Context,
+				Dockerfile: a.Docker.Build.Dockerfile,
+				Target:     a.Docker.Build.Target,
+			},
+			ContainerPort: a.Docker.ContainerPort,
+			Volumes:       append([]string(nil), a.Docker.Volumes...),
+		},
+		Port: a.Port,
 		Deploy: apps.DeployConfig{
 			GitURL:        a.Deploy.GitURL,
 			GitBranch:     a.Deploy.GitBranch,

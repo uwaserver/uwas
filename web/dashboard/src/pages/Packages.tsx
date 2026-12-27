@@ -14,6 +14,15 @@ function installingLabel(pkg: PackageInfo): string {
   return pkg.id === 'docker-compose' ? 'Fixing...' : 'Installing...';
 }
 
+// The error of a failed install/remove task, or '' while it runs, when it is
+// done, or when the task list cannot be read (the next poll asks again).
+async function taskFailure(id?: string): Promise<string> {
+  if (!id) return '';
+  const tasks = await fetchTasks().catch(() => []);
+  const task = tasks?.find(t => t.id === id);
+  return task?.status === 'error' ? task.error || 'unknown error' : '';
+}
+
 export default function Packages() {
   const { confirmAction } = useConfirm();
   const [packages, setPackages] = useState<PackageInfo[]>([]);
@@ -79,16 +88,21 @@ export default function Packages() {
     setActing(pkg.id);
     setError(''); setSuccess('');
     try {
-      await installPackage(pkg.id);
+      const { task_id } = await installPackage(pkg.id);
       if (!aliveRef.current) return; // unmounted mid-install: cleanup already ran
       setSuccess(`Installing ${pkg.name}...`);
       clearInterval(pollRef.current);
       clearTimeout(timeoutRef.current);
-      pollRef.current = setInterval(async () => {
+      const poll = pollRef.current = setInterval(async () => {
         try {
           const all = await fetchPackages();
           const updated = (all ?? []).find(p => p.id === pkg.id);
-          if (updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} installed!`); load(); }
+          if (updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} installed!`); load(); return; }
+          const failure = await taskFailure(task_id);
+          // A late answer must not stop the poll of a newer action.
+          if (!failure || !aliveRef.current || pollRef.current !== poll) return;
+          clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
+          setError(`Install of ${pkg.name} failed: ${failure}`);
         } catch { clearInterval(pollRef.current); setActing(''); }
       }, 3000);
       // After 120s give up — but tell the user instead of going silent.
@@ -104,16 +118,21 @@ export default function Packages() {
     setActing(pkg.id + '-rm');
     setError(''); setSuccess('');
     try {
-      await removePackage(pkg.id);
+      const { task_id } = await removePackage(pkg.id);
       if (!aliveRef.current) return; // unmounted mid-remove: cleanup already ran
       setSuccess(`Removing ${pkg.name}...`);
       clearInterval(pollRef.current);
       clearTimeout(timeoutRef.current);
-      pollRef.current = setInterval(async () => {
+      const poll = pollRef.current = setInterval(async () => {
         try {
           const all = await fetchPackages();
           const updated = (all ?? []).find(p => p.id === pkg.id);
-          if (!updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} removed.`); load(); }
+          if (!updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} removed.`); load(); return; }
+          const failure = await taskFailure(task_id);
+          // A late answer must not stop the poll of a newer action.
+          if (!failure || !aliveRef.current || pollRef.current !== poll) return;
+          clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
+          setError(`Remove of ${pkg.name} failed: ${failure}`);
         } catch { clearInterval(pollRef.current); setActing(''); }
       }, 3000);
       timeoutRef.current = setTimeout(() => {

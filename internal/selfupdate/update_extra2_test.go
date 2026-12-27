@@ -83,7 +83,7 @@ func TestRestartSelf_LinuxDefaultSystemctlFails(t *testing.T) {
 		return fmt.Errorf("injected exec error")
 	}
 
-	err := RestartSelf()
+	err := RestartSelf(nil)
 	if err == nil {
 		t.Fatal("expected error when both systemctl and exec fallback fail")
 	}
@@ -110,7 +110,7 @@ func TestRestartSelf_NonLinuxDefault(t *testing.T) {
 		return fmt.Errorf("injected exec error")
 	}
 
-	err := RestartSelf()
+	err := RestartSelf(nil)
 	if err == nil {
 		t.Fatal("expected error when syscall.Exec fails")
 	}

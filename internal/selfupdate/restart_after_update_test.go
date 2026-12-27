@@ -41,7 +41,7 @@ func TestRestartAfterUpdateHelper(t *testing.T) {
 			t.Fatalf("update %d: %v", i+1, err)
 		}
 	}
-	if err := RestartSelf(); err != nil {
+	if err := RestartSelf(nil); err != nil {
 		t.Fatalf("RestartSelf: %v", err)
 	}
 	t.Logf("EXEC_PATH=%s", execPath)

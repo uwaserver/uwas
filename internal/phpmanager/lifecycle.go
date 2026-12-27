@@ -1,9 +1,11 @@
 package phpmanager
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -89,7 +91,7 @@ func GetUpdateInfo(phpVersion string) InstallInfo {
 			fmt.Sprintf("-systemctl try-restart php%s-fpm", short),
 		}
 		info.Notes = "Upgrades only the installed php" + short + "-* packages; php-fpm is restarted if it is running."
-	case "centos", "rhel", "rocky", "alma":
+	case "centos", "rhel", "rocky", "almalinux", "alma":
 		info.Commands = []string{
 			fmt.Sprintf("dnf upgrade -y php%s-php*", nodot),
 			fmt.Sprintf("-systemctl try-restart php%s-php-fpm", nodot),
@@ -136,7 +138,7 @@ func GetUninstallInfo(phpVersion string, purge bool) InstallInfo {
 			fmt.Sprintf("apt-get %s -y %s", verb, strings.Join(pkgs, " ")),
 			"apt-get autoremove -y",
 		}
-	case "centos", "rhel", "rocky", "alma":
+	case "centos", "rhel", "rocky", "almalinux", "alma":
 		info.Commands = []string{
 			fmt.Sprintf("-systemctl stop php%s-php-fpm", nodot),
 			fmt.Sprintf("dnf remove -y php%s-php*", nodot),
@@ -233,10 +235,55 @@ func (m *Manager) Branches() []Branch {
 	return out
 }
 
+// RestartBranchWorkers restarts the running workers UWAS started for one PHP
+// branch, so they run the build a package update has just installed: the
+// package only restarts the distribution's own php-fpm (F73123). Domains on
+// that shared php-fpm and stopped domains are left alone.
+func (m *Manager) RestartBranchWorkers(branch string) error {
+	branch = shortVersion(branch)
+	var shared, domains []string
+	m.processes.Range(func(key, val any) bool {
+		if v, ok := key.(string); ok && shortVersion(v) == branch {
+			if info, ok := val.(*processInfo); ok && info != nil && info.cmd != nil {
+				shared = append(shared, v)
+			}
+		}
+		return true
+	})
+	m.domainMu.RLock()
+	for domain, inst := range m.domainMap {
+		if shortVersion(inst.version) == branch && inst.proc != nil && inst.proc.cmd != nil {
+			domains = append(domains, domain)
+		}
+	}
+	m.domainMu.RUnlock()
+	sort.Strings(domains)
+	var errs []error
+	for _, v := range shared {
+		if err := m.RestartFPM(v); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for _, d := range domains {
+		if err := m.RestartDomain(d); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // SetInstallationsForTesting replaces the detected installations. It exists so
 // other packages' tests can exercise handlers without PHP binaries on disk.
 func (m *Manager) SetInstallationsForTesting(installs []PHPInstall) {
 	m.mu.Lock()
 	m.installations = installs
 	m.mu.Unlock()
+}
+
+// SetCandidatePathsForTesting replaces the places Detect looks for PHP binaries
+// and returns the restore function, for other packages' tests.
+func SetCandidatePathsForTesting(patterns ...string) (restore func()) {
+	orig := candidatePathsFunc
+	candidatePathsFunc = func() []string { return patterns }
+	return func() { candidatePathsFunc = orig }
 }

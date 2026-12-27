@@ -155,11 +155,12 @@ func AddSSHKeyForWebDir(webDir, hostname, pubKey string) error {
 		return fmt.Errorf("write SSH key: %w", err)
 	}
 
-	// Fix ownership
-	if err := chown(sshDir, username, username); err != nil {
+	// Fix ownership. The account's login group is www-data (useradd -g); there
+	// is no group named after the account, and chown refused one (F73120).
+	if err := chown(sshDir, username, ""); err != nil {
 		return fmt.Errorf("chown %s: %w", sshDir, err)
 	}
-	if err := chown(authKeys, username, username); err != nil {
+	if err := chown(authKeys, username, ""); err != nil {
 		return fmt.Errorf("chown %s: %w", authKeys, err)
 	}
 
@@ -257,7 +258,7 @@ func replaceAuthKeys(path string, content []byte, username string) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if err := chown(path, username, username); err != nil {
+	if err := chown(path, username, ""); err != nil {
 		return fmt.Errorf("chown %s: %w", path, err)
 	}
 	return nil

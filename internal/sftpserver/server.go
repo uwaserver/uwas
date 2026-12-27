@@ -644,7 +644,13 @@ func (sess *sftpSession) mkdirEntry(safe string) error {
 	if err != nil {
 		return err
 	}
-	return rh.Mkdir(rel, 0755)
+	if err := rh.Mkdir(rel, 0755); err != nil {
+		return err
+	}
+	if uid, gid, ok := contentOwnerFn(rh); ok {
+		_ = lchownFn(rh, rel, uid, gid)
+	}
+	return nil
 }
 
 func (sess *sftpSession) newHandle(h *openHandle) string {
@@ -1067,7 +1073,7 @@ func (sess *sftpSession) handleOpen(id uint32, payload []byte) {
 		sess.sendStatus(id, sshFXNoSuchFile, err.Error())
 		return
 	}
-	f, err := rh.OpenFile(rel, flags|noFollowFlag|nonBlockFlag, 0644)
+	f, err := openOwned(rh, rel, flags|noFollowFlag|nonBlockFlag)
 	if err != nil {
 		sess.sendStatus(id, sshFXNoSuchFile, err.Error())
 		return

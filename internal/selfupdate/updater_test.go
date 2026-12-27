@@ -1178,7 +1178,7 @@ func TestRestartSelf_NonLinuxExecSucceeds(t *testing.T) {
 	// lets us exercise the trailing `return nil` branch.
 	syscallExecFn = func(exe string, args []string, env []string) error { return nil }
 
-	if err := RestartSelf(); err != nil {
+	if err := RestartSelf(nil); err != nil {
 		t.Fatalf("RestartSelf() error = %v, want nil", err)
 	}
 }
@@ -1190,7 +1190,7 @@ func TestRestartSelf_ExecutableError(t *testing.T) {
 		return "", fmt.Errorf("injected executable error")
 	}
 
-	err := RestartSelf()
+	err := RestartSelf(nil)
 	if err == nil {
 		t.Fatal("expected error for executable failure")
 	}
@@ -1211,7 +1211,7 @@ func TestRestartSelf_NonLinux(t *testing.T) {
 		return fmt.Errorf("injected exec error")
 	}
 
-	err := RestartSelf()
+	err := RestartSelf(nil)
 	if err == nil {
 		t.Fatal("expected fallback exec error")
 	}
@@ -1240,7 +1240,7 @@ func TestRestartSelf_LinuxUsesNonBlockingSystemctl(t *testing.T) {
 		return nil
 	}
 
-	if err := RestartSelf(); err != nil {
+	if err := RestartSelf(nil); err != nil {
 		t.Fatalf("RestartSelf() error = %v", err)
 	}
 	if !calledSystemctl {
@@ -1261,7 +1261,7 @@ func TestRestartSelf_LinuxFallsBackAfterSystemctlError(t *testing.T) {
 		return fmt.Errorf("injected exec error")
 	}
 
-	err := RestartSelf()
+	err := RestartSelf(nil)
 	if err == nil {
 		t.Fatal("expected fallback exec error")
 	}

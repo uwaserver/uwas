@@ -88,6 +88,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	h.deps.LogInfo("starting PHP update", "versions", name)
 	task := h.deps.TaskSubmit("php", name, "update", func(appendOutput func(string)) error {
 		var firstErr error
+		var updated []string
 		for _, v := range targets {
 			appendOutput("== PHP " + v + " ==\n")
 			output, err := h.deps.PhpRunUpdate(v)
@@ -97,9 +98,20 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				if firstErr == nil {
 					firstErr = fmt.Errorf("PHP %s: %w", v, err)
 				}
+				continue
 			}
+			updated = append(updated, v)
 		}
 		_ = mgr.Detect() // re-probe so versions and advisories reflect the new binaries
+		for _, v := range updated {
+			if err := mgr.RestartBranchWorkers(v); err != nil {
+				h.deps.LogError("PHP workers not restarted after update", "version", v, "error", err)
+				appendOutput(fmt.Sprintf("PHP %s: some workers could not be restarted: %v\n", v, err))
+				if firstErr == nil {
+					firstErr = fmt.Errorf("PHP %s updated, but workers could not be restarted: %w", v, err)
+				}
+			}
+		}
 		return firstErr
 	})
 	jsonResponse(w, map[string]any{"status": "started", "task_id": task.ID, "versions": targets})

@@ -417,6 +417,7 @@ func TestDetectCommandAllRuntimes(t *testing.T) {
 		}
 	})
 	t.Run("python", func(t *testing.T) {
+		t.Setenv("PATH", "") // the host may have python3 only (F73133)
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "manage.py"), []byte("#"), 0644); err != nil {
 			t.Fatal(err)

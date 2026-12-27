@@ -176,7 +176,7 @@ func GetInstallInfo(phpVersion string) InstallInfo {
 			}
 		}
 
-	case "centos", "rhel", "rocky", "alma":
+	case "centos", "rhel", "rocky", "almalinux", "alma":
 		// RunInstall executes commands without a shell (strings.Fields), so
 		// `$(rpm -E %{rhel})` was never expanded — and its internal spaces even
 		// split the URL across args, so the remi-release install always failed.
@@ -247,7 +247,8 @@ func RunInstall(phpVersion string) (string, error) {
 	if !SupportedBranch(phpVersion) {
 		return "", fmt.Errorf("PHP %s is end-of-life or invalid; only 8.2 and newer can be installed", phpVersion)
 	}
-	return runCommands(GetInstallInfo(phpVersion).Commands)
+	// A plan of comments only (unsupported distribution) installs nothing (F73124).
+	return runPlan(GetInstallInfo(phpVersion).Commands)
 }
 
 // runCommands executes a command plan without a shell. Lines starting with

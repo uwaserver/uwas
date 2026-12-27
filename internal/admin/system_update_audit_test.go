@@ -45,7 +45,7 @@ func TestSelfUpdateSuccessIsAudited(t *testing.T) {
 	restarted := make(chan struct{}, 1)
 	origRestart := restartSelfFn
 	t.Cleanup(func() { restartSelfFn = origRestart })
-	restartSelfFn = func() error { restarted <- struct{}{}; return nil }
+	restartSelfFn = func(func() func()) error { restarted <- struct{}{}; return nil }
 
 	rec := httptest.NewRecorder()
 	s.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/system/update", nil))

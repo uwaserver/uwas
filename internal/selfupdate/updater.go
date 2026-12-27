@@ -408,7 +408,12 @@ func runningExecutable() (string, error) {
 
 // RestartSelf replaces the current process with a fresh exec of the same binary.
 // On systemd it asks the manager to restart asynchronously. On bare metal it re-execs.
-func RestartSelf() error {
+//
+// beforeExec, when not nil, runs right before that re-exec, which ends this
+// process without any shutdown: child processes in their own process groups
+// would go on running, unknown to the new image (F73137). The function it
+// returns undoes it if the exec fails.
+func RestartSelf(beforeExec func() (undo func())) error {
 	exe, err := runningExecutable()
 	if err != nil {
 		return fmt.Errorf("find executable: %w", err)
@@ -426,7 +431,12 @@ func RestartSelf() error {
 	}
 
 	// Fallback: re-exec self with same args
+	undo := func() {}
+	if beforeExec != nil {
+		undo = beforeExec()
+	}
 	if err := syscallExecFn(exe, os.Args, os.Environ()); err != nil {
+		undo()
 		if systemctlErr != nil {
 			return fmt.Errorf("%v; fallback exec: %w", systemctlErr, err)
 		}

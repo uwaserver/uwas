@@ -8,7 +8,7 @@ import {
 import FeatureBanner from '@/components/FeatureBanner';
 import { usePolling } from '@/hooks/usePolling';
 
-function timeAgo(iso: string): string {
+function timeAgo(iso = ''): string {
   const t = new Date(iso).getTime();
   // Date constructed from "" / "invalid" / undefined yields NaN, which
   // would otherwise cascade into "NaNm ago" in the table.

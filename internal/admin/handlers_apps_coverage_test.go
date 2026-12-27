@@ -447,13 +447,11 @@ func TestHandleAppRestartNotFound(t *testing.T) {
 }
 
 // TestHandleAppRestartDisabled restarts an app with Disabled=true.
-// The handler clears Disabled via Store().Save() but does NOT call
-// Register(), so the in-memory state still has Disabled=true.
-// Restart() -> Start() checks the in-memory flag and returns
-// "disabled". This is a known behavioral gap (the handler should
-// call Register, not just Save).
+// The handler clears the flag on disk and in the manager, so the app starts
+// (F73132; it used to answer 409 "is disabled").
 func TestHandleAppRestartDisabled(t *testing.T) {
 	s := appTestServer(t)
+	t.Cleanup(func() { s.appsMgr.StopAll() })
 	registerApp(t, s, &apps.App{
 		Name:     "rester",
 		Runtime:  apps.RuntimeCustom,
@@ -465,8 +463,8 @@ func TestHandleAppRestartDisabled(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/apps/rester/restart", nil)
 	s.mux.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("status = %d, want 409, body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
 	}
 	var resp map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {

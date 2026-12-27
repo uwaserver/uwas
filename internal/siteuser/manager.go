@@ -411,7 +411,7 @@ func userExists(username string) bool {
 // symlink a tenant planted at path after the privileged write (F6200): the
 // tenant owns the directories these files live in, and without -h root would
 // hand the link's target (root's own authorized_keys, a credential file) to the
-// tenant.
+// tenant. An empty group means the user's login group.
 func chown(path, user, group string) error {
 	return execCommandFn("chown", "-h", user+":"+group, path).Run()
 }
@@ -448,6 +448,22 @@ func chmodDir(path, mode string) error {
 	return execCommandFn("chmod", mode, path).Run()
 }
 
+// sftpSubsystem returns the command of an active "Subsystem sftp" line. sshd
+// takes keywords in any case, any blanks between the words and an optional "="
+// after the keyword; a second such line stops sshd up to 9.x from starting
+// ("Subsystem 'sftp' already defined"), so every spelling counts (F73121).
+func sftpSubsystem(line string) (command string, ok bool) {
+	f := strings.Fields(strings.Replace(line, "=", " ", 1))
+	if len(f) < 3 || !strings.EqualFold(f[0], "Subsystem") || strings.Trim(f[1], `"`) != "sftp" {
+		return "", false
+	}
+	return strings.Join(f[2:], " "), true
+}
+
+func isInternalSFTP(command string) bool {
+	return strings.HasPrefix(strings.Trim(command, `"`), "internal-sftp")
+}
+
 // ensureSFTPConfig ensures sshd is configured for chroot SFTP and adds a Match block.
 func ensureSFTPConfig(username, chrootDir string, startDirs ...string) error {
 	// sshdMu serializes the read-modify-write of sshd_config: concurrent
@@ -469,42 +485,49 @@ func ensureSFTPConfig(username, chrootDir string, startDirs ...string) error {
 	changed := false
 
 	// Ensure Subsystem sftp uses internal-sftp (required for ChrootDirectory)
-	if !strings.Contains(content, "Subsystem sftp internal-sftp") {
-		// Comment out existing Subsystem sftp line and add correct one
-		lines := strings.Split(content, "\n")
-		var newLines []string
-		foundSubsystem := false
-		for _, line := range lines {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "Subsystem") && strings.Contains(trimmed, "sftp") && !strings.Contains(trimmed, "internal-sftp") {
-				newLines = append(newLines, "# "+line+" # disabled by UWAS")
-				newLines = append(newLines, "Subsystem sftp internal-sftp")
-				foundSubsystem = true
-			} else {
-				newLines = append(newLines, line)
-			}
+	lines := strings.Split(content, "\n")
+	hasInternal := false
+	for _, line := range lines {
+		if cmd, ok := sftpSubsystem(line); ok && isInternalSFTP(cmd) {
+			hasInternal = true
+			break
 		}
-		if !foundSubsystem {
-			// No Subsystem sftp line at all — insert before the first Match block
-			// (OpenSSH rejects Subsystem inside a Match block), or at EOF.
-			insertAt := len(newLines)
-			for i, line := range newLines {
-				if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "match ") {
-					insertAt = i
-					break
-				}
-			}
-			added := []string{"# Added by UWAS for chroot SFTP", "Subsystem sftp internal-sftp"}
-			if insertAt == len(newLines) {
-				newLines = append(newLines, append([]string{""}, added...)...)
-			} else {
-				tail := append([]string{}, newLines[insertAt:]...)
-				newLines = append(append(newLines[:insertAt], added...), tail...)
-			}
+	}
+	// Comment out other Subsystem sftp lines; the first one is replaced.
+	var newLines []string
+	for _, line := range lines {
+		cmd, ok := sftpSubsystem(line)
+		if !ok || isInternalSFTP(cmd) {
+			newLines = append(newLines, line)
+			continue
 		}
-		content = strings.Join(newLines, "\n")
+		newLines = append(newLines, "# "+line+" # disabled by UWAS")
+		if !hasInternal {
+			newLines = append(newLines, "Subsystem sftp internal-sftp")
+			hasInternal = true
+		}
 		changed = true
 	}
+	if !hasInternal {
+		// No Subsystem sftp line at all — insert before the first Match block
+		// (OpenSSH rejects Subsystem inside a Match block), or at EOF.
+		insertAt := len(newLines)
+		for i, line := range newLines {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "match ") {
+				insertAt = i
+				break
+			}
+		}
+		added := []string{"# Added by UWAS for chroot SFTP", "Subsystem sftp internal-sftp"}
+		if insertAt == len(newLines) {
+			newLines = append(newLines, append([]string{""}, added...)...)
+		} else {
+			tail := append([]string{}, newLines[insertAt:]...)
+			newLines = append(append(newLines[:insertAt], added...), tail...)
+		}
+		changed = true
+	}
+	content = strings.Join(newLines, "\n")
 
 	if _, err := sshdPathArg(chrootDir); err != nil {
 		return err

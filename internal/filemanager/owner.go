@@ -17,6 +17,10 @@ var (
 	lchownFn    = func(r *os.Root, name string, uid, gid int) error { return r.Lchown(name, uid, gid) }
 )
 
+// NewContentOwner is newContentOwner for the built-in SFTP server, whose uploads
+// land in the same trees.
+func NewContentOwner(root *os.Root) (uid, gid int, ok bool) { return newContentOwner(root) }
+
 // newContentOwner reports the owner new files and directories created through
 // the panel must have, and whether the hand-over applies at all.
 //

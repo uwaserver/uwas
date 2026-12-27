@@ -74,8 +74,9 @@ export default function Migration() {
       }
       setStep('done');
     } catch (e) {
+      // There is no result to show: back to the form, inputs kept, for a retry.
       setError((e as Error).message);
-      setStep('done');
+      setStep('form');
     }
   };
 
@@ -114,6 +115,10 @@ export default function Migration() {
           <Upload size={14} /> cPanel Import
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
+      )}
 
       {/* cPanel Import tab */}
       {tab === 'cpanel' && (
@@ -205,10 +210,6 @@ export default function Migration() {
 
       {tab === 'ssh' && <>
       {/* SSH migration content below */}
-
-      {error && (
-        <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
-      )}
 
       {/* Running state */}
       {step === 'running' && (

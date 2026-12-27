@@ -98,11 +98,42 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	// process is still the old one, so we log loudly to surface the situation.
 	go func() {
 		time.Sleep(500 * time.Millisecond) // let response flush
-		if err := restartSelfFn(); err != nil {
+		if err := restartSelfFn(s.stopChildrenForExec); err != nil {
 			s.logger.Error("UWAS auto-restart failed after self-update", "error", err.Error(),
 				"hint", "new binary is installed; restart manually: 'sudo systemctl restart uwas' or 'sudo uwas restart'")
 		}
 	}()
+}
+
+// stopChildrenForExec stops the app and PHP processes, as a shutdown does,
+// before UWAS replaces itself without systemd; the new image starts its own
+// (F73137). The returned function starts them again when that failed.
+func (s *Server) stopChildrenForExec() func() {
+	var domains []string
+	if s.appsMgr != nil {
+		s.appsMgr.StopAll()
+	}
+	if s.phpMgr != nil {
+		for _, inst := range s.phpMgr.GetDomainInstances() {
+			if inst.Running {
+				domains = append(domains, inst.Domain)
+				if err := s.phpMgr.StopDomain(inst.Domain); err != nil {
+					s.logger.Warn("failed to stop PHP", "domain", inst.Domain, "error", err)
+				}
+			}
+		}
+		s.phpMgr.StopAll()
+	}
+	return func() {
+		if s.appsMgr != nil {
+			s.appsMgr.StartAll()
+		}
+		for _, d := range domains {
+			if err := s.phpMgr.StartDomain(d); err != nil {
+				s.logger.Error("failed to start PHP again", "domain", d, "error", err)
+			}
+		}
+	}
 }
 
 // ============ System Services ============

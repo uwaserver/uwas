@@ -319,8 +319,8 @@ func TestRunInstallCommentCommands(t *testing.T) {
 	}
 
 	output, err := RunInstall("8.3")
-	if err != nil {
-		t.Fatalf("RunInstall: %v", err)
+	if err == nil {
+		t.Fatal("RunInstall reported success for a plan that installs nothing (F73124)")
 	}
 	if !strings.Contains(output, "# Could not detect") {
 		t.Errorf("expected comment in output: %s", output)

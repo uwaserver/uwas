@@ -33,6 +33,9 @@ func runStep(ctx context.Context, wd, name string, args []string, out LogSink, e
 	out.WriteString(fmt.Sprintf("\n$ %s %s\n", name, redactCommandArgs(args)))
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = wd
+	if name == "git" {
+		env = GitWorkDirEnv(env, wd)
+	}
 	if env != nil {
 		cmd.Env = env
 	}
@@ -45,9 +48,30 @@ func runStep(ctx context.Context, wd, name string, args []string, out LogSink, e
 	return err
 }
 
+// GitWorkDirEnv returns env (nil = the process environment) with git's search
+// for a repository ending at workDir. By default git also looks in the parent
+// directories, so for a work dir inside another checkout, fetch, reset and the
+// rollback acted on that outer repository (F73130).
+func GitWorkDirEnv(env []string, workDir string) []string {
+	if workDir == "" {
+		return env // clone: no repository to look for
+	}
+	abs, err := filepath.Abs(workDir)
+	if err != nil {
+		return env
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	return setEnv(env, "GIT_CEILING_DIRECTORIES", filepath.Dir(abs))
+}
+
 func runOutput(ctx context.Context, wd, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = wd
+	if name == "git" {
+		cmd.Env = GitWorkDirEnv(nil, wd)
+	}
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -225,6 +249,12 @@ func runDeployCore(
 
 	gitDir := filepath.Join(def.WorkDir, ".git")
 	if _, statErr := os.Stat(gitDir); os.IsNotExist(statErr) {
+		// The demo written when the app was created is a placeholder: it gives
+		// way to the first deploy (F73134).
+		demo, err := apps.RemoveUntouchedDemo(def)
+		if err != nil {
+			return err
+		}
 		if entries, err := os.ReadDir(def.WorkDir); err == nil && len(entries) > 0 {
 			return fmt.Errorf("workdir %s already contains files but is not a git repo — clear it first or set git_url to match the existing repo", def.WorkDir)
 		}
@@ -234,6 +264,10 @@ func runDeployCore(
 		}
 		args = append(args, "--depth", "50", cloneURL, def.WorkDir)
 		if err := runStep(ctx, "", "git", args, logBuf, gitEnv); err != nil {
+			if demo {
+				restored := *def // ScaffoldDemo may set Command
+				_, _ = apps.ScaffoldDemo(&restored)
+			}
 			return fmt.Errorf("git clone failed: %w", err)
 		}
 	} else {
@@ -889,6 +923,11 @@ func LoadDeployHistoryExported(root, name string) []DeployHistoryEntry {
 }
 func RunDeployCoreExported(ctx context.Context, def *apps.App, gitURL, branch, buildCmd, sshKeyPath, gitToken string, extraEnv map[string]string, logBuf LogSink) error {
 	return runDeployCore(ctx, def, gitURL, branch, buildCmd, sshKeyPath, gitToken, extraEnv, logBuf)
+}
+
+// RunAppBuild runs the app's build step in its work dir.
+func RunAppBuild(ctx context.Context, def *apps.App, buildCmd string, extraEnv map[string]string, logBuf LogSink) error {
+	return runAppBuild(ctx, def, buildCmd, extraEnv, logBuf)
 }
 func VerifyWebhookSignature(r *http.Request, body []byte, secret string) bool {
 	return verifyWebhookSignature(r, body, secret)

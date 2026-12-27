@@ -805,8 +805,8 @@ export const updateBackupSchedule = (schedule: Partial<BackupSchedule>) =>
 export interface UnknownDomainEntry {
   host: string;
   hits: number;
-  first_seen: string;
-  last_seen: string;
+  first_seen?: string; // absent for a blocked host that sent no request since the server started
+  last_seen?: string;
   blocked: boolean;
 }
 
@@ -1339,9 +1339,9 @@ export interface PackageInfo {
 export const fetchPackages = () =>
   fetchAllPages<PackageInfo>('/api/v1/packages');
 export const installPackage = (id: string) =>
-  api<{ status: string; package: string }>('/api/v1/packages/install', { method: 'POST', body: JSON.stringify({ id }) });
+  api<{ status: string; package: string; task_id?: string }>('/api/v1/packages/install', { method: 'POST', body: JSON.stringify({ id }) });
 export const removePackage = (id: string) =>
-  api<{ status: string; package: string }>('/api/v1/packages/install', { method: 'POST', body: JSON.stringify({ id, action: 'remove' }) });
+  api<{ status: string; package: string; task_id?: string }>('/api/v1/packages/install', { method: 'POST', body: JSON.stringify({ id, action: 'remove' }) });
 
 // ── Setup wizard ────────────────────────────────────
 export interface SetupInstallItem {

@@ -143,7 +143,7 @@ func (m *Manager) StartFPM(version, listenAddr string) error {
 		// Only clear the slot if it still holds OUR entry — after RestartFPM the
 		// map may already hold the replacement process, and deleting that would
 		// allow duplicate daemons for the same version.
-		m.processes.CompareAndDelete(version, info)
+		m.forgetProcess(info)
 		if err != nil {
 			m.logger.Warn("PHP-CGI exited", "version", version, "error", err)
 		} else {
@@ -249,7 +249,7 @@ pm.max_requests = 500
 		err := cmd.Wait()
 		_ = killProcessGroup(cmd) // leftover pool children of a dead master (F15101)
 		// Ownership guard — see startFPM: never delete a replacement entry.
-		m.processes.CompareAndDelete(version, info)
+		m.forgetProcess(info)
 		if err != nil {
 			m.logger.Warn("PHP-FPM exited", "version", version, "error", err)
 		}

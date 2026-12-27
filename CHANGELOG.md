@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Deploy: a failed deploy of an app whose work dir lies inside another Git checkout no longer runs `git reset --hard` in, or changes the origin of, that outer repository (F73130).
+- PHP: updating a version from the panel or CLI restarts the workers UWAS started; dedicated pools and php-cgi kept running the old build while the panel showed the new version (F73123).
+- The deploy preflight answer no longer includes Docker build args and extra args, which can hold secrets (F73139).
+- Audit log: creating and deleting SFTP accounts and adding and removing SSH keys are recorded (F73126).
+
+### Fixed
+
+- SFTP accounts: adding or removing an SSH key works; it always failed on a group that does not exist and left a key file sshd could not use (F73120).
+- SFTP accounts: creating one no longer adds a second `Subsystem sftp` line to `sshd_config` when the existing line uses tabs, other spacing or another case; OpenSSH before 10 refuses to start with two (F73121).
+- Built-in SFTP server: new files and directories get the site's owner and group, as in the file manager, instead of staying root's (F73127).
+- PHP: a shared worker started by UWAS can still be seen, stopped and restarted after a patch update (F73122); installing on an unsupported distribution fails instead of reporting success (F73124); AlmaLinux is recognised (F73125).
+- Deploy: the automatic rollback rebuilds the previous version before restarting it; it ran the failed version's build output (F73131).
+- Deploy: the first Git deploy replaces the demo files UWAS wrote, if they are unchanged (F73134), and the first successful manual deploy stores its Git settings, including a given token or key path, so the webhook works (F73135).
+- Apps: Restart starts a stopped app instead of answering 409 (F73132); auto-detected Python apps use `python3` where there is no `python` (F73133); a Docker app keeps its port when its own leftover container holds it (F73136).
+- Self-update without systemd stops the app and PHP processes first; the old ones ran on next to the new ones (F73137).
+- WordPress: "Reinstall" downloads the core files again when WP-CLI is present; it did nothing on an up-to-date site (F73138).
+- Site previews: the site's `wss://` URLs become `ws://`, so WebSocket pages work in a preview (F73144).
+- DNS check: internationalized and `host:port` domains are looked up by their real DNS name (F73145).
+- Dashboard, Migration: a failed cPanel import shows its error (F73140); a rejected SSH migration returns to the filled-in form with the reason (F73141).
+- Dashboard, Packages: a failed install or remove shows the server's error instead of waiting two minutes (F73142).
+- Dashboard, Unknown Domains: blocked hosts stay listed, and can be unblocked, after a restart; the API omits `first_seen` and `last_seen` for one without requests since (F73143).
+
 ## [0.11.47] - 2026-12-27
 
 ### Security

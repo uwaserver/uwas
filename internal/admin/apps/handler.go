@@ -690,8 +690,10 @@ func (h *Handler) Restart(w http.ResponseWriter, r *http.Request) {
 	}
 	if existing.Disabled {
 		existing.Disabled = false
-		if err := mgr.Store().Save(existing); err != nil {
-			jsonError(w, "failed to persist app state: "+err.Error(), http.StatusInternalServerError)
+		// Register, as Start does: saving alone left the manager's own copy
+		// disabled, and it refused the start (F73132).
+		if err := mgr.Register(existing); err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 	}

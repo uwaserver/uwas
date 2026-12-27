@@ -490,9 +490,11 @@ func (s *Server) handleSSHKeyAdd(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := siteuser.AddSSHKeyForWebDir(root, identity, req.PublicKey); err != nil {
+		s.recordAuditR(r, "ssh.keys.add", domain+": "+err.Error(), false)
 		jsonError(w, err.Error(), siteUserErrStatus(err))
 		return
 	}
+	s.recordAuditR(r, "ssh.keys.add", domain, true)
 	s.logger.Info("SSH key added", "target", domain, "identity", identity)
 	jsonResponse(w, map[string]string{"status": "added"})
 }
@@ -537,8 +539,10 @@ func (s *Server) handleSSHKeyDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := siteuser.RemoveSSHKeyForWebDir(root, identity, req.Fingerprint); err != nil {
+		s.recordAuditR(r, "ssh.keys.delete", domain+": "+err.Error(), false)
 		jsonError(w, err.Error(), siteUserErrStatus(err))
 		return
 	}
+	s.recordAuditR(r, "ssh.keys.delete", domain, true)
 	jsonResponse(w, map[string]string{"status": "removed"})
 }

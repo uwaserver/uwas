@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/serverip"
 )
 
@@ -112,6 +113,12 @@ type Result struct {
 // Check performs DNS lookups for a domain and compares with server IPs.
 func Check(domain string) Result {
 	r := Result{Domain: domain}
+	// The configured spelling may be an IDN or carry a port; the resolver
+	// refuses both without sending a query (F73145).
+	domain = config.CanonicalHost(domain)
+	if h, _, err := net.SplitHostPort(domain); err == nil {
+		domain = h
+	}
 
 	// Get server's own IPs
 	r.ServerIPs = getServerIPs()

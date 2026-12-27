@@ -324,6 +324,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.recordAuditR(r, "user.create", req.Domain, true)
 	s.logger.Info("SFTP user created", "target", req.Domain, "identity", identity, "username", user.Username)
 	jsonResponse(w, map[string]string{
 		"username":  user.Username,
@@ -354,9 +355,11 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := siteuser.DeleteUser(identity); err != nil {
+		s.recordAuditR(r, "sftp.delete", domain+": "+err.Error(), false)
 		jsonError(w, "delete user: "+err.Error(), siteUserErrStatus(err))
 		return
 	}
+	s.recordAuditR(r, "sftp.delete", domain, true)
 	s.logger.Info("SFTP user deleted", "target", domain, "identity", identity)
 	jsonResponse(w, map[string]string{"status": "deleted", "domain": identity})
 }

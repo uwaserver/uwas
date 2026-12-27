@@ -226,8 +226,27 @@ func writeFileInRoot(root *os.Root, rel string, data []byte, perm os.FileMode) e
 // ReinstallWordPress re-downloads WordPress core files without touching
 // wp-content, wp-config.php, or the database. Useful for fixing corrupted installs.
 func ReinstallWordPress(webRoot string) (string, error) {
-	return UpdateCore(webRoot) // Same logic — overwrite core, preserve content
+	if !hasWPCLI() {
+		return UpdateCore(webRoot) // downloads and overwrites the core files
+	}
+	// Not `core update`: that does nothing on an up-to-date site, damaged or not
+	// (F73138). Keep the installed version and language when they are readable.
+	args := []string{"core", "download", "--force", "--skip-content"}
+	if v := detectWPVersion(webRoot); wpReleaseRe.MatchString(v) {
+		args = append(args, "--version="+v)
+	}
+	if data, err := osReadFileFn(filepath.Join(webRoot, "wp-includes", "version.php")); err == nil {
+		if m := wpLocaleRe.FindSubmatch(data); m != nil {
+			args = append(args, "--locale="+string(m[1]))
+		}
+	}
+	return wpCLI(webRoot, args...)
 }
+
+var (
+	wpReleaseRe = regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`)
+	wpLocaleRe  = regexp.MustCompile(`\$wp_local_package\s*=\s*'([A-Za-z0-9_]+)'`)
+)
 
 // UpdatePlugin updates a specific plugin.
 func UpdatePlugin(webRoot, plugin string) (string, error) {
