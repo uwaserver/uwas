@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.45)
+## Current Snapshot (v0.11.46)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,13 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.46 highlights (security and reliability release):**
+- Security: the DB Explorer and database imports can no longer run shell commands through the mysql client; `.htaccess` rules that were silently ignored (quoted patterns, `RewriteCond` comparisons, `AddHandler`/`SetHandler` PHP blocks, `Order Allow,Deny`) now protect the site; the raw config editor masks every form of secret; sites are better isolated on shared PHP pools, SFTP accounts and statistics
+- New: per-domain dedicated PHP pool, temporary website preview links, DB Explorer write mode, single-site backups with download, volumes for Docker apps, an xterm.js web terminal
+- Data safety: failed uninstalls, saves, restores and imports no longer lose data or report success; backups include certificates from the configured directory, stored routines and events; clone, migration and cPanel import keep each site's own files, database and PHP worker
+- Reliability: TLS renewal and HTTP/3 start for the first SSL domain added at runtime; proxy failover, trailers, WebSocket with caching and gRPC health checks work; site-down alerts are sent
+- Dependencies: Go 1.26.12, `quic-go` 0.66.0, dashboard and image updates (npm audit and govulncheck clean)
 
 **v0.11.45 highlights (issue-fix release, 49 GitHub issues):**
 - PHP: change a domain's version in one step, keeping its php.ini overrides; Add Domain honors the chosen FPM address; the Raw php.ini editor edits the file php-fpm actually reads; new versions get the full extension set; installs survive a partly failing `apt-get update`

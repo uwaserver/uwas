@@ -5,6 +5,26 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.46
+
+Security release; drop-in binary, no config or data migration. **Check your `.htaccess` files first:** rules that UWAS used to ignore take effect now. Behavior changes worth knowing:
+
+- **`.htaccess` access rules:** patterns with a quote character, `RewriteCond` comparisons (`<`, `-eq`, `-gt` …), `RedirectMatch 404`, `Order Allow,Deny` without further lines, and `AddHandler`/`SetHandler` lines that take PHP away now refuse requests as in Apache. A site that worked only because such a rule was ignored can start answering 403 or 404.
+- **`.htaccess` in subdirectories:** a directory with its own `RewriteEngine` line is no longer rewritten by the rules above it (their refusals and redirects still apply). Use `RewriteOptions Inherit` to keep them.
+- **PHP path info:** `/dir/script.php/extra` runs that script. A `RewriteRule` that blocks only addresses ending in `\.php` does not cover it; use `<Files>`, `<FilesMatch>` or `Require`.
+- **`.htaccess` redirects and headers:** `Redirect` keeps the visitor's query string, and `Header set`/`unset` also act on headers PHP sends.
+- **Admin PIN:** deleting files, running a cron command by hand, adding an SFTP SSH key and deleting a Software Library app now ask for it. API clients must send it.
+- **DB Explorer and imports:** mysql client commands (`\!`, `system`, `\.`) in queries and dumps are refused or not run.
+- **Alerts and webhooks:** with alerting on, a site that goes down sends `domain_down`; webhooks that receive all events also get `domain.update`.
+- **Firewall:** enabling it from the panel also allows the ports sshd is configured on.
+- **`uwas backup`** reads certificates from `global.acme.storage` unless `--certs` is given. Software Library backups of instances whose name has 60 or more characters were empty; make them again.
+- **`uwas doctor`** can report warnings or failures on servers where it said OK.
+- **Access logs** per domain now include cache hits, redirects and blocked requests; expect larger files.
+- **Raw config editor:** a file with secrets in flow style is shown and saved in block style.
+- **Building from source** needs Go 1.26.12. **Docker:** rebuild or pull the images.
+
+---
+
 ## Upgrading to v0.11.45
 
 Drop-in binary, no config or data migration. Behavior changes worth knowing:

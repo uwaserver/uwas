@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.46] - 2026-12-27
+
 ### Security
 
 - DB Explorer: a query containing a mysql client backslash command (`SELECT 1 \! id`, `\T file`, `\. file`) is refused. The explorer feeds SQL to the mysql/mariadb client, which ran `\!` as a shell command as the UWAS process, so any admin could run commands as root without the PIN the web terminal asks for. The explorer now also runs the client with `--binary-mode`, which turns those commands off even where the server's `NO_BACKSLASH_ESCAPES` mode ends a string literal earlier than the check expects.
@@ -57,6 +59,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Domain page: Save Routes keeps locations that only carry a password, a rate limit, headers or a timeout, and a path's exemption from the site password. It deleted them, leaving the path unprotected (F73052).
 - Domain page: switching Cloudflare Only after saving the Security tab no longer puts the previous WAF, blacklist, rate limit and country rules back (F73051).
 - File Manager: a file that finishes loading after you switched site or directory no longer opens there; saving it wrote one site's file into another (F73053).
+- Dashboard: a request from a page on `localhost` is trusted only when the panel itself is opened on a loopback address. Such a page could send state-changing requests to a remote panel.
+- Admin PIN: deleting files, running a cron command by hand, adding an SFTP SSH key and deleting a Software Library app ask for the PIN.
+- Permissions: resetting a site's bandwidth counters and adding or removing its SSH keys need the permission to change the site.
+- WordPress install: a site name that leads outside the web root is refused.
+- Outgoing requests: an IPv6 address with a zone (`fe80::1%eth0`) no longer passes the check for private and link-local targets.
+- Rate limiting: an `X-Real-IP` that contradicts `X-Forwarded-For` is ignored, so it cannot be used to change the counted address (F72736).
+- Bot guard: only sitemap files in the site's root are exempt, not any path that starts with `/sitemap` and contains `.xml` (F72738).
+- Applications: an app's environment variables such as `DOCKER_HOST` or `LD_PRELOAD` no longer steer the `docker build` command UWAS runs for it.
+- Cloudflare and Hetzner: IDs are escaped in API paths.
+- Dashboard and docs site: `parse5` 8.1.1 (GHSA-wp8c-jm64-5g84), `semver` 6.3.2 (GHSA-rfgr-cjwv-66j6) and `es-toolkit` 1.54.0.
 
 ### Added
 
@@ -200,6 +212,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhooks page: deleting one of several webhooks that share a URL deletes the one you picked, not the first (F73054).
 - Domains page: details that arrive late no longer show under another expanded domain, where Purge Cache acted on the wrong site (F73055).
 - Webhooks: `domain.update` is sent when a site is edited, renamed or saved as raw YAML; it was offered but never fired (F73056).
+- Proxy: `X-Forwarded-For` and `X-Real-IP` carry the visitor's address when UWAS runs behind a trusted proxy, not that proxy's.
+- Config: a size written as a plain number is read as bytes.
+- Cron: a new job is no longer joined to the last line of a crontab that does not end in a line break.
+- Domains: `*.example.com` no longer matches a host with an empty first label (F72734), and Unicode and `xn--` spellings of an unknown host are tracked as one (F72735).
+- Firewall: IPv6 rules and port ranges in `ufw` output are read correctly (F72733).
+- DNS: syncing a domain to an IP finds the existing A record whatever its letter case or trailing dot (F72740).
+- Cache: an oversized `max-age` or `s-maxage` is ignored instead of overflowing.
+- WordPress: turning a security option off also replaces `1`, `'1'` and `"1"` defines, which kept it on.
+- `.htaccess`: IPv6 netmasks in `Require ip`, `Allow` and `Deny` are understood.
 
 ## [0.11.45] - 2026-12-07
 
