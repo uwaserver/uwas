@@ -190,20 +190,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 
 	// WebSocket: tunnel raw TCP instead of HTTP round-trip
 	if domain.Proxy.WebSocket && IsWebSocketUpgrade(ctx.Request) {
-		backend := balancer.Select(backends, ctx.Request)
-		if backend == nil {
-			ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway — no backend selected")
-			return
-		}
-		if err := proxyUpstreamSafetyCheck(domain, backend.URL.String()); err != nil {
-			h.logger.Warn("websocket proxy SSRF blocked", "upstream", backend.URL.String(), "error", err)
-			ctx.Response.Error(http.StatusForbidden, "403 Forbidden — upstream blocked (SSRF protection)")
-			return
-		}
-		h.serveWebSocketWithOptions(ctx, backend, websocketDialOptions{
-			insecureSkipVerify: domain.Proxy.InsecureSkipVerify,
-			allowPrivate:       domain.Proxy.AllowPrivateUpstreams,
-		})
+		h.serveWebSocketPool(ctx, domain, backends, balancer)
 		return
 	}
 
@@ -446,32 +433,14 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			return
 		}
 
-		upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { readTimer.Reset(readTimeout) }}
+		upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { readTimer.Reset(readTimeout) }, pause: func() { readTimer.Stop() }}
 		resp.Body = upstreamBody
 
 		// NOTE: cancel() must be called AFTER resp.Body is fully read.
 		// Calling it before io.Copy truncates large responses because the
 		// canceled context closes the underlying connection mid-stream.
 
-		// Copy response headers. Assignment replaces UWAS defaults when the
-		// upstream owns a header (notably security headers), while preserving
-		// multi-value headers such as Set-Cookie.
-		for key, vals := range resp.Header {
-			if key == "Vary" {
-				mergeVary(ctx.Response.Header(), vals)
-				continue
-			}
-			if key == "Set-Cookie" {
-				// UWAS may already have queued a cookie of its own (the canary
-				// stickiness cookie); the upstream's cookies add to it instead
-				// of replacing the list (F40300).
-				ctx.Response.Header()[key] = append(ctx.Response.Header()[key], vals...)
-				continue
-			}
-			ctx.Response.Header()[key] = append([]string(nil), vals...)
-		}
-		removeHopByHop(ctx.Response.Header())
-		RewriteBackendLocation(ctx.Response.Header(), backend.URL, forwardedProto(ctx), ctx.Request.Host)
+		copyResponseHeaders(ctx, resp.Header, backend)
 
 		// Set sticky session cookie if the balancer is sticky
 		if sb, ok := balancer.(*StickyBalancer); ok {
@@ -533,6 +502,29 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 
 	// All retries exhausted
 	ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway — all backends failed")
+}
+
+// copyResponseHeaders puts the upstream's headers on the response. Assignment
+// replaces UWAS defaults when the upstream owns a header (notably security
+// headers), while preserving multi-value headers such as Set-Cookie.
+func copyResponseHeaders(ctx *router.RequestContext, upstream http.Header, backend *Backend) {
+	h := ctx.Response.Header()
+	for key, vals := range upstream {
+		if key == "Vary" {
+			mergeVary(h, vals)
+			continue
+		}
+		if key == "Set-Cookie" {
+			// UWAS may already have queued a cookie of its own (the canary
+			// stickiness cookie); the upstream's cookies add to it instead
+			// of replacing the list (F40300).
+			h[key] = append(h[key], vals...)
+			continue
+		}
+		h[key] = append([]string(nil), vals...)
+	}
+	removeHopByHop(h)
+	RewriteBackendLocation(h, backend.URL, forwardedProto(ctx), ctx.Request.Host)
 }
 
 // markIncomplete keeps a response that broke off midway, on either side, out of
@@ -651,19 +643,20 @@ func ForwardTrailers(dst, trailer http.Header) {
 	}
 }
 
-// idleResetBody restarts the read timeout each time the upstream delivers
-// data, so the timeout measures silence rather than total transfer time.
+// idleResetBody runs the read timeout only while a read waits for the upstream,
+// so it measures the upstream's silence: not total transfer time, nor the time a
+// write waits for a client that paused (F73199; global.timeouts.write bounds
+// that one).
 type idleResetBody struct {
 	io.ReadCloser
-	reset func()
-	err   error // the error that ended the body early, nil after a clean EOF
+	reset, pause func()
+	err          error // the error that ended the body early, nil after a clean EOF
 }
 
 func (b *idleResetBody) Read(p []byte) (int, error) {
+	b.reset()
 	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.reset()
-	}
+	b.pause()
 	if err != nil && err != io.EOF {
 		b.err = err
 	}
@@ -986,20 +979,68 @@ func (h *Handler) serveWebSocket(ctx *router.RequestContext, backend *Backend) {
 }
 
 func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend *Backend, options websocketDialOptions) {
-	// Hijack the client connection (ResponseWriter implements Hijack)
-	clientConn, clientBuf, err := ctx.Response.Hijack()
-	if err != nil {
-		h.logger.Error("websocket hijack failed", "error", err)
-		ctx.Response.Error(http.StatusInternalServerError, "WebSocket hijack not supported")
+	if !h.tryWebSocket(ctx, backend, options) {
+		ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway")
+	}
+}
+
+// serveWebSocketPool tunnels to the balancer's choice or, when that backend
+// cannot be connected to, to the next one, as ordinary requests do: nothing has
+// been sent to it yet (F73196).
+func (h *Handler) serveWebSocketPool(ctx *router.RequestContext, domain *config.Domain, backends []*Backend, balancer Balancer) {
+	backend := balancer.Select(backends, ctx.Request)
+	if backend == nil {
+		ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway — no backend selected")
 		return
 	}
+	retries := domain.Proxy.MaxRetries
+	if retries <= 0 {
+		retries = 2
+	}
+	tried := make(map[*Backend]bool)
+	for attempt := 0; backend != nil && attempt <= retries && ctx.Request.Context().Err() == nil; attempt++ {
+		if err := proxyUpstreamSafetyCheck(domain, backend.URL.String()); err != nil {
+			h.logger.Warn("websocket proxy SSRF blocked", "upstream", backend.URL.String(), "error", err)
+			ctx.Response.Error(http.StatusForbidden, "403 Forbidden — upstream blocked (SSRF protection)")
+			return
+		}
+		if !ctx.Response.CanHijack() {
+			// Not worth a handshake with the backend: the tunnel cannot be set up.
+			ctx.Response.Error(http.StatusInternalServerError, "WebSocket hijack not supported")
+			return
+		}
+		if h.tryWebSocket(ctx, backend, websocketDialOptions{
+			insecureSkipVerify: domain.Proxy.InsecureSkipVerify,
+			allowPrivate:       domain.Proxy.AllowPrivateUpstreams,
+		}) {
+			return
+		}
+		tried[backend] = true
+		backend = nil
+		for _, b := range backends {
+			if !tried[b] {
+				backend = b
+				break
+			}
+		}
+	}
+	ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway")
+}
 
+// tryWebSocket connects to backend and serves the request through it. It
+// reports false, having written nothing, when the connection failed.
+//
+// The client's connection is taken over only once the backend has switched
+// protocols: every other outcome is an ordinary response with its own status,
+// which the statistics, the log and the circuit breaker saw as a 200 (F73192).
+func (h *Handler) tryWebSocket(ctx *router.RequestContext, backend *Backend, options websocketDialOptions) bool {
 	// A tunnel is a connection for as long as the session lasts: count it like
 	// the HTTP path does, or least_conn and the per-backend stats see a backend
 	// that carries thousands of sockets as idle (F34600).
 	backend.ActiveConns.Add(1)
 	backend.TotalReqs.Add(1)
 	defer backend.ActiveConns.Add(-1)
+	ctx.Upstream = backend.URL.String()
 
 	// Connect to upstream
 	backendAddr := websocketBackendAddress(backend.URL)
@@ -1012,10 +1053,9 @@ func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend 
 	}
 	upstreamConn, err := dialer.DialContext(ctx.Request.Context(), "tcp", backendAddr)
 	if err != nil {
+		backend.TotalFails.Add(1)
 		h.logger.Error("websocket upstream connect failed", "backend", backendAddr, "request_id", reqID, "error", err)
-		clientConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
-		clientConn.Close()
-		return
+		return false
 	}
 	if backend.URL.Scheme == "https" || backend.URL.Scheme == "wss" {
 		tlsConn := tls.Client(upstreamConn, &tls.Config{
@@ -1027,11 +1067,10 @@ func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend 
 		err = tlsConn.HandshakeContext(handshakeCtx)
 		cancel()
 		if err != nil {
+			backend.TotalFails.Add(1)
 			h.logger.Error("websocket upstream TLS handshake failed", "backend", backendAddr, "request_id", reqID, "error", err)
 			upstreamConn.Close()
-			clientConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
-			clientConn.Close()
-			return
+			return false
 		}
 		upstreamConn = tlsConn
 	}
@@ -1094,29 +1133,40 @@ func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend 
 	_ = upstreamConn.SetReadDeadline(time.Now().Add(websocketUpgradeTimeout))
 	head, status, err := readUpgradeResponseHead(upstreamReader)
 	if err != nil {
+		backend.TotalFails.Add(1)
 		h.logger.Error("websocket upstream handshake response invalid", "backend", backendAddr, "request_id", reqID, "error", err)
 		upstreamConn.Close()
-		clientConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"))
-		clientConn.Close()
-		return
+		ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway")
+		return true
 	}
 	if status != http.StatusSwitchingProtocols {
-		if resp, err := http.ReadResponse(bufio.NewReader(io.MultiReader(bytes.NewReader(head), upstreamReader)), ctx.Request); err == nil {
-			resp.Close = true
-			_ = resp.Write(clientConn)
-			resp.Body.Close()
-		} else {
-			clientConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"))
+		defer upstreamConn.Close()
+		resp, err := http.ReadResponse(bufio.NewReader(io.MultiReader(bytes.NewReader(head), upstreamReader)), ctx.Request)
+		if err != nil {
+			ctx.Response.Error(http.StatusBadGateway, "502 Bad Gateway")
+			return true
 		}
-		upstreamConn.Close()
-		clientConn.Close()
-		return
+		defer resp.Body.Close()
+		copyResponseHeaders(ctx, resp.Header, backend)
+		ctx.Response.Header().Set("Connection", "close")
+		ctx.Response.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(ctx.Response, resp.Body)
+		return true
 	}
 	_ = upstreamConn.SetReadDeadline(time.Time{})
+
+	// Hijack the client connection (ResponseWriter implements Hijack)
+	clientConn, clientBuf, err := ctx.Response.Hijack()
+	if err != nil {
+		h.logger.Error("websocket hijack failed", "error", err)
+		upstreamConn.Close()
+		ctx.Response.Error(http.StatusInternalServerError, "WebSocket hijack not supported")
+		return true
+	}
 	if _, err := clientConn.Write(head); err != nil {
 		upstreamConn.Close()
 		clientConn.Close()
-		return
+		return true
 	}
 
 	// Bidirectional copy with WaitGroup for graceful shutdown on error.
@@ -1163,6 +1213,7 @@ func (h *Handler) serveWebSocketWithOptions(ctx *router.RequestContext, backend 
 	// Wait for both directions to finish
 	wg.Wait()
 	h.logger.Debug("websocket connection closed", "backend", backendAddr, "request_id", reqID, "path", ctx.Request.URL.Path)
+	return true
 }
 
 // websocketUpgradeTimeout bounds how long the backend may take to answer the

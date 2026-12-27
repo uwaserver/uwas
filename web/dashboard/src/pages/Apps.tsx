@@ -182,7 +182,7 @@ export default function Apps() {
   const [busyName, setBusyName] = useState<string | null>(null);
 
   // Create / edit modal state.
-  const [editing, setEditing] = useState<{ mode: 'create' | 'edit'; name?: string } | null>(null);
+  const [editing, setEditing] = useState<{ mode: 'create' | 'edit'; name?: string; hadGit?: boolean } | null>(null);
   const [form, setForm] = useState<CreateForm>(blankForm);
   const [submitting, setSubmitting] = useState(false);
 
@@ -338,7 +338,10 @@ export default function Apps() {
           setStatus({ ok: false, message: 'Git URL is required' });
           return null;
         }
-      } else {
+      }
+      // An emptied URL is sent too, which removes the source (F73207); an app
+      // that never had one sends nothing.
+      if (form.git_url.trim() || editing?.hadGit) {
         body.deploy = {
           git_url: form.git_url.trim(),
           git_branch: optional(form.git_branch),
@@ -437,7 +440,7 @@ export default function Apps() {
         auto_restart: app.auto_restart ?? false,
         disabled: app.disabled ?? false,
       });
-      setEditing({ mode: 'edit', name });
+      setEditing({ mode: 'edit', name, hadGit: Boolean(app.deploy?.git_url) });
     } catch (e) {
       if (seq !== editorSeq.current) return;
       setStatusErr(e);
@@ -691,6 +694,9 @@ export default function Apps() {
       setStatus({ ok: false, message: 'Git URL is required' });
       return;
     }
+    // Emptied means "not the stored value", which needs the form to have been
+    // filled from the stored settings (F73207).
+    const optional = (v: string) => v.trim() || (deployPrefilled ? '' : undefined);
     setDeployRunning(true);
     setDeployResult(null);
     setDeployLiveLog('');
@@ -712,9 +718,9 @@ export default function Apps() {
         deployFor,
         {
           git_url: deployForm.git_url.trim(),
-          git_branch: deployForm.git_branch.trim() || undefined,
-          build_cmd: deployTargetIsDocker ? undefined : deployForm.build_cmd.trim() || undefined,
-          health_path: deployForm.health_path.trim() || undefined,
+          git_branch: optional(deployForm.git_branch),
+          build_cmd: deployTargetIsDocker ? undefined : optional(deployForm.build_cmd),
+          health_path: optional(deployForm.health_path),
           ssh_key_path: deployForm.ssh_key_path.trim() || undefined,
           git_token: deployForm.git_token.trim() || undefined,
         },

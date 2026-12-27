@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
-import { RefreshCw, Network } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Network } from 'lucide-react';
 import {
   ReactFlow,
   Background,
@@ -224,6 +224,7 @@ export default function Topology() {
   const [certs, setCerts] = useState<Record<string, CertInfo>>({});
   const [phpMap, setPhpMap] = useState<Record<string, DomainPHP>>({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const loadAll = useCallback(() => {
     Promise.all([fetchDomains(), fetchCerts(), fetchDomainPHPInstances()])
@@ -235,8 +236,9 @@ export default function Topology() {
         const pm: Record<string, DomainPHP> = {};
         for (const inst of (p ?? [])) pm[inst.domain] = inst;
         setPhpMap(pm);
+        setError('');
       })
-      .catch(() => {})
+      .catch((e: unknown) => setError(e instanceof Error && e.message ? e.message : 'unknown error'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -246,6 +248,10 @@ export default function Topology() {
     () => buildGraph({ domains, certs, phpMap }),
     [domains, certs, phpMap],
   );
+  // ReactFlow reads defaultNodes only when it mounts. Remount when the nodes
+  // changed, and only then, so that dragged positions survive a Refresh that
+  // brought nothing new (F73208).
+  const graphKey = useMemo(() => JSON.stringify(initial.nodes.map(n => [n.id, n.data.label])), [initial]);
 
   if (loading) {
     return (
@@ -269,7 +275,13 @@ export default function Topology() {
         </button>
       </div>
 
-      {domains.length === 0 ? (
+      {error && (
+        <div className="flex items-center gap-2 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <AlertTriangle size={14} className="shrink-0" /> Failed to load the topology: {error}
+        </div>
+      )}
+
+      {domains.length === 0 ? !error && (
         <div className="rounded-lg border border-dashed border-border bg-card px-6 py-16 text-center text-muted-foreground">
           <Network size={36} className="mx-auto mb-3 opacity-40" />
           <p className="text-sm font-medium text-card-foreground">No domains yet</p>
@@ -278,6 +290,7 @@ export default function Topology() {
       ) : (
         <div className="h-[calc(100vh-12rem)] rounded-lg border border-border bg-card shadow-md">
           <ReactFlow
+            key={graphKey}
             defaultNodes={initial.nodes}
             edges={initial.edges}
             onNodeClick={(_, node) => {

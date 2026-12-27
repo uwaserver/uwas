@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net"
 	"net/http"
 
 	"github.com/uwaserver/uwas/internal/config"
@@ -112,6 +113,7 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 	s.routeMu.RLock()
 	oldPools := s.proxyPools
 	oldBreakers := s.proxyBreakers
+	oldCanaries := s.proxyCanaries
 	s.routeMu.RUnlock()
 
 	for _, d := range domains {
@@ -166,7 +168,14 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 			newBreakers[d.Host] = nb
 		}
 		if d.Proxy.Canary.Enabled && len(d.Proxy.Canary.Upstreams) > 0 {
-			newCanaries[d.Host] = proxyhandler.NewCanaryRouter(d.Proxy.Canary, d.Proxy.Algorithm, s.logger)
+			canary := proxyhandler.NewCanaryRouter(d.Proxy.Canary, d.Proxy.Algorithm, s.logger)
+			if old := oldCanaries[d.Host]; old != nil && d.Proxy.HealthCheck.Path != "" {
+				carryBackendState(old.CanaryPool(), canary.CanaryPool())
+			}
+			newCanaries[d.Host] = canary
+			if hc := s.startCanaryHealth(d.Proxy, canary); hc != nil {
+				newHealthChks[canaryHealthKey(d.Host)] = hc
+			}
 		}
 		if d.Proxy.Mirror.Enabled && d.Proxy.Mirror.Backend != "" {
 			newMirrors[d.Host] = proxyhandler.NewMirror(proxyhandler.MirrorConfig{
@@ -194,6 +203,48 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 	for _, hc := range oldHealthChks {
 		hc.Stop()
 	}
+}
+
+// canaryHealthKey is the proxyHealthChks key of a domain's canary checker.
+func canaryHealthKey(host string) string { return host + "|canary" }
+
+// startCanaryHealth probes the canary backends with the domain's health check,
+// or returns nil when it has none. Only the primary pool was probed, so a canary
+// that was down never counted as unhealthy and the fallback to the primary pool
+// (CanaryRouter.Serve) never happened (F73198).
+func (s *Server) startCanaryHealth(p config.ProxyConfig, canary *proxyhandler.CanaryRouter) *proxyhandler.HealthChecker {
+	if p.HealthCheck.Path == "" {
+		return nil
+	}
+	hc := proxyhandler.NewHealthChecker(canary.CanaryPool(), proxyhandler.HealthConfig{
+		Path:               p.HealthCheck.Path,
+		Interval:           p.HealthCheck.Interval.Duration,
+		Timeout:            p.HealthCheck.Timeout.Duration,
+		Threshold:          p.HealthCheck.Threshold,
+		Rise:               p.HealthCheck.Rise,
+		AllowPrivate:       p.AllowPrivateUpstreams,
+		InsecureSkipVerify: p.InsecureSkipVerify,
+		GRPC:               p.GRPC,
+	}, s.logger)
+	hc.Start(s.ctx)
+	return hc
+}
+
+// portSiteOf names the site serving host when host carries a port and the same
+// name without it belongs to another site; "" otherwise.
+func (s *Server) portSiteOf(host string) string {
+	name, _, err := net.SplitHostPort(host)
+	if err != nil {
+		return ""
+	}
+	d, ok := s.vhosts.LookupWithStatus(host)
+	if !ok || d == nil {
+		return ""
+	}
+	if plain, ok := s.vhosts.LookupWithStatus(name); ok && plain != nil && plain.Host == d.Host {
+		return ""
+	}
+	return d.Host
 }
 
 // carryBackendState copies the health/drain state of backends that survive a

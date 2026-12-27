@@ -344,7 +344,7 @@ export default function Cloudflare() {
   const handleDisconnect = async () => {
     const ok = await confirmAction({
       title: 'Disconnect from Cloudflare?',
-      message: 'This wipes the stored API token. Existing tunnels keep running, but you will need to paste the token again to manage zones, run new tunnels, or purge cache.',
+      message: 'This wipes the stored API token, stops all running tunnels and removes them from this list. Sites reached through a tunnel go offline. You will need to paste the token again to manage zones, run tunnels, or purge cache.',
       confirmLabel: 'Disconnect',
       variant: 'warning',
     });

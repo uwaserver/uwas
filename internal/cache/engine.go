@@ -26,6 +26,7 @@ type Engine struct {
 	// the key has always included the query string — so an operator has to
 	// ask for the collapse explicitly.
 	varyByQuery bool
+	siteKey     func(host string) string // see SetSiteKey
 
 	// Tier writes (L2/L3 copies, promotions into L1) run after the response
 	// was read or stored; a purge in between let them put the purged entry
@@ -74,6 +75,23 @@ func (e *Engine) SetVaryHeaders(headers []string) {
 	e.varyKeys = keys
 }
 
+// SetSiteKey sets the function that names the site a Host belongs to when the
+// Host without its port belongs to another one ("" otherwise). Keys drop the
+// port, so a site on "shop.test:8443" and the one on "shop.test" served each
+// other's pages and fragments (F73197). Call once, before serving.
+func (e *Engine) SetSiteKey(fn func(host string) string) { e.siteKey = fn }
+
+// sitePart is what a key for host carries beyond the port-less host.
+func (e *Engine) sitePart(host string) string {
+	if e.siteKey == nil {
+		return ""
+	}
+	if site := e.siteKey(host); site != "" {
+		return "|site:" + site
+	}
+	return ""
+}
+
 // SetVaryByQuery controls whether the query string is part of the cache key.
 //
 // global.cache.vary_by_query was dead configuration: GenerateKey always
@@ -115,10 +133,11 @@ func (e *Engine) Key(r *http.Request) string {
 }
 
 func (e *Engine) key(r *http.Request) string {
+	site := e.sitePart(r.Host)
 	if !e.varyByQuery {
-		return GenerateKeyWithoutQuery(r, e.varyKeys)
+		return GenerateKeyWithoutQuery(r, e.varyKeys) + site
 	}
-	return GenerateKey(r, e.varyKeys)
+	return GenerateKey(r, e.varyKeys) + site
 }
 
 // Get looks up a cache entry: L1 (memory) → L2 (disk) → L3 (Redis) → miss.

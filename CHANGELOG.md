@@ -48,6 +48,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, PHP Configuration: the raw editor follows saved settings and presets; saving there put the old values back (F73174). Text typed during a save stays marked as unsaved (F73179).
 - Dashboard, PHP: the WordPress setup no longer turns `display_errors` on (F73175); install progress survives "queued" and a failed request (F73178).
 - Dashboard, Setup: a refused install request returns to the review step (F73176).
+- CORS: locations with their own `proxy_pass`, `root` or `redirect` send the domain's CORS headers; browsers refused their answers although the preflight was allowed (F73190).
+- Proxy: a WebSocket moves on to the next backend when one cannot be reached (F73196). Failed WebSocket handshakes are recorded with their real status and count as failures; they were recorded as 200 (F73192). Established ones are recorded as 101.
+- Proxy: a WebSocket or event stream that tests a recovering backend no longer keeps everyone else on 503 until it closes (F73191).
+- Proxy: pausing a proxied download or video no longer cuts it off when the upstream read timeout elapses (F73199).
+- Proxy: canary backends are probed with the domain's `health_check`, so visitors return to the primary upstreams when the canary is down. A canary must answer the same `path` (F73198).
+- Cache: sites on the same host name but different ports no longer serve each other's cached pages and ESI fragments (F73197).
+- PHP: a script that exceeds `php.timeout` or a location's `request_timeout` is answered 504 instead of 502 (F73193); a chunked upload over `LimitRequestBody` is answered 413 instead of 400 (F73194).
+- `.htaccess`: a `RewriteCond` group with `[OR]` stops at the first match, as in Apache, so `%1` keeps its value; redirects could lose the host name (F73195).
+- nginx migration: variables in redirect targets are resolved or reported (F73180); site-wide `return 307` and `308` become redirects (F73181); HTTP-to-HTTPS and www redirects next to the site's own server no longer give a config that fails with "duplicate host", and the preferred name is kept as `canonical_host` (F73182); `root` and `index` inside `location /` are carried over (F73183); `server_name .example.com` becomes `example.com` and `*.example.com` (F73184).
+- Audit log: two simultaneous writers no longer rotate the log twice and drop the oldest history file (F73185).
+- WordPress: plugin versions are read from every header comment style when WP-CLI is not available (F73186).
+- Users: setting `session_ttl` back to 0 restores the 24-hour default without a restart (F73187), and the API can clear a user's e-mail address (F73188).
+- Apps: an emptied Git URL is removed on save, and an emptied branch, build command or health path in the Deploy form uses the default. In the deploy API, these three sent as `""` no longer mean the stored value; leave them out for that (F73207).
+- Dashboard, Database: the databases of one Docker container are no longer listed, with a Drop button, under another (F73204); both explorers quote table names such as `order` (F73202) and no longer show tables, columns or rows of the previous selection (F73203); the MariaDB install progress survives a failed status request (F73205).
+- Dashboard, Terminal: a paste over 64 KB no longer ends the session (F73200).
+- Dashboard, Cloudflare: the Disconnect dialog says that running tunnels are stopped and removed from the list (F73201).
+- Dashboard, Cron Jobs: a job that fails when run by hand is shown as failed, with exit code and output (F73206).
+- Dashboard, Topology: Refresh shows added and removed domains, and a failed load is shown as an error (F73208).
 
 ## [0.11.47] - 2026-12-27
 

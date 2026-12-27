@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -79,6 +80,12 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 			limit := chunkedBodyLimit(domain.PHP.MaxUpload)
 			buf, err := io.ReadAll(io.LimitReader(ctx.Request.Body, limit+1))
 			if err != nil {
+				// Cut off by LimitRequestBody, not broken (F73194).
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					ctx.Response.Error(413, "413 Request Entity Too Large")
+					return
+				}
 				ctx.Response.Error(400, "400 Bad Request")
 				return
 			}
@@ -128,6 +135,15 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 				"fpm", fpmAddr,
 				"error", err,
 			)
+			// php.timeout or a location's request_timeout ran out: PHP was
+			// reachable, UWAS gave up waiting (F73193). The connection carries
+			// the same deadline and may report it before the context does.
+			var ne net.Error
+			if errors.Is(execCtx.Err(), context.DeadlineExceeded) ||
+				(execCtx.Err() == nil && errors.As(err, &ne) && ne.Timeout()) {
+				ctx.Response.Error(504, "504 Gateway Timeout")
+				return
+			}
 			ctx.Response.Error(502, "502 Bad Gateway — FastCGI error")
 			return
 		}

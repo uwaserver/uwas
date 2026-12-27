@@ -75,6 +75,7 @@ type User struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 	LastLogin  time.Time `json:"last_login,omitempty"`
 	EnabledSet bool      `json:"-"`
+	EmailSet   bool      `json:"-"` // in UpdateUser: Email applies even when empty
 
 	// lastLoginNanos is the live, lock-free source of truth for LastLogin
 	// after the user has been authenticated this process. The LastLogin field
@@ -208,12 +209,10 @@ type Manager struct {
 	recordAudit func(r *http.Request, action, detail string, success bool)
 }
 
-// SetSessionTTL configures the session lifetime (hours). hours <= 0 keeps the
-// 24h default. Wires up the previously-ignored global.users.session_ttl.
+// SetSessionTTL configures the session lifetime (hours). hours <= 0 is the 24h
+// default, also after another value (F73187). Wires up the previously-ignored global.users.session_ttl.
 func (m *Manager) SetSessionTTL(hours int) {
-	if hours > 0 {
-		m.sessionTTL.Store(int64(time.Duration(hours) * time.Hour))
-	}
+	m.sessionTTL.Store(int64(time.Duration(max(hours, 0)) * time.Hour))
 }
 
 // SetAuditRecorder configures the callback invoked when a login attempt fails
@@ -902,7 +901,7 @@ func (m *Manager) updateUser(username string, updates *User, keepAdmin bool) err
 		return ErrLastAdmin
 	}
 
-	if updates.Email != "" {
+	if updates.Email != "" || updates.EmailSet {
 		user.Email = updates.Email
 	}
 	if updates.Password != "" {

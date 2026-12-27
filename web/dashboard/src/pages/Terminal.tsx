@@ -9,6 +9,21 @@ import { terminalWSURL, requestPin } from '@/lib/api';
 // so the page needs a real terminal emulator: a <pre> showed colour codes,
 // window titles and bracketed-paste toggles as text, and full-screen programs
 // (nano, less, htop) could not work at all (#155).
+// The server ends the session on a message over 64 KB (maxWSPayload in
+// internal/terminal/handler.go), so a large paste goes out in parts (F73200).
+// 16K UTF-16 units are at most 48 KB of UTF-8.
+const maxInputUnits = 16 * 1024;
+
+function sendInput(ws: WebSocket, data: string) {
+  for (let start = 0; start < data.length;) {
+    let end = Math.min(start + maxInputUnits, data.length);
+    // Keep a surrogate pair together: each half alone is sent as U+FFFD.
+    if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1])) end--;
+    ws.send(data.slice(start, end));
+    start = end;
+  }
+}
+
 export default function TerminalPage() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
@@ -52,7 +67,7 @@ export default function TerminalPage() {
 
     const onData = term.onData(data => {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+      if (ws && ws.readyState === WebSocket.OPEN) sendInput(ws, data);
     });
     const onResize = term.onResize(({ cols, rows }) => sendResize(wsRef.current, cols, rows));
 

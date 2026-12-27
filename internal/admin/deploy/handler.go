@@ -210,13 +210,13 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		GitURL    string            `json:"git_url"`
-		GitBranch string            `json:"git_branch"`
+		GitBranch *string           `json:"git_branch"`
 		Branch    string            `json:"branch"`
-		BuildCmd  string            `json:"build_cmd"`
+		BuildCmd  *string           `json:"build_cmd"`
 		Env       map[string]string `json:"env"`
 		SSHKey    string            `json:"ssh_key_path"`
 		GitToken  string            `json:"git_token"`
-		Health    string            `json:"health_path"`
+		Health    *string           `json:"health_path"`
 		SkipStart bool              `json:"skip_start"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -233,13 +233,18 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 	// The dashboard and the app's stored deploy config name the field
 	// "git_branch"; reading only the older "branch" deployed the stored or
 	// default branch instead of the one requested (F64700).
-	if req.GitBranch != "" {
-		validationDef.Deploy.GitBranch = req.GitBranch
-	} else if req.Branch != "" {
-		validationDef.Deploy.GitBranch = req.Branch
+	//
+	// Branch, build command and health path are optional: sent empty they mean
+	// "none, use the default", as the deploy form says; only a field left out
+	// keeps the stored value (F73207).
+	if req.Branch != "" && (req.GitBranch == nil || *req.GitBranch == "") {
+		req.GitBranch = &req.Branch
 	}
-	if req.BuildCmd != "" {
-		validationDef.Deploy.BuildCmd = req.BuildCmd
+	if req.GitBranch != nil {
+		validationDef.Deploy.GitBranch = *req.GitBranch
+	}
+	if req.BuildCmd != nil {
+		validationDef.Deploy.BuildCmd = *req.BuildCmd
 	}
 	if req.SSHKey != "" {
 		validationDef.Deploy.SSHKeyPath = req.SSHKey
@@ -249,8 +254,8 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 	}
 	// The deploy modal sends health_path with the other one-off overrides; it
 	// was dropped and the stored path (or none) gated the deploy (F66001).
-	if req.Health != "" {
-		validationDef.Deploy.HealthPath = req.Health
+	if req.Health != nil {
+		validationDef.Deploy.HealthPath = *req.Health
 	}
 	if req.Env != nil {
 		validationDef.Env = apps.EnvFromMap(req.Env)
@@ -325,7 +330,11 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 	}
 	envMap := env.Map()
 
-	if err := runDeployCore(ctx, def, validationDef.Deploy.GitURL, validationDef.Deploy.GitBranch, validationDef.Deploy.BuildCmd, validationDef.Deploy.SSHKeyPath, validationDef.Deploy.GitToken, envMap, logBuf); err != nil {
+	// runDeployCore falls back to the app's own settings for an empty value, so
+	// it gets the merged ones (F73207).
+	runDef := *def
+	runDef.Deploy = validationDef.Deploy
+	if err := runDeployCore(ctx, &runDef, validationDef.Deploy.GitURL, validationDef.Deploy.GitBranch, validationDef.Deploy.BuildCmd, validationDef.Deploy.SSHKeyPath, validationDef.Deploy.GitToken, envMap, logBuf); err != nil {
 		resp := &AppDeployResponse{OK: false, Error: err.Error(), Log: logBuf.String(), LogTail: tailString(logBuf.String(), 4096)}
 		if rollbackSHA != "" {
 			// The pull/build failed before the app was touched: the rollback
@@ -374,13 +383,10 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	branch := req.GitBranch
-	if branch == "" {
-		branch = req.Branch
-	}
+	used := validationDef.Deploy
 	if err := h.storeFirstGitSource(name, apps.DeployConfig{
-		GitURL: req.GitURL, GitBranch: branch, BuildCmd: req.BuildCmd,
-		HealthPath: req.Health, SSHKeyPath: req.SSHKey, GitToken: req.GitToken,
+		GitURL: req.GitURL, GitBranch: used.GitBranch, BuildCmd: used.BuildCmd,
+		HealthPath: used.HealthPath, SSHKeyPath: req.SSHKey, GitToken: req.GitToken,
 	}); err != nil {
 		h.deps.LogError("saving the git source after deploy failed", "app", name, "error", err)
 	}

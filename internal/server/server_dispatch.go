@@ -543,6 +543,16 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		basicAuthChecked = true
 
+		// The answers below leave before the domain's CORS guard, and without
+		// its headers a browser refuses a response whose preflight was allowed
+		// (F73190). An upstream's own policy replaces these.
+		if guards.cors != nil && !corsDone {
+			corsDone = true
+			if !guards.cors(ctx.Response, r) {
+				return
+			}
+		}
+
 		// A location's redirect / proxy_pass / root answers the request itself and
 		// returns before the hotlink check below, so images served from a
 		// location root could be embedded from any site (F3600).
@@ -676,7 +686,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			defer resp.Body.Close()
 			idle := time.AfterFunc(locationProxyTimeout, cancelReq)
 			defer idle.Stop()
-			upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { idle.Reset(locationProxyTimeout) }}
+			upstreamBody := &idleResetBody{ReadCloser: resp.Body, reset: func() { idle.Reset(locationProxyTimeout) }, pause: func() { idle.Stop() }}
 			resp.Body = upstreamBody
 			// Vary names headers the response already varies on (compression's
 			// Accept-Encoding, CORS's Origin); the upstream's own Vary must add
@@ -1486,6 +1496,23 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 		upload = &clientBody{ReadCloser: ctx.Request.Body}
 		ctx.Request.Body = upload
 	}
+	if cb != nil {
+		// The backend has answered once the head arrives. Waiting for the end of
+		// a WebSocket or an event stream kept the half-open probe slot taken and
+		// every other visitor on 503 for as long as it stayed open (F73191).
+		prev := ctx.Response.BeforeHeader
+		ctx.Response.BeforeHeader = func(h http.Header, code int) {
+			if prev != nil {
+				prev(h, code)
+			}
+			clientFault := upload != nil && upload.failed.Load() &&
+				(code == http.StatusBadRequest || code == http.StatusRequestEntityTooLarge)
+			if code < 500 && !clientFault {
+				outcomeRecorded = true
+				cb.RecordSuccess()
+			}
+		}
+	}
 	served := false
 	if canary != nil && canary.IsCanary(ctx.Request, domain.Proxy.Canary) {
 		served = canary.Serve(ctx, domain, s.proxy)
@@ -1496,7 +1523,7 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 
 	// Record circuit breaker result, unless the request ended through the
 	// client's own doing: the deferred Abandon handles that.
-	if cb != nil && !clientEndedRequest(ctx, upload) {
+	if cb != nil && !outcomeRecorded && !clientEndedRequest(ctx, upload) {
 		outcomeRecorded = true
 		if ctx.Response.StatusCode() >= 500 {
 			cb.RecordFailure()
@@ -1620,19 +1647,19 @@ func isDeadline(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// idleResetBody restarts the location proxy's idle timer each time the
-// upstream delivers data, so the timeout measures silence, not transfer time.
+// idleResetBody runs the location proxy's idle timer only while a read waits
+// for the upstream, so the timeout measures its silence: not transfer time, nor
+// a client that paused (F73199; writes to it have global.timeouts.write).
 type idleResetBody struct {
 	io.ReadCloser
-	reset func()
-	err   error // the error that ended the body early, nil after a clean EOF
+	reset, pause func()
+	err          error // the error that ended the body early, nil after a clean EOF
 }
 
 func (b *idleResetBody) Read(p []byte) (int, error) {
+	b.reset()
 	n, err := b.ReadCloser.Read(p)
-	if n > 0 {
-		b.reset()
-	}
+	b.pause()
 	if err != nil && err != io.EOF {
 		b.err = err
 	}

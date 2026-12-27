@@ -2,7 +2,6 @@
 package wordpress
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha1"
@@ -1365,15 +1364,17 @@ func scanPluginDirs(webRoot string) []PluginInfo {
 	return plugins
 }
 
+// pluginVersionRe is the pattern WordPress reads the Version header with
+// (get_file_data): any comment style, not only "* Version:" (F73186).
+var pluginVersionRe = regexp.MustCompile(`(?im)^(?:[ \t]*<\?php)?[ \t/*#@]*Version:(.*)$`)
+
 func parsePluginVersion(content string) string {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if strings.HasPrefix(line, "* Version:") || strings.HasPrefix(line, " * Version:") {
-			return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(line, " * Version:"), "* Version:"))
-		}
+	m := pluginVersionRe.FindStringSubmatch(content)
+	if m == nil {
+		return ""
 	}
-	return ""
+	v, _, _ := strings.Cut(m[1], "*/")
+	return strings.TrimSpace(v)
 }
 
 func countUpdates(plugins []PluginInfo) int {

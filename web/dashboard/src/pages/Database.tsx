@@ -62,6 +62,7 @@ import {
   fetchTask,
 } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
+import { quoteIdent } from '@/lib/sql';
 import Card from '@/components/Card';
 import { useConfirm } from '@/components/useConfirm';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
@@ -121,6 +122,9 @@ function ConfirmModal({
     </div>
   );
 }
+
+// Consecutive failed status polls before the install progress gives up.
+const maxPollFailures = 5;
 
 /* -- Credentials Panel --------------------------------------------------- */
 
@@ -249,7 +253,26 @@ export default function Database() {
   const [dockerForm, setDockerForm] = useState({ engine: 'mariadb', name: '', port: '3307', root_pass: '' });
   const [dockerAction, setDockerAction] = useState('');
   const [expandedContainer, setExpandedContainer] = useState('');
-  const [containerDBs, setContainerDBs] = useState<DBInfo[]>([]);
+  const [containerDBs, setContainerDBs] = useState<DBInfo[] | null>(null); // null: loading
+  const [containerDBsError, setContainerDBsError] = useState('');
+  // The list belongs to the open container, and so does its Drop button: an
+  // answer for another container, or an older one, is dropped (F73204).
+  const openContainerRef = useRef('');
+  const containerDBsSeqRef = useRef(0);
+  const loadContainerDBs = async (name: string) => {
+    if (openContainerRef.current !== name) return;
+    const seq = ++containerDBsSeqRef.current;
+    const current = () => openContainerRef.current === name && containerDBsSeqRef.current === seq;
+    setContainerDBsError('');
+    try {
+      const dbs = await fetchDockerDBDatabases(name) ?? [];
+      if (current()) setContainerDBs(dbs);
+    } catch (e) {
+      if (!current()) return;
+      setContainerDBs([]);
+      setContainerDBsError((e as Error).message);
+    }
+  };
   const [newDockerDBName, setNewDockerDBName] = useState('');
   const [dockerDBResult, setDockerDBResult] = useState<DBCreateResult | null>(null);
 
@@ -361,9 +384,11 @@ export default function Database() {
       if (!aliveRef.current) return; // unmounted mid-install: cleanup already ran
       setStatus({ ok: true, message: 'MariaDB installation started. This may take a few minutes...' });
       if (res.task_id) {
+        let failures = 0;
         installPollRef.current = setInterval(async () => {
           try {
             const task = await fetchTask(res.task_id!);
+            failures = 0;
             if (task.status === 'done') {
               if (installPollRef.current) { clearInterval(installPollRef.current); installPollRef.current = null; }
               setStatus({ ok: true, message: 'MariaDB installed successfully.' });
@@ -374,8 +399,11 @@ export default function Database() {
               setStatus({ ok: false, message: 'Installation failed: ' + (task.error || 'unknown error') });
               setInstalling(false);
             }
-          } catch {
+          } catch (e) {
+            // One failed request says nothing about the installation (F73205).
+            if (++failures < maxPollFailures) return;
             if (installPollRef.current) { clearInterval(installPollRef.current); installPollRef.current = null; }
+            setStatus({ ok: false, message: `Lost contact with the server: ${(e as Error).message}. The installation may still be running.` });
             setInstalling(false);
           }
         }, 3000);
@@ -1179,9 +1207,10 @@ export default function Database() {
                           <div className="flex items-center justify-end gap-2">
                             {c.running && (
                               <button onClick={async () => {
-                                if (isExpanded) { setExpandedContainer(''); return; }
-                                setExpandedContainer(shortName);
-                                try { setContainerDBs(await fetchDockerDBDatabases(shortName) ?? []); } catch { setContainerDBs([]); }
+                                openContainerRef.current = isExpanded ? '' : shortName;
+                                setExpandedContainer(openContainerRef.current);
+                                setContainerDBs(null);
+                                await loadContainerDBs(shortName);
                               }} className="rounded bg-blue-600/15 px-2.5 py-1.5 text-xs text-blue-400 hover:bg-blue-600/25">
                                 <HardDrive size={11} />
                               </button>
@@ -1235,7 +1264,7 @@ export default function Database() {
                                       const r = await createDockerDBDatabase(shortName, newDockerDBName.trim());
                                       setDockerDBResult(r);
                                       setNewDockerDBName('');
-                                      setContainerDBs(await fetchDockerDBDatabases(shortName) ?? []);
+                                      await loadContainerDBs(shortName);
                                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                   }} className="rounded bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
                                     <Plus size={11} />
@@ -1248,7 +1277,11 @@ export default function Database() {
                                   <button onClick={() => setDockerDBResult(null)} className="ml-2 text-muted-foreground hover:text-foreground">x</button>
                                 </div>
                               )}
-                              {containerDBs.length > 0 ? (
+                              {containerDBsError ? (
+                                <p className="text-xs text-red-400">Could not list the databases: {containerDBsError}</p>
+                              ) : containerDBs === null ? (
+                                <p className="text-xs text-muted-foreground">Loading...</p>
+                              ) : containerDBs.length > 0 ? (
                                 <div className="space-y-1">
                                   {containerDBs.map(db => (
                                     <div key={db.name} className="flex items-center justify-between rounded bg-card px-3 py-2">
@@ -1260,7 +1293,7 @@ export default function Database() {
                                           label: 'Drop',
                                           action: async () => {
                                             await dropDockerDBDatabase(shortName, db.name);
-                                            setContainerDBs(await fetchDockerDBDatabases(shortName) ?? []);
+                                            await loadContainerDBs(shortName);
                                           },
                                         });
                                       }} className="text-red-400 hover:text-red-300">
@@ -1343,37 +1376,60 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
   const [queryError, setQueryError] = useState('');
   const [running, setRunning] = useState(false);
 
+  const [tablesError, setTablesError] = useState('');
+  // Latest-wins guards, as in DBExplorer: a late answer for the database or
+  // table selected before must not appear under the new one (F73203).
+  const tablesSeqRef = useRef(0);
+  const columnsSeqRef = useRef(0);
+  const querySeqRef = useRef(0);
+
   const loadTables = async (db: string) => {
+    const seq = ++tablesSeqRef.current;
+    columnsSeqRef.current++;
+    querySeqRef.current++;
     setSelectedDB(db);
+    setTables([]);
+    setTablesError('');
     setSelectedTable('');
     setColumns([]);
     setResult(null);
+    setQueryError('');
+    setRunning(false);
+    if (!db) return;
     try {
       const t = await fetchDBTables(db);
-      setTables(t ?? []);
-    } catch { setTables([]); }
+      if (tablesSeqRef.current === seq) setTables(t ?? []);
+    } catch (e) {
+      if (tablesSeqRef.current === seq) setTablesError((e as Error).message);
+    }
   };
 
   const loadColumns = async (table: string) => {
+    const seq = ++columnsSeqRef.current;
     setSelectedTable(table);
+    setColumns([]);
+    // Auto-fill SQL
+    setSQL(`SELECT * FROM ${quoteIdent(table)}`);
     try {
       const c = await fetchDBColumns(selectedDB, table);
-      setColumns(c ?? []);
-    } catch { setColumns([]); }
-    // Auto-fill SQL
-    setSQL(`SELECT * FROM ${table}`);
+      if (columnsSeqRef.current === seq) setColumns(c ?? []);
+    } catch { /* the column badges are only a hint */ }
   };
 
   const executeQuery = async () => {
     if (!selectedDB || !sql.trim()) return;
+    const seq = ++querySeqRef.current;
     setRunning(true);
     setQueryError('');
     setResult(null);
     try {
       const r = await runDBQuery(selectedDB, sql.trim());
-      setResult(r);
-    } catch (e) { setQueryError((e as Error).message); }
-    finally { setRunning(false); }
+      if (querySeqRef.current === seq) setResult(r);
+    } catch (e) {
+      if (querySeqRef.current === seq) setQueryError((e as Error).message);
+    } finally {
+      if (querySeqRef.current === seq) setRunning(false);
+    }
   };
 
   return (
@@ -1404,7 +1460,8 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
                   <span className="text-[9px] text-muted-foreground shrink-0 ml-2">{t.rows}r</span>
                 </button>
               ))}
-              {tables.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground text-center">No tables</p>}
+              {tablesError && <p className="px-3 py-4 text-xs text-red-400">Could not list the tables: {tablesError}</p>}
+              {tables.length === 0 && !tablesError && <p className="px-3 py-4 text-xs text-muted-foreground text-center">No tables</p>}
             </div>
           </div>
 

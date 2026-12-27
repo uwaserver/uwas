@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/domainutil"
 )
 
 // NginxConfig holds parsed data from a single Nginx server block.
@@ -61,6 +63,7 @@ type NginxLocation struct {
 	DenyAll   bool   // "deny all;" - the path must not be served
 	Root      string // root inside the location (F42004)
 	Alias     string // alias inside the location (F42004)
+	Index     []string
 	Warnings  []string
 }
 
@@ -359,6 +362,7 @@ func ConvertToUWAS(configs []NginxConfig) []config.Domain {
 	placeholders := 0
 
 	for _, nc := range configs {
+		nc = liftRootLocation(nc)
 		d := config.Domain{}
 
 		// Host and aliases. A catch-all or nameless server gets a placeholder
@@ -467,6 +471,25 @@ func ConvertToUWAS(configs []NginxConfig) []config.Domain {
 	}
 
 	return dropShadowedHTTPSRedirects(domains)
+}
+
+// liftRootLocation gives the server the root and index files that stand inside
+// its "location /", as in nginx's own default config (F73183).
+func liftRootLocation(nc NginxConfig) NginxConfig {
+	for _, loc := range nc.Locations {
+		if loc.Path != "/" || (loc.Modifier != "" && loc.Modifier != "^~") {
+			continue
+		}
+		if nc.Root == "" && loc.ProxyPass == "" && loc.FastCGI == "" {
+			if nc.Root = loc.Root; nc.Root == "" {
+				nc.Root = loc.Alias
+			}
+		}
+		if len(nc.IndexFiles) == 0 {
+			nc.IndexFiles = loc.Index
+		}
+	}
+	return nc
 }
 
 // pathScopedProxies handles "root …; location /api/ { proxy_pass … }": a
@@ -612,24 +635,69 @@ func locationProxyTarget(nc NginxConfig, raw string) (target string, strip bool)
 	return scheme + "://" + host + strings.TrimRight(uri, "/"), true
 }
 
-// dropShadowedHTTPSRedirects removes the plain-HTTP "return 301 https://..."
-// server of a site whose HTTPS server is also migrated: two domains with one
-// host fail config validation, and a domain with TLS already redirects HTTP
-// to HTTPS (F8604).
+// dropShadowedHTTPSRedirects takes from the redirect servers the names another
+// migrated server answers for, and removes a server that has none left: two
+// domains with one name fail config validation. It does so for redirects to
+// HTTPS, which a domain with TLS does by itself (F8604), and for those between
+// a name and its www form, which are one domain with canonical_host (F73182).
 func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
-	served := map[string]bool{}
-	for _, d := range domains {
-		if d.Type != "redirect" {
-			served[strings.ToLower(d.Host)] = true
+	// A site goes before a redirect, one with TLS before a plain one, and an
+	// earlier one before a later one.
+	rank := func(d config.Domain) int {
+		switch {
+		case d.Type != "redirect":
+			return 2
+		case d.SSL.Mode != "":
+			return 1
+		}
+		return 0
+	}
+	names := func(d config.Domain) []string { return append([]string{d.Host}, d.Aliases...) }
+	owner := map[string]int{}
+	for i, d := range domains {
+		for _, n := range names(d) {
+			key := domainutil.CanonicalDomainHostname(n)
+			if j, taken := owner[key]; !taken || rank(d) > rank(domains[j]) {
+				owner[key] = i
+			}
 		}
 	}
-	out := domains[:0:0]
-	for _, d := range domains {
-		if d.Type == "redirect" && served[strings.ToLower(d.Host)] &&
-			strings.HasPrefix(strings.ToLower(d.Redirect.Target), "https://") {
+	drop := make([]bool, len(domains))
+	for i, d := range domains {
+		if d.Type != "redirect" {
 			continue
 		}
-		out = append(out, d)
+		scheme, target, _ := strings.Cut(strings.ToLower(d.Redirect.Target), "://")
+		target, _, _ = strings.Cut(target, "/")
+		var left []string
+		for _, n := range names(d) {
+			key := domainutil.CanonicalDomainHostname(n)
+			toSelf := domainutil.CanonicalDomainHostname(target) == key
+			j := owner[key]
+			if j == i || (scheme != "https" && !toSelf) {
+				left = append(left, n)
+				continue
+			}
+			switch served := names(domains[j]); {
+			case !toSelf:
+			case strings.HasPrefix(target, "www."):
+				domains[j].CanonicalHost = "www"
+			case !strings.EqualFold(n, target) && !slices.ContainsFunc(served, func(s string) bool { return strings.EqualFold(s, n) }):
+				// The www name only redirected; unset, it would serve the site.
+				domains[j].CanonicalHost = "apex"
+			}
+		}
+		if len(left) == 0 {
+			drop[i] = true
+			continue
+		}
+		domains[i].Host, domains[i].Aliases = left[0], left[1:]
+	}
+	out := domains[:0:0]
+	for i, d := range domains {
+		if !drop[i] {
+			out = append(out, d)
+		}
 	}
 	return out
 }
@@ -687,6 +755,16 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 				warnings = append(warnings, name+": "+unsupported)
 			}
 		}
+		if determineDomainType(nc) == "redirect" {
+			if r := buildRedirectConfig(nc); strings.Contains(r.Target, "$") {
+				warnings = append(warnings, fmt.Sprintf("%s: return %d %s uses a variable that cannot be carried over; edit redirect.target", name, r.Status, r.Target))
+			}
+		}
+		for _, loc := range nc.Locations {
+			if loc.Path == "/" && loc.Root != "" && nc.Root != "" && loc.Root != nc.Root {
+				warnings = append(warnings, name+": location / has its own root "+loc.Root+"; the site uses "+nc.Root)
+			}
+		}
 		if name == "_" {
 			placeholders++
 			warnings = append(warnings, name+": no usable server_name; the host was set to the placeholder "+nginxPlaceholderHost(placeholders)+", edit it")
@@ -713,6 +791,9 @@ func domainsToYAML(domains []config.Domain) string {
 			for _, a := range d.Aliases {
 				fmt.Fprintf(&b, "      - %s\n", yamlScalar(a))
 			}
+		}
+		if d.CanonicalHost != "" {
+			fmt.Fprintf(&b, "    canonical_host: %s\n", yamlScalar(d.CanonicalHost))
 		}
 		if len(d.IndexFiles) > 0 {
 			b.WriteString("    index_files:\n")
@@ -944,6 +1025,11 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 				cfg.Warnings = append(cfg.Warnings, "server_name regex "+n+" is not supported and was skipped")
 				continue
 			}
+			// ".example.com" is short for the domain and its subdomains (F73184).
+			if base, ok := strings.CutPrefix(n, "."); ok && base != "" {
+				cfg.ServerNames = append(cfg.ServerNames, base, "*."+base)
+				continue
+			}
 			cfg.ServerNames = append(cfg.ServerNames, n)
 		}
 	}
@@ -1003,6 +1089,9 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	}
 	if val := extractDirective(line, "alias"); val != "" {
 		loc.Alias = nginxUnquote(val)
+	}
+	if val := extractDirective(line, "index"); val != "" {
+		loc.Index = unquoteAll(strings.Fields(val))
 	}
 }
 
@@ -1096,7 +1185,7 @@ func determineDomainType(nc NginxConfig) string {
 	// Check for redirect (return 301/302)
 	if nc.Return != "" {
 		code, _ := parseReturnDirective(nc.Return)
-		if code == 301 || code == 302 {
+		if isRedirectCode(code) {
 			return "redirect"
 		}
 	}
@@ -1123,7 +1212,7 @@ func determineDomainType(nc NginxConfig) string {
 		}
 		if loc.Return != "" && (loc.Modifier == "" || loc.Modifier == "^~") && loc.Path == "/" {
 			code, _ := parseReturnDirective(loc.Return)
-			if code == 301 || code == 302 {
+			if isRedirectCode(code) {
 				hasRedirectLoc = true
 			}
 		}
@@ -1148,6 +1237,11 @@ func determineDomainType(nc NginxConfig) string {
 		return "redirect"
 	}
 	return "static"
+}
+
+// isRedirectCode reports the "return" codes redirect.status accepts (F73181).
+func isRedirectCode(code int) bool {
+	return code == 301 || code == 302 || code == 307 || code == 308
 }
 
 // parseReturnDirective parses "301 https://..." into status code and target.
@@ -1241,43 +1335,49 @@ func buildProxyConfig(nc NginxConfig) config.ProxyConfig {
 }
 
 func buildRedirectConfig(nc NginxConfig) config.RedirectConfig {
-	redirect := config.RedirectConfig{}
-
-	// Check server-level return first
-	if nc.Return != "" {
-		code, target := parseReturnDirective(nc.Return)
-		if code == 301 || code == 302 {
-			redirect.Status = code
-			redirect.Target = target
+	// The server-level return goes first
+	returns := []string{nc.Return}
+	for _, loc := range nc.Locations {
+		returns = append(returns, loc.Return)
+	}
+	for _, ret := range returns {
+		if code, target := parseReturnDirective(ret); isRedirectCode(code) {
 			// If the target contains $request_uri or $uri, preserve path
-			if strings.Contains(target, "$request_uri") || strings.Contains(target, "$uri") {
-				redirect.PreservePath = true
-				// Clean the target of nginx variables for UWAS
-				redirect.Target = strings.ReplaceAll(redirect.Target, "$request_uri", "")
-				redirect.Target = strings.ReplaceAll(redirect.Target, "$uri", "")
+			redirect := config.RedirectConfig{
+				Status:       code,
+				PreservePath: strings.Contains(target, "$request_uri") || strings.Contains(target, "$uri"),
 			}
+			redirect.Target = resolveRedirectVariables(nc, target)
 			return redirect
 		}
 	}
+	return config.RedirectConfig{}
+}
 
-	// Check location-level returns
-	for _, loc := range nc.Locations {
-		if loc.Return != "" {
-			code, target := parseReturnDirective(loc.Return)
-			if code == 301 || code == 302 {
-				redirect.Status = code
-				redirect.Target = target
-				if strings.Contains(target, "$request_uri") || strings.Contains(target, "$uri") {
-					redirect.PreservePath = true
-					redirect.Target = strings.ReplaceAll(redirect.Target, "$request_uri", "")
-					redirect.Target = strings.ReplaceAll(redirect.Target, "$uri", "")
-				}
-				return redirect
-			}
+// resolveRedirectVariables replaces the nginx variables of a redirect target.
+// UWAS sends the target as written, so a "$scheme" left in it reached the
+// visitor (F73180). The path and query are appended by preserve_path; what has
+// no fixed value for this server stays, and the caller reports it.
+func resolveRedirectVariables(nc NginxConfig, target string) string {
+	scheme := "http"
+	for _, l := range nc.ListenPorts {
+		if strings.Contains(l, "ssl") || strings.Contains(l, "443") {
+			scheme = "https"
 		}
 	}
-
-	return redirect
+	vars := []string{"$request_uri", "", "$uri", "", "$is_args$args", "", "$is_args$query_string", "", "$scheme", scheme}
+	if len(nc.ServerNames) > 0 && nc.ServerNames[0] != "_" {
+		name := nc.ServerNames[0]
+		oneSite := !strings.Contains(name, "*")
+		for _, n := range nc.ServerNames[1:] {
+			oneSite = oneSite && domainutil.SameHostname(n, name)
+		}
+		if oneSite { // "$host" is the requested name, so it has to be the only one
+			vars = append(vars, "$hostname", "$hostname", "$host", name, "$http_host", name)
+		}
+		vars = append(vars, "$server_name", name)
+	}
+	return strings.NewReplacer(vars...).Replace(target)
 }
 
 // collectTryFiles gathers try_files from server level and location blocks.

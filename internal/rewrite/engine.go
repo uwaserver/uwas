@@ -298,6 +298,14 @@ func (e *Engine) evalConditionsBudget(conditions []Condition, vars *Variables, r
 		if b.expired() {
 			return false, nil, false
 		}
+		// Apache stops at the first alternative of an [OR] group that matches:
+		// a later one must not replace its %N captures (F73195).
+		if groupMatched {
+			if inGroup = cond.OrNext; !inGroup {
+				groupMatched = false
+			}
+			continue
+		}
 		matched, captures, ok := cond.evaluate(vars, ruleMatches, lastCaptures, maxRewriteString)
 		if !ok {
 			return false, nil, false

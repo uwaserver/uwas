@@ -162,7 +162,13 @@ func (s *Server) appendAuditLine(e AuditEntry) {
 	// Windows cannot rename a file that still has an open handle, so rotation
 	// must happen after Close.
 	if statErr == nil && info.Size() > auditMaxFileSize {
-		s.rotateAuditLog(path)
+		auditRotateMu.Lock()
+		defer auditRotateMu.Unlock()
+		// Another appender may have rolled it while this one waited; the new
+		// file is not over the limit (F73185).
+		if info, err := os.Stat(path); err == nil && info.Size() > auditMaxFileSize {
+			s.rollAuditLog(path)
+		}
 	}
 }
 
@@ -175,6 +181,11 @@ func (s *Server) rotateAuditLog(path string) {
 	// generations and drop audit.log.3 for nothing.
 	auditRotateMu.Lock()
 	defer auditRotateMu.Unlock()
+	s.rollAuditLog(path)
+}
+
+// rollAuditLog is rotateAuditLog for a caller that holds auditRotateMu.
+func (s *Server) rollAuditLog(path string) {
 	if _, err := os.Lstat(path); err != nil && errors.Is(err, os.ErrNotExist) {
 		return
 	}

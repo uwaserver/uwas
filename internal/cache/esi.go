@@ -168,6 +168,9 @@ func (p *ESIProcessor) fetchFragmentWithin(host, path string, parentReq *http.Re
 		varyKeys = p.cache.varyKeys
 	}
 	key := esiFragmentKeyFor(host, path, parentReq, varyKeys)
+	if p.cache != nil {
+		key += p.cache.sitePart(host)
+	}
 
 	// The sub-request forwards the parent's Cookie and Authorization headers,
 	// so a fragment rendered for a credentialed request may contain per-user

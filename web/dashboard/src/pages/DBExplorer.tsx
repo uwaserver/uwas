@@ -23,6 +23,7 @@ import {
   type DBInfo,
   type DBWriteResult,
 } from '@/lib/api';
+import { quoteIdent } from '@/lib/sql';
 
 interface DBTable {
   name: string;
@@ -107,6 +108,7 @@ export default function DBExplorer() {
 
   const loadColumns = useCallback(async (db: string, table: string) => {
     const seq = ++columnsSeqRef.current;
+    setColumns([]); // the previous table's (F73203)
     try {
       const cols = (await fetchDBColumns(db, table)) ?? [];
       if (columnsSeqRef.current !== seq) return; // superseded — do not commit
@@ -125,6 +127,9 @@ export default function DBExplorer() {
     if (!db) return;
     querySeqRef.current++; // invalidate any query running against the previous DB
     columnsSeqRef.current++; // and any column load for its tables
+    // Cleared here, not on arrival: a failed load would leave the previous
+    // database's tables listed under this one (F73203).
+    setTables([]);
     setSelectedTable('');
     setColumns([]);
     setQueryResult(null);
@@ -231,7 +236,7 @@ export default function DBExplorer() {
   const selectTableForQuery = (tableName: string) => {
     setSelectedTable(tableName);
     if (selectedDB) loadColumns(selectedDB, tableName);
-    setQuery(`SELECT * FROM ${tableName} LIMIT 100`);
+    setQuery(`SELECT * FROM ${quoteIdent(tableName)} LIMIT 100`);
   };
 
   return (

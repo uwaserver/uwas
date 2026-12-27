@@ -83,10 +83,28 @@ func (w *ResponseWriter) StatusCode() int     { return w.statusCode }
 func (w *ResponseWriter) BytesWritten() int64 { return w.bytesWritten }
 func (w *ResponseWriter) TTFB() time.Duration { return w.ttfb }
 
+// CanHijack reports whether the underlying writer offers Hijack at all.
+func (w *ResponseWriter) CanHijack() bool {
+	_, ok := w.ResponseWriter.(http.Hijacker)
+	return ok
+}
+
 // Hijack support for WebSocket proxy.
 func (w *ResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if hj, ok := w.ResponseWriter.(http.Hijacker); ok {
-		return hj.Hijack()
+		conn, buf, err := hj.Hijack()
+		if err == nil && !w.headerWritten {
+			// The response is written to the connection from here on: record the
+			// protocol switch, which counted as an ordinary 200 (F73192).
+			if fn := w.BeforeHeader; fn != nil {
+				w.BeforeHeader = nil
+				fn(w.ResponseWriter.Header(), http.StatusSwitchingProtocols)
+			}
+			w.statusCode = http.StatusSwitchingProtocols
+			w.headerWritten = true
+			w.ttfb = time.Since(w.startTime)
+		}
+		return conn, buf, err
 	}
 	return nil, nil, fmt.Errorf("hijack not supported")
 }

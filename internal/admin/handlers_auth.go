@@ -1155,6 +1155,7 @@ func (s *Server) handleUserUpdateAuth(w http.ResponseWriter, r *http.Request) {
 	updates := &auth.User{}
 	if req.Email != nil {
 		updates.Email = *req.Email
+		updates.EmailSet = true // "" removes the address (F73188)
 	}
 	if req.Password != nil {
 		updates.Password = *req.Password

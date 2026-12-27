@@ -379,9 +379,12 @@ export default function CronJobs() {
                         if (!ok) return;
                         (async () => {
                           setExecuting(job.command);
+                          setError('');
                           try {
-                            await executeCron(job.domain, job.schedule, job.command);
-                            showStatus('Executed: ' + job.command);
+                            const run = await executeCron(job.domain, job.schedule, job.command);
+                            // A job that failed is still a 200 answer (F73206).
+                            if (run.success) showStatus('Executed: ' + job.command);
+                            else setError(`${job.command} failed (exit ${run.exit_code}): ${(run.output || run.error || 'no output').trim().slice(-300)}`);
                             fetchCronMonitor().then(m => setMonitorData(m ?? [])).catch(() => {});
                           } catch (e) { setError((e as Error).message); }
                           finally { setExecuting(''); }

@@ -72,10 +72,11 @@ func TestSessionTTLConfigured(t *testing.T) {
 	if got := m.sessionLifetime(); got != 2*time.Hour {
 		t.Errorf("after SetSessionTTL(2) lifetime = %v, want 2h", got)
 	}
-	m.SetSessionTTL(0) // no-op, keeps previous
-	if got := m.sessionLifetime(); got != 2*time.Hour {
-		t.Errorf("SetSessionTTL(0) should be a no-op, got %v", got)
+	m.SetSessionTTL(0) // back to the default (F73187)
+	if got := m.sessionLifetime(); got != 24*time.Hour {
+		t.Errorf("SetSessionTTL(0) should restore the 24h default, got %v", got)
 	}
+	m.SetSessionTTL(2)
 
 	if _, err := m.CreateUser("ttluser", "", "S3cure-Passw0rd!", RoleAdmin, nil); err != nil {
 		t.Fatalf("CreateUser: %v", err)

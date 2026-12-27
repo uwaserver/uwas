@@ -555,6 +555,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 
 	// ESI processor (requires cache engine + server as fragment fetcher)
 	if cacheEngine != nil {
+		cacheEngine.SetSiteKey(s.portSiteOf)
 		s.esiProcessor = cache.NewESIProcessor(cacheEngine, s, log, 3)
 	}
 
@@ -738,6 +739,9 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		// Canary routing
 		if d.Proxy.Canary.Enabled && len(d.Proxy.Canary.Upstreams) > 0 {
 			s.proxyCanaries[d.Host] = proxyhandler.NewCanaryRouter(d.Proxy.Canary, d.Proxy.Algorithm, log)
+			if hc := s.startCanaryHealth(d.Proxy, s.proxyCanaries[d.Host]); hc != nil {
+				s.proxyHealthChks[canaryHealthKey(d.Host)] = hc
+			}
 		}
 
 		// Request mirroring
