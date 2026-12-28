@@ -21,7 +21,7 @@ func TestSoftwareInstallKeepsSecretsWhenDomainFails(t *testing.T) {
 	s := testServer()
 	install := func(name, domain string) (int, map[string]any) {
 		rec := httptest.NewRecorder()
-		body := fmt.Sprintf(`{"template_id":"n8n","name":%q,"host_port":%d,"domain":%q}`, name, freeTCPPort(t), domain)
+		body := fmt.Sprintf(`{"template_id":"minio","name":%q,"host_port":%d,"domain":%q}`, name, freeTCPPort(t), domain)
 		s.handleSoftwareInstall(rec, withAdminContext(httptest.NewRequest("POST", "/api/v1/software/install", strings.NewReader(body))))
 		var got map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {

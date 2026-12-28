@@ -946,9 +946,11 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				job := s.staleJobFor(cacheKey, r, domain, ttl, s.graceTTL())
 				job.cacheControl = ruleCacheControl
 				job.indexFiles = ctx.IndexFiles
+				job.presetCacheControl = ctx.Response.Header().Get("Cache-Control")
 				s.scheduleRevalidate(domain, job)
 			}
 			var storedAge int64
+			priorVary := append([]string(nil), ctx.Response.Header().Values("Vary")...)
 			for k, vals := range cached.Headers {
 				ck := http.CanonicalHeaderKey(k)
 				if ck == "X-Request-Id" { // this request's own ID stays (F5700)
@@ -971,6 +973,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				}
 				ctx.Response.Header()[ck] = append([]string(nil), vals...)
 			}
+			mergeVaryNames(ctx.Response.Header(), priorVary)
 			reresolveHeaderTemplates(ctx.Response.Header(), r, domain)
 			// RFC 9111 §4.2.3: the age of the stored response is the age the
 			// upstream reported plus the time it has sat in this cache.
@@ -1073,6 +1076,9 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		// The request ID was stamped on the shared header map for this request
 		// alone; stored, it would be replayed to every later visitor (F5700).
 		hdrs.Del("X-Request-Id")
+		if guards.cors != nil && domain.Type == "static" {
+			dropCORSHeaders(hdrs)
+		}
 		// A pre-encoded upstream response cannot be safely represented by this
 		// cache, whose entries are always uncompressed and are encoded by the
 		// outer compression middleware when served. Do not cache it: otherwise a
@@ -1721,6 +1727,26 @@ func etagMatches(ifNoneMatch, etag string) bool {
 		}
 	}
 	return false
+}
+
+// dropCORSHeaders takes what the domain's CORS guard set out of headers about to
+// be cached. The guard answers every request itself, hits included, and files do
+// not depend on the Origin; its "Vary: Origin" kept them all out of the cache
+// (F73333). A PHP page or a proxied backend may well vary on it or send CORS
+// headers of its own, so those keep them.
+func dropCORSHeaders(h http.Header) {
+	for _, k := range []string{"Origin", "Methods", "Headers", "Credentials"} {
+		h.Del("Access-Control-Allow-" + k)
+	}
+	vary := h.Values("Vary")
+	h.Del("Vary")
+	for _, v := range vary {
+		for _, name := range strings.Split(v, ",") {
+			if name = strings.TrimSpace(name); name != "" && !strings.EqualFold(name, "Origin") {
+				h.Add("Vary", name)
+			}
+		}
+	}
 }
 
 // mergeVaryNames appends the Vary field names in prior that h does not already

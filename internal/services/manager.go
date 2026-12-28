@@ -101,6 +101,7 @@ var KnownServices = []struct {
 	Aliases []string // alternative service names
 }{
 	{"mariadb", "MariaDB", []string{"mysql", "mysqld"}},
+	{"postgresql", "PostgreSQL", nil},
 	{"ssh", "SSH Server", []string{"sshd"}},
 	{"php8.6-fpm", "PHP 8.6 FPM", nil},
 	{"php8.5-fpm", "PHP 8.5 FPM", nil},
@@ -108,7 +109,16 @@ var KnownServices = []struct {
 	{"php8.3-fpm", "PHP 8.3 FPM", nil},
 	{"php8.2-fpm", "PHP 8.2 FPM", nil},
 	{"php8.1-fpm", "PHP 8.1 FPM", nil},
-	{"docker", "Docker", []string{"containerd"}},
+	// The unit names of Red Hat's own packages and of Remi's (F73371).
+	{"php-fpm", "PHP FPM", nil},
+	{"php86-php-fpm", "PHP 8.6 FPM (Remi)", nil},
+	{"php85-php-fpm", "PHP 8.5 FPM (Remi)", nil},
+	{"php84-php-fpm", "PHP 8.4 FPM (Remi)", nil},
+	{"php83-php-fpm", "PHP 8.3 FPM (Remi)", nil},
+	{"php82-php-fpm", "PHP 8.2 FPM (Remi)", nil},
+	{"php81-php-fpm", "PHP 8.1 FPM (Remi)", nil},
+	// Not containerd as an alias: it runs without Docker too (F73371).
+	{"docker", "Docker", nil},
 	{"redis-server", "Redis", []string{"redis"}},
 	{"memcached", "Memcached", nil},
 	{"cron", "Cron", []string{"crond"}},

@@ -93,6 +93,11 @@ func createSoftwareBackup(inst softwareInstance) (softwareBackupResponse, error)
 }
 
 func updateSoftwareInstance(inst softwareInstance) (softwareUpdateResponse, error) {
+	up := []string{"up", "-d", "--remove-orphans"}
+	if softwareComposeStatus(inst) == "stopped" {
+		// Stopped by the operator: updated, but not started (F73376).
+		up = []string{"up", "--no-start", "--remove-orphans"}
+	}
 	backup, err := createSoftwareBackup(inst)
 	if err != nil {
 		return softwareUpdateResponse{Name: inst.Name, Status: "failed"}, fmt.Errorf("backup before update failed: %w", err)
@@ -110,7 +115,7 @@ func updateSoftwareInstance(inst softwareInstance) (softwareUpdateResponse, erro
 	if err != nil {
 		return resp, fmt.Errorf("docker compose pull failed: %w\n%s", err, pullOut)
 	}
-	upOut, err := runSoftwareComposeEnsuringInstalled(inst, "up", "-d", "--remove-orphans")
+	upOut, err := runSoftwareComposeEnsuringInstalled(inst, up...)
 	resp.UpOutput = upOut
 	resp.Output += upOut
 	if err != nil {

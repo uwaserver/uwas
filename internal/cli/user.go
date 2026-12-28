@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/uwaserver/uwas/internal/config"
@@ -18,6 +19,7 @@ var (
 	userCreateUserFn          = siteuser.CreateUser
 	userCreateUserForWebDirFn = siteuser.CreateUserForWebDir
 	userDeleteUserFn          = siteuser.DeleteUser
+	userSSHDConfigFile        = "/etc/ssh/sshd_config"
 )
 
 // UserCommand manages SFTP users for domains.
@@ -136,7 +138,11 @@ func (u *UserCommand) add(domain string) error {
 	fmt.Println()
 	fmt.Println("  \033[1mSFTP Connection:\033[0m")
 	fmt.Printf("    Host:      %s\n", "your-server-ip")
-	fmt.Printf("    Port:      22\n")
+	port := 22 // unless sshd listens only elsewhere (F73336)
+	if ports := siteuser.SSHPorts(userSSHDConfigFile); len(ports) > 0 && !slices.Contains(ports, 22) {
+		port = ports[0]
+	}
+	fmt.Printf("    Port:      %d\n", port)
 	fmt.Printf("    Username:  %s\n", user.Username)
 	fmt.Printf("    Password:  %s\n", password)
 	fmt.Println()

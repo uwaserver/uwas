@@ -562,7 +562,10 @@ func (s *Server) discardFailedSoftwareInstall(inst softwareInstance, newVolumes 
 // it kept building webhook URLs with the old name (F73002). A stopped instance
 // reads the compose file when it is started.
 func recreateForSoftwareDomain(inst softwareInstance) error {
-	if inst.TemplateID != "n8n" || softwareComposeStatus(inst) != "running" {
+	if inst.TemplateID != "n8n" {
+		return nil
+	}
+	if st := softwareComposeStatus(inst); st != "running" && st != "restarting" {
 		return nil
 	}
 	if out, err := runSoftwareCompose(inst, "up", "-d"); err != nil {
@@ -639,8 +642,28 @@ func softwareComposeStatus(inst softwareInstance) string {
 		}
 		return "unknown"
 	}
-	if strings.TrimSpace(out) == "" {
+	ids := strings.Fields(out)
+	if len(ids) == 0 {
 		return "stopped"
 	}
-	return "running"
+	// Compose 1.x lists stopped containers too, and either version one that keeps
+	// crashing: the containers' own state decides (F73374).
+	states, err := runSoftwareDocker(append([]string{"inspect", "-f", "{{.State.Status}}"}, ids...)...)
+	if err != nil {
+		return "running"
+	}
+	status := "running" // when docker names no state known here
+	for _, state := range strings.Fields(states) {
+		switch state {
+		case "running":
+			return "running"
+		case "restarting":
+			status = "restarting"
+		case "exited", "created", "paused", "dead":
+			if status != "restarting" {
+				status = "stopped"
+			}
+		}
+	}
+	return status
 }

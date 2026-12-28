@@ -637,11 +637,28 @@ func (m *Manager) StartAll() {
 	}
 	m.mu.RUnlock()
 
-	for _, n := range names {
+	eachApp(names, func(n string) {
 		if err := m.Start(n); err != nil && m.logger != nil {
 			m.logger.Error("apps: start failed", "app", n, "error", err)
 		}
+	})
+}
+
+// eachApp runs fn for every name, a few at a time, and waits for all. One after
+// the other, the start checks and stop grace periods added up over the apps and
+// held back the server's start and shutdown (F73373).
+func eachApp(names []string, fn func(name string)) {
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, n := range names {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			fn(n)
+		}()
 	}
+	wg.Wait()
 }
 
 // StopAll stops every running app. Best-effort.
@@ -653,9 +670,7 @@ func (m *Manager) StopAll() {
 	}
 	m.mu.RUnlock()
 
-	for _, n := range names {
-		_ = m.Stop(n)
-	}
+	eachApp(names, func(n string) { _ = m.Stop(n) })
 }
 
 // Instances returns a snapshot of every registered app's runtime view.

@@ -78,6 +78,10 @@ func (m *Manager) GetConfig(version string) (PHPConfig, error) {
 			ErrorReporting:   "E_ALL & ~E_DEPRECATED & ~E_STRICT",
 			OPcacheEnabled:   "1",
 			Timezone:         "UTC",
+			MaxInputVars:     "1000",
+			OPcacheMemory:    "128",
+			SessionLifetime:  "1440",
+			MaxFileUploads:   "20",
 		}, nil
 	}
 
@@ -130,6 +134,14 @@ func parseINIConfig(path string) (PHPConfig, error) {
 			cfg.OPcacheEnabled = val
 		case "date.timezone":
 			cfg.Timezone = val
+		case "max_input_vars":
+			cfg.MaxInputVars = val
+		case "opcache.memory_consumption":
+			cfg.OPcacheMemory = val
+		case "session.gc_maxlifetime":
+			cfg.SessionLifetime = val
+		case "max_file_uploads":
+			cfg.MaxFileUploads = val
 		}
 	}
 

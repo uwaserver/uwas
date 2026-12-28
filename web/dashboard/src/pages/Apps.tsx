@@ -331,7 +331,7 @@ export default function Apps() {
       name: form.name.trim(),
       description: optional(form.description),
       runtime: form.runtime,
-      work_dir: form.work_dir.trim() || undefined,
+      work_dir: optional(form.work_dir), // empty = the default directory
       port: portNum || (isEdit ? 0 : undefined), // 0 = pick a free one
       ports: extraPorts.length > 0 ? extraPorts : editing?.mode === 'edit' ? [] : undefined,
       startup_timeout: startup || (isEdit ? 0 : undefined),
@@ -619,10 +619,17 @@ export default function Apps() {
   // Edit — Create has no app yet, so it only shows a path field + hint.
   const generateDeployKey = async (appName: string, target: 'deploy' | 'edit') => {
     if (!appName) return;
+    // Another app's form may be open when the key arrives (F73357).
+    const opened = target === 'deploy' ? deploySeq : editorSeq;
+    const seq = opened.current;
     setDeployKeyGenerating(true);
     setDeployKeyResult(null);
     try {
       const result = await generateAppDeployKey(appName);
+      if (seq !== opened.current) {
+        setStatus({ ok: true, message: `Generated deploy key for ${appName}: ${result.private_key_path}` });
+        return;
+      }
       setDeployKeyResult(result);
       if (target === 'deploy') {
         setDeployForm(f => ({ ...f, ssh_key_path: result.private_key_path }));
@@ -633,7 +640,7 @@ export default function Apps() {
       if (target === 'deploy') {
         try {
           const preflight = await fetchAppDeployPreflight(appName);
-          setDeployPreflight(preflight);
+          if (seq === opened.current) setDeployPreflight(preflight);
         } catch {
           // Key generation succeeded; preflight refresh is only informational.
         }

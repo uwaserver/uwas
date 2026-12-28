@@ -9,10 +9,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -320,13 +322,16 @@ func (c *CacheCommand) stats(args []string) error {
 		return fmt.Errorf("fetch cache stats: %w", err)
 	}
 
+	// Numbers as the server wrote them, in a fixed order (F73335).
 	var stats map[string]any
-	if err := json.Unmarshal(body, &stats); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&stats); err != nil {
 		return fmt.Errorf("stats: malformed response: %w", err)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	for k, v := range stats {
-		fmt.Fprintf(w, "%s\t%v\n", k, v)
+	for _, k := range slices.Sorted(maps.Keys(stats)) {
+		fmt.Fprintf(w, "%s\t%v\n", k, stats[k])
 	}
 	w.Flush()
 	return nil

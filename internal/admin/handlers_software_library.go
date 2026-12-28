@@ -220,7 +220,6 @@ var softwareTemplates = []softwareTemplate{
 		WebService:  "n8n",
 		WebPort:     5678,
 		DefaultPort: 5678,
-		Env:         map[string]string{"N8N_BASIC_AUTH_USER": "admin"},
 		compose:     composeN8N,
 	},
 	{

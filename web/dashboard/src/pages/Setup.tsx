@@ -328,7 +328,7 @@ export default function Setup() {
                   <StatusIcon status={r.status} />
                   <span className="text-card-foreground">{r.name}</span>
                   {r.skipped && <span className="text-xs text-muted-foreground">— {r.reason || 'skipped'}</span>}
-                  {r.status === 'error' && <span className="text-xs text-red-400">— failed</span>}
+                  {r.status === 'error' && <span className="text-xs text-red-400">— failed{r.task?.error ? `: ${r.task.error}` : ''}</span>}
                 </li>
               ))}
             </ul>

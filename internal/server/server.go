@@ -657,13 +657,13 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		})
 	})
 
-	// Wire TLS cert expiry (renewal failed) → alerter + webhook
+	// Wire TLS cert expiry (renewal failed, or not ours to renew) → alerter + webhook
 	s.tlsMgr.SetOnCertExpiry(func(host string, daysLeft int) {
 		s.alerter.Alert(alerting.Alert{
 			Level:   "critical",
 			Type:    "cert_expiry",
 			Host:    host,
-			Message: certExpiryMessage(daysLeft),
+			Message: certExpiryMessage(daysLeft, s.tlsMgr.RenewsCert(host)),
 		})
 		s.webhookMgr.Fire(webhook.EventCertExpiry, map[string]any{
 			"host":      host,
@@ -2524,15 +2524,20 @@ func logConfigWarnings(log *logger.Logger, cfg *config.Config) {
 }
 
 // certExpiryMessage is the text of a cert_expiry alert; daysLeft is negative once
-// the certificate has expired (F73261).
-func certExpiryMessage(daysLeft int) string {
+// the certificate has expired (F73261). One that UWAS does not renew was reported
+// as "renewal failed" too, though nothing had been tried (F73337).
+func certExpiryMessage(daysLeft int, renewed bool) string {
+	why := "renewal failed"
+	if !renewed {
+		why = "UWAS does not renew it, install a new one"
+	}
 	switch {
 	case daysLeft < 0:
-		return "certificate has expired, renewal failed"
+		return "certificate has expired, " + why
 	case daysLeft == 0:
-		return "certificate expires in less than a day, renewal failed"
+		return "certificate expires in less than a day, " + why
 	case daysLeft == 1:
-		return "certificate expires in 1 day, renewal failed"
+		return "certificate expires in 1 day, " + why
 	}
-	return fmt.Sprintf("certificate expires in %d days, renewal failed", daysLeft)
+	return fmt.Sprintf("certificate expires in %d days, %s", daysLeft, why)
 }

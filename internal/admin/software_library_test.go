@@ -1294,7 +1294,7 @@ func TestSoftwareComposeTemplatesAndSecrets(t *testing.T) {
 		id       string
 		contains []string
 	}{
-		{"n8n", []string{"image: n8nio/n8n:latest", "WEBHOOK_URL=https://flow.example.com/", "N8N_BASIC_AUTH_PASSWORD="}},
+		{"n8n", []string{"image: n8nio/n8n:latest", "WEBHOOK_URL=https://flow.example.com/"}},
 		{"vaultwarden", []string{"image: vaultwarden/server:latest", "127.0.0.1:8088:80"}},
 		{"gitea", []string{"image: gitea/gitea:latest", "127.0.0.1:3000:3000"}},
 		{"adminer-postgres", []string{"image: postgres:16-alpine", "image: adminer:latest", "127.0.0.1:8081:8080"}},

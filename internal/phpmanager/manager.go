@@ -58,6 +58,10 @@ type PHPConfig struct {
 	ErrorReporting   string `json:"error_reporting"`
 	OPcacheEnabled   string `json:"opcache.enable"`
 	Timezone         string `json:"date.timezone"`
+	MaxInputVars     string `json:"max_input_vars"`
+	OPcacheMemory    string `json:"opcache.memory_consumption"`
+	SessionLifetime  string `json:"session.gc_maxlifetime"`
+	MaxFileUploads   string `json:"max_file_uploads"`
 }
 
 // processInfo tracks a running PHP-CGI subprocess.

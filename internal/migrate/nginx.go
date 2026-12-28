@@ -306,28 +306,94 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 	return configs, nil
 }
 
-// joinNginxStatements returns text without comments and with every statement
-// that spans lines joined into one: nginx ends a directive at ";" and a block
+// joinNginxStatements returns text without comments and with every statement on
+// a line of its own, those that span lines joined into one: nginx ends a directive at ";" and a block
 // header at "{", not at the line end. Read line by line, the names on the
 // second line of a server_name were lost, and a location whose "{" stands on
 // the next line had its directives applied to the whole server (F72891).
 func joinNginxStatements(text string) string {
 	var b strings.Builder
-	open := false
+	pending := ""
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(stripNginxComment(line))
 		if line == "" {
 			continue
 		}
-		if open {
-			b.WriteByte(' ')
+		if pending != "" {
+			line = pending + " " + line
 		}
-		b.WriteString(line)
-		if open = !strings.ContainsAny(line[len(line)-1:], ";{}"); !open {
-			b.WriteByte('\n')
+		if pending = line; strings.ContainsAny(line[len(line)-1:], ";{}") {
+			splitNginxStatements(&b, line)
+			pending = ""
 		}
 	}
+	splitNginxStatements(&b, pending)
 	return b.String()
+}
+
+// nginxRepeatRe is a regex repetition such as "{4}" or "{2,}", whose braces are
+// no block's.
+var nginxRepeatRe = regexp.MustCompile(`^\{\d+(,\d*)?\}`)
+
+// splitNginxStatements writes the statements of one line to b, a line each: of
+// "listen 80; server_name a.test; root /srv;" only the first was read, and the
+// site lost its name (F73330). An if block that closes on the line stays whole,
+// for the warning about it to show what it did.
+func splitNginxStatements(b *strings.Builder, line string) {
+	start := 0
+	emit := func(end int) {
+		if s := strings.TrimSpace(line[start:end]); s != "" {
+			b.WriteString(s)
+			b.WriteByte('\n')
+		}
+		start = end
+	}
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; c {
+		case '\\':
+			i++
+		case '"', '\'':
+			if i > start && !strings.ContainsAny(line[i-1:i], " \t(") {
+				continue // nginx: a quote inside a word is data
+			}
+			for i++; i < len(line) && line[i] != c; i++ {
+				if line[i] == '\\' {
+					i++
+				}
+			}
+		case ';':
+			emit(i + 1)
+		case '}':
+			emit(i)
+			emit(i + 1)
+		case '{':
+			if i > 0 && line[i-1] == '$' { // ${name}
+				if n := strings.IndexByte(line[i:], '}'); n > 0 {
+					i += n
+				}
+				continue
+			}
+			if m := nginxRepeatRe.FindString(line[i:]); m != "" {
+				i += len(m) - 1
+				continue
+			}
+			if nginxIfLine(strings.TrimSpace(line[start:i])) {
+				depth := 0
+				for j := i; j < len(line); j++ {
+					if line[j] == '{' {
+						depth++
+					} else if line[j] == '}' {
+						if depth--; depth == 0 {
+							i = j
+							break
+						}
+					}
+				}
+			}
+			emit(i + 1)
+		}
+	}
+	emit(len(line))
 }
 
 // scopeNestedLocation limits a regex location to what holds outside the
@@ -879,7 +945,13 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 		for _, w := range dropped {
 			warnings = append(warnings, name+": "+w)
 		}
+		if proxiesToUnixSocket(nc, nc.ProxyPass) {
+			warnings = append(warnings, name+": proxy_pass "+nc.ProxyPass+" "+unixSocketNote)
+		}
 		for _, loc := range nc.Locations {
+			if proxiesToUnixSocket(nc, loc.ProxyPass) {
+				warnings = append(warnings, name+": location "+loc.Path+": proxy_pass "+loc.ProxyPass+" "+unixSocketNote)
+			}
 			if _, _, unsupported := locationRedirectConfig(loc); unsupported != "" {
 				warnings = append(warnings, name+": "+unsupported)
 			}
@@ -904,6 +976,20 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 	}
 	domains := ConvertToUWAS(configs)
 	return domainsToYAML(domains), warnings, nil
+}
+
+const unixSocketNote = "goes to a unix socket, which UWAS cannot connect to; let the application listen on a TCP port and edit the address"
+
+// proxiesToUnixSocket reports a proxy_pass whose only backends are unix sockets.
+// The converted site answered 502 and nothing said why (F73340).
+func proxiesToUnixSocket(nc NginxConfig, target string) bool {
+	_, rest, _ := strings.Cut(target, "://")
+	if strings.HasPrefix(rest, "unix:") {
+		return true
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	g, found := nc.upstreams[host]
+	return found && len(g.Servers) == 0 && strings.HasPrefix(g.FastCGI, "unix:")
 }
 
 // domainsToYAML generates clean, minimal YAML output for converted domains.

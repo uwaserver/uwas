@@ -57,6 +57,11 @@ type staleJob struct {
 	// cacheControl is the matching cache rule's, which replaces the origin's.
 	cacheControl string
 
+	// presetCacheControl is what the request had for Cache-Control before its
+	// handler ran, from a location, .htaccess or the domain's headers. Without it
+	// the refresh stored the built-in value in its place (F73334).
+	presetCacheControl string
+
 	// indexFiles is the .htaccess DirectoryIndex of the request. The refresh
 	// does not read .htaccess again, and without it stored the built-in index
 	// file under the page's key (F73065).
@@ -157,6 +162,9 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	rctx.IsHTTPS = job.https
 	rctx.IndexFiles = job.indexFiles
 	applyDomainResponseHeaders(rctx.Response.Header(), req, domain)
+	if job.presetCacheControl != "" {
+		stampCacheControl(rctx, job.presetCacheControl)
+	}
 
 	// dispatchHandler rather than handleRequest, following FetchFragment: it
 	// skips the middleware chain and the per-request bookkeeping, so a refresh

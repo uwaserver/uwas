@@ -153,7 +153,7 @@ func (p *Route53Provider) ListRecords(zoneID string) ([]Record, error) {
 			records = append(records, Record{
 				ID:      r53RecordID(set.Name, set.Type, raw),
 				Type:    set.Type,
-				Name:    strings.TrimSuffix(set.Name, "."),
+				Name:    strings.ReplaceAll(strings.TrimSuffix(set.Name, "."), `\052`, "*"), // F73377
 				Content: r53DecodeValue(set.Type, raw),
 				TTL:     set.TTL,
 			})

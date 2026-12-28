@@ -905,6 +905,22 @@ func (h *Handler) ZoneImport(w http.ResponseWriter, r *http.Request) {
 
 // ── CF API helpers (self-contained, no admin dependency) ──
 
+// cfErrors is the error list of a Cloudflare API answer.
+type cfErrors struct {
+	Errors []struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+
+// reason is the first error as ": [code] message", or "" without one.
+func (e cfErrors) reason() string {
+	if len(e.Errors) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(": [%d] %s", e.Errors[0].Code, e.Errors[0].Message)
+}
+
 func ValidateToken(token, accountID string) (string, error) {
 	return ValidateTokenWithClient(cfHTTPClient, token, accountID)
 }
@@ -947,6 +963,7 @@ func ValidateTokenWithClient(client *http.Client, token, accountID string) (stri
 	}
 	defer resp2.Body.Close()
 	var acc struct {
+		cfErrors
 		Success bool `json:"success"`
 		Result  struct {
 			Name string `json:"name"`
@@ -956,7 +973,7 @@ func ValidateTokenWithClient(client *http.Client, token, accountID string) (stri
 		return "", fmt.Errorf("account fetch: malformed response: %w", err)
 	}
 	if !acc.Success {
-		return "", fmt.Errorf("account validation failed")
+		return "", fmt.Errorf("account validation failed%s", acc.reason())
 	}
 	return acc.Result.Name, nil
 }
@@ -1066,6 +1083,7 @@ func FetchDNSRecordsWithClient(client *http.Client, token, zoneID string) ([]DNS
 			ResultInfo struct {
 				TotalPages int `json:"total_pages"`
 			} `json:"result_info"`
+			cfErrors
 		}
 		err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&result)
 		io.Copy(io.Discard, resp.Body)
@@ -1074,7 +1092,7 @@ func FetchDNSRecordsWithClient(client *http.Client, token, zoneID string) ([]DNS
 			return nil, fmt.Errorf("DNS records fetch: malformed response: %w", err)
 		}
 		if !result.Success {
-			return nil, fmt.Errorf("failed to fetch DNS records")
+			return nil, fmt.Errorf("failed to fetch DNS records%s", result.reason())
 		}
 		for _, r := range result.Result {
 			records = append(records, DNSRecord{ID: r.ID, Type: r.Type, Name: r.Name, Content: r.Content, TTL: r.TTL, Proxied: r.Proxied, Priority: r.Priority})
@@ -1140,6 +1158,9 @@ func PurgeCacheWithClient(client *http.Client, token, url string, everything boo
 		}
 		zones = []Zone{zone}
 	}
+	// A zone that refuses (not active yet, or outside the token's scope) must
+	// not keep the others from being purged (F73378).
+	var failed []error
 	for _, zone := range zones {
 		var payload []byte
 		if everything {
@@ -1157,13 +1178,15 @@ func PurgeCacheWithClient(client *http.Client, token, url string, everything boo
 		if err != nil {
 			return err
 		}
+		var answer cfErrors
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer)
 		io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode >= 400 {
-			return fmt.Errorf("cache purge failed for zone %s: HTTP %d", zone.ID, resp.StatusCode)
+			failed = append(failed, fmt.Errorf("cache purge failed for zone %s: HTTP %d%s", zone.Name, resp.StatusCode, answer.reason()))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // importHostKey is the form under which two spellings of one site compare

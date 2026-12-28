@@ -383,8 +383,10 @@ export default function PHP() {
     try {
       const data = await fetchDomainPHPConfig(domain);
       patchRow(domain, { configData: data, configEdits: { ...data }, configDirty: false, configLoading: false });
-    } catch {
-      patchRow(domain, { configData: {}, configEdits: {}, configLoading: false });
+    } catch (e) {
+      // Not an editor of blanks: they read as "nothing is set" (F73359).
+      patchRow(domain, { configExpanded: false, configLoading: false });
+      setStatus({ ok: false, message: `Could not load the PHP settings of ${domain}: ${(e as Error).message}` });
     }
   };
 

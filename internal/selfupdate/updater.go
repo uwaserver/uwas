@@ -95,6 +95,17 @@ func CheckUpdate(currentVersion string) (*ReleaseInfo, error) {
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&release); err != nil {
 			return nil, fmt.Errorf("parse release: %w", err)
 		}
+	} else if resp.StatusCode != http.StatusNotFound {
+		// Only a 404 means "no full release yet". Falling back on a rate limit or
+		// an outage offered a pre-release as the update (F73370).
+		var ghErr struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&ghErr)
+		if ghErr.Message != "" {
+			return nil, fmt.Errorf("GitHub API returned %d: %s", resp.StatusCode, ghErr.Message)
+		}
+		return nil, fmt.Errorf("GitHub API returned %d", resp.StatusCode)
 	} else {
 		// Fallback: get first release from /releases (includes pre-releases)
 		url = fmt.Sprintf("%s/repos/%s/%s/releases?per_page=1", githubAPIBase, repoOwner, repoName)

@@ -199,6 +199,7 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 	var global []string // directives outside any vhost that are not migrated
 	balancers := map[string][]apacheMember{}
 	curBalancer := ""
+	curLocation := "" // path of the <Location /path> section being read
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -251,6 +252,7 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// Apache directive and section names are case-insensitive (F41002).
 		if hasPrefixFold(line, "<virtualhost") {
 			inVHost = true
+			curLocation = ""
 			current = apacheVHost{}
 			// Extract listen address from <VirtualHost *:443>
 			if addr := extractApacheVHostAddr(line); addr != "" {
@@ -301,6 +303,12 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 			}
 		}
 
+		if args := splitApacheArgs(strings.TrimSuffix(line, ">")); strings.HasPrefix(lower, "<location ") && len(args) == 2 && strings.HasPrefix(args[1], "/") {
+			curLocation = args[1]
+		} else if strings.HasPrefix(lower, "<location") || strings.HasPrefix(lower, "</location") {
+			curLocation = ""
+		}
+
 		if strings.HasPrefix(lower, "servername") {
 			current.serverName = stripApachePort(extractApacheValue(line))
 		}
@@ -326,6 +334,10 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		}
 		if strings.HasPrefix(lower, "proxypass ") && !strings.HasPrefix(lower, "proxypassreverse") {
 			parts := splitApacheArgs(line)
+			// Inside <Location /path> the path is the section's (F73339).
+			if curLocation != "" && len(parts) >= 2 {
+				parts = slices.Insert(parts, 1, curLocation)
+			}
 			// "ProxyPass /static !" excludes a path from proxying; it has no
 			// upstream to migrate (F8601), so </VirtualHost> reports it instead (F72812).
 			if len(parts) >= 3 && parts[2] == "!" {
@@ -390,8 +402,8 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 		if strings.Contains(vh.listen, "443") && !strings.Contains(m.listen, "443") {
 			m.listen = vh.listen
 		}
-		m.proxyPass = append(m.proxyPass, vh.proxyPass...)
-		m.locations = append(m.locations, vh.locations...)
+		m.proxyPass = addApacheProxies(m.proxyPass, vh.proxyPass)
+		m.locations = addApacheProxies(m.locations, vh.locations)
 		m.aliases = append(m.aliases, vh.aliases...)
 		m.warnings = append(m.warnings, vh.warnings...)
 		m.notes = append(m.notes, vh.notes...)
@@ -401,6 +413,18 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 		}
 	}
 	return out
+}
+
+// addApacheProxies appends the entries of more that list does not have. Both
+// vhosts of a proxied site name the same backend, and config validation refuses
+// a repeated upstream (F73338).
+func addApacheProxies(list, more []apacheProxy) []apacheProxy {
+	for _, p := range more {
+		if !slices.ContainsFunc(list, func(q apacheProxy) bool { return q.path == p.path && q.target == p.target }) {
+			list = append(list, p)
+		}
+	}
+	return list
 }
 
 // apacheAccessDirective reports a directive that restricts or redirects access

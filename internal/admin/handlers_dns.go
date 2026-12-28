@@ -143,7 +143,7 @@ func (s *Server) handleDNSRecords(w http.ResponseWriter, r *http.Request) {
 	records, err := cf.ListRecords(zone.ID)
 	if err != nil {
 		s.recordAuditR(r, "dns.records.read", domain, false)
-		jsonError(w, "failed to list DNS records", http.StatusInternalServerError)
+		jsonError(w, "failed to list DNS records: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	// A subdomain resolves to its parent zone; a non-admin who may manage only

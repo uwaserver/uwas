@@ -1093,6 +1093,33 @@ func renewalModeWith(pr *router.VHostRouter, domains []config.Domain, host strin
 	return wildcardMode
 }
 
+// renewableMode reports whether this manager renews the certificates of a host
+// whose domain has the given ssl.mode.
+func (m *Manager) renewableMode(mode string) bool {
+	switch mode {
+	case "auto":
+		return true
+	case "off":
+		// A host that is not ssl.mode auto only holds a certificate this
+		// manager obtained when on-demand TLS issued it at the handshake;
+		// renew that one like any ACME certificate, or it expires and a
+		// restart keeps serving the expired pair (F47300). Without on-demand
+		// an "off" host's pair is the operator's own.
+		return m.config.OnDemand
+	}
+	return false
+}
+
+// RenewsCert reports whether the certificate of host is renewed here, as opposed
+// to one the operator has to replace.
+func (m *Manager) RenewsCert(host string) bool {
+	if m.acme == nil && m.acmeObtainFunc == nil {
+		return false
+	}
+	domains := m.snapshotDomains()
+	return len(domains) == 0 || m.renewableMode(renewalModeFor(domains, host))
+}
+
 func (m *Manager) checkRenewals(ctx context.Context) {
 	m.refreshOCSP(ctx)
 
@@ -1112,26 +1139,13 @@ func (m *Manager) checkRenewals(ctx context.Context) {
 		if host == "_default" {
 			return true
 		}
-		alertOnly := false
+		alertOnly := !canIssue
 		if len(domains) > 0 {
-			switch renewalModeWith(pr, domains, host) {
-			case "auto":
-			case "":
+			mode := renewalModeWith(pr, domains, host)
+			if mode == "" {
 				return true
-			case "off":
-				// A host that is not ssl.mode auto only holds a certificate
-				// this manager obtained when on-demand TLS issued it at
-				// the handshake; renew that one like any ACME certificate,
-				// or it expires and a restart keeps serving the expired
-				// pair (F47300). Without on-demand an "off" host's pair is
-				// the operator's own.
-				alertOnly = !m.config.OnDemand
-			default:
-				alertOnly = true
 			}
-		}
-		if !canIssue {
-			alertOnly = true
+			alertOnly = alertOnly || !m.renewableMode(mode)
 		}
 		cert := value.(*tls.Certificate)
 		leaf, err := leafCert(cert)

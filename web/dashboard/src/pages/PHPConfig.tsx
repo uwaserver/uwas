@@ -7,10 +7,10 @@ import {
 import { useConfirm } from '@/components/useConfirm';
 
 const popularSettings = [
-  { key: 'memory_limit', label: 'Memory Limit', placeholder: '256M', hint: 'Max memory per PHP process', validate: /^\d+[KMG]$/i },
+  { key: 'memory_limit', label: 'Memory Limit', placeholder: '256M', hint: 'Max memory per PHP process (-1 = unlimited)', validate: /^(-1|\d+[KMG]?)$/i },
   { key: 'max_execution_time', label: 'Max Execution Time', placeholder: '300', hint: 'Seconds (0 = unlimited)', validate: /^\d+$/ },
-  { key: 'upload_max_filesize', label: 'Upload Max Size', placeholder: '64M', hint: 'Max file upload size', validate: /^\d+[KMG]$/i },
-  { key: 'post_max_size', label: 'Post Max Size', placeholder: '64M', hint: 'Must be >= upload_max_filesize', validate: /^\d+[KMG]$/i },
+  { key: 'upload_max_filesize', label: 'Upload Max Size', placeholder: '64M', hint: 'Max file upload size', validate: /^\d+[KMG]?$/i },
+  { key: 'post_max_size', label: 'Post Max Size', placeholder: '64M', hint: 'Must be >= upload_max_filesize', validate: /^\d+[KMG]?$/i },
   { key: 'max_input_vars', label: 'Max Input Vars', placeholder: '3000', hint: 'Max form variables', validate: /^\d+$/ },
   { key: 'display_errors', label: 'Display Errors', placeholder: 'Off', hint: 'Off for production', validate: /^(On|Off|0|1)$/i },
   { key: 'error_reporting', label: 'Error Reporting', placeholder: 'E_ALL & ~E_DEPRECATED', hint: 'Error level bitmask' },
@@ -181,10 +181,10 @@ export default function PHPConfig() {
         return;
       }
     }
-    // Cross-field: PHP rejects post_max_size < upload_max_filesize at startup.
+    // Cross-field: a post_max_size below upload_max_filesize caps uploads; 0 is no limit.
     const postBytes = parseIniSize(formValues.post_max_size ?? '');
     const uploadBytes = parseIniSize(formValues.upload_max_filesize ?? '');
-    if (postBytes !== null && uploadBytes !== null && postBytes < uploadBytes) {
+    if (postBytes !== null && uploadBytes !== null && postBytes !== 0 && postBytes < uploadBytes) {
       showStatus(false, `post_max_size (${formValues.post_max_size}) must be >= upload_max_filesize (${formValues.upload_max_filesize})`);
       return;
     }

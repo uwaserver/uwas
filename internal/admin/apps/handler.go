@@ -380,6 +380,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Description    *string `json:"description"`
 		Command        *string `json:"command"`
 		StartupTimeout *int    `json:"startup_timeout"`
+		WorkDir        *string `json:"work_dir"`
 		Port           *int    `json:"port"`
 		Deploy         struct {
 			GitURL        *string `json:"git_url"`
@@ -410,7 +411,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		patch.Runtime != "" ||
 		sent.Command != nil ||
 		sent.StartupTimeout != nil ||
-		patch.WorkDir != "" ||
+		sent.WorkDir != nil ||
 		sent.Port != nil ||
 		patch.Ports != nil ||
 		patch.Env != nil ||
@@ -429,8 +430,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		existing.Runtime = patch.Runtime
 	}
 	set(&existing.Command, sent.Command)
-	if patch.WorkDir != "" {
-		existing.WorkDir = patch.WorkDir
+	if set(&existing.WorkDir, sent.WorkDir) && existing.WorkDir == "" {
+		existing.WorkDir = mgr.Store().DefaultWorkDir(name) // F73380
 	}
 	if sent.Port != nil && *sent.Port >= 0 {
 		existing.Port = *sent.Port // 0 = auto-assign (F73281)

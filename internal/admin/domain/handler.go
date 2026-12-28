@@ -826,6 +826,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	// Root is constrained under web_root below, but sibling-tenant paths under
 	// the same web_root would still pass that check.
 	if user, ok := h.deps.UserFromContext(r); ok && user.Role != auth.RoleAdmin {
+		h.dropUnchangedFields(host, &d, raw)
 		for _, key := range []string{"root", "type", "proxy", "ip", "app", "redirect", "internal_aliases", "access_log", "webhook_secret"} {
 			if rawHas(raw, key) {
 				h.deps.RecordAudit(r, "domain.update", "domain: "+host+" (forbidden field: "+key+")", false)
@@ -1762,6 +1763,47 @@ func (h *Handler) isLiveHost(host string) bool {
 		}
 	}
 	return false
+}
+
+// dropUnchangedFields takes the type, address, proxy and redirect out of a
+// non-admin's patch where they repeat what the domain already has: the panel's
+// edit form sends them all, and Update refused them by name (F73354). Dropped,
+// they cannot undo a change an admin makes meanwhile either.
+func (h *Handler) dropUnchangedFields(host string, d *config.Domain, raw map[string]json.RawMessage) {
+	domains := h.deps.ConfigDomains()
+	i := findDomainIndex(domains, host)
+	if i < 0 {
+		return
+	}
+	cur := domains[i]
+	drop := func(key string) {
+		for k := range raw {
+			if strings.EqualFold(k, key) {
+				delete(raw, k)
+			}
+		}
+	}
+	same := func(a, b any) bool {
+		x, errX := yaml.Marshal(a)
+		y, errY := yaml.Marshal(b)
+		return errX == nil && errY == nil && string(x) == string(y)
+	}
+	if d.Type == cur.Type {
+		d.Type = ""
+		drop("type")
+	}
+	if d.IP == cur.IP {
+		d.IP = ""
+		drop("ip")
+	}
+	if same(d.Proxy, cur.Proxy) {
+		d.Proxy = config.ProxyConfig{}
+		drop("proxy")
+	}
+	if same(d.Redirect, cur.Redirect) {
+		d.Redirect = config.RedirectConfig{}
+		drop("redirect")
+	}
 }
 
 // webAccessFieldChange returns the first field in next that lets a domain

@@ -263,7 +263,7 @@ export default function Settings() {
         if (field?.type === 'toggle') {
           updates[key] = val === 'true';
         } else if (field?.type === 'number') {
-          updates[key] = Number(val) || 0;
+          updates[key] = numberToSend(val);
         } else {
           updates[key] = val;
         }
@@ -290,7 +290,7 @@ export default function Settings() {
           const val = formValues[key] ?? '';
           const field = allFields.find(f => f.key === key);
           if (field?.type === 'toggle') updates[key] = val === 'true';
-          else if (field?.type === 'number') updates[key] = Number(val) || 0;
+          else if (field?.type === 'number') updates[key] = numberToSend(val);
           else updates[key] = val;
         }
         await saveSettings(updates);
@@ -362,7 +362,7 @@ export default function Settings() {
       'global.timeouts.shutdown_grace': '15s',
       'global.timeouts.max_header_bytes': '1048576',
       'global.admin.enabled': 'true',
-      'global.admin.listen': '0.0.0.0:9443',
+      'global.admin.listen': '127.0.0.1:9443',
       'global.mcp.enabled': 'true',
       'global.cache.enabled': 'true',
       'global.cache.memory_limit': '256MB',
@@ -428,7 +428,8 @@ export default function Settings() {
         <div className="flex items-center gap-2">
           <button
             onClick={applyDefaults}
-            className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-400 transition hover:bg-emerald-500/20"
+            disabled={!!loadError} // the empty fields are not known to be empty (F73353)
+            className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-400 transition hover:bg-emerald-500/20 disabled:opacity-50"
           >
             <CheckCircle size={14} />
             Apply Defaults
@@ -932,6 +933,13 @@ export default function Settings() {
 // Sub-components
 // ---------------------------------------------------------------------------
 
+// Text that is no number goes out as typed, for the server to refuse: sent as 0
+// it was saved, and 0 switches most of these limits off (F73350).
+function numberToSend(val: string): number | string {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : val;
+}
+
 function StatusItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
@@ -953,12 +961,16 @@ interface FieldInputProps {
 function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }: FieldInputProps) {
   const inputClasses =
     'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30';
+  const help = field.help && <p className="mt-1 text-xs text-muted-foreground">{field.help}</p>;
 
   if (field.type === 'toggle') {
     const isOn = value === 'true';
     return (
-      <div className="flex items-center justify-between sm:col-span-1">
-        <label className="text-sm text-card-foreground">{field.label}</label>
+      <div className="flex items-center justify-between gap-3 sm:col-span-1">
+        <div>
+          <label className="text-sm text-card-foreground">{field.label}</label>
+          {help}
+        </div>
         <button
           type="button"
           role="switch"
@@ -992,6 +1004,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
+        {help}
       </div>
     );
   }
@@ -1025,6 +1038,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
             <Copy size={14} />
           </button>
         </div>
+        {help}
       </div>
     );
   }
@@ -1040,9 +1054,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
           rows={5}
           className={inputClasses + ' resize-y font-mono text-xs'}
         />
-        {field.help && (
-          <p className="mt-1 text-xs text-muted-foreground">{field.help}</p>
-        )}
+        {help}
       </div>
     );
   }
@@ -1058,9 +1070,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
         placeholder={field.placeholder}
         className={inputClasses}
       />
-      {field.help && (
-        <p className="mt-1 text-xs text-muted-foreground">{field.help}</p>
-      )}
+      {help}
     </div>
   );
 }

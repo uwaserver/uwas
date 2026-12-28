@@ -65,4 +65,12 @@ describe('SoftwareLibrary', () => {
     expect(screen.getByText('s3cret-gen')).toBeTruthy();
     expect(screen.getByText(/the domain was not attached: taken/)).toBeTruthy();
   });
+
+  // F73374: the server reports crash-looping software as "restarting".
+  it('shows a restarting instance as such', async () => {
+    apiMocks.fetchSoftwareInstances.mockResolvedValue([{ name: 'app-a', template: 't', project: 'app-a', status: 'restarting', has_web: false }]);
+    await press('Refresh');
+    expect(screen.getByText('restarting').className).toContain('amber');
+    expect(screen.queryByText('needs Docker Compose')).toBeNull();
+  });
 });

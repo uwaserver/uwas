@@ -33,7 +33,6 @@ import { Activity, Box, CheckCircle, DatabaseBackup, Download, FileText, Gauge, 
 import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const secretKeys: Record<string, string[]> = {
-  n8n: ['N8N_BASIC_AUTH_USER', 'N8N_BASIC_AUTH_PASSWORD'],
   'adminer-postgres': ['POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'],
   postgres: ['POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'],
   mysql: ['MYSQL_DATABASE', 'MYSQL_USER', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD'],
@@ -55,7 +54,7 @@ function formatBytes(n: number): string {
 
 function statusBadgeClass(status?: string): string {
   if (status === 'running') return 'bg-emerald-500/15 text-emerald-400';
-  if (status === 'needs-compose') return 'bg-amber-500/15 text-amber-300';
+  if (status === 'needs-compose' || status === 'restarting') return 'bg-amber-500/15 text-amber-300';
   if (status === 'unknown') return 'bg-red-500/10 text-red-300';
   return 'bg-slate-500/15 text-muted-foreground';
 }

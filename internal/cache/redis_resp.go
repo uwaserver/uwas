@@ -25,10 +25,11 @@ type respClient struct {
 	db       int
 	tls      *tls.Config
 
-	mu   sync.Mutex
-	conn net.Conn
-	rd   *bufio.Reader
-	wr   *bufio.Writer
+	mu        sync.Mutex
+	downUntil time.Time // cache reads and writes fail at once until then
+	conn      net.Conn
+	rd        *bufio.Reader
+	wr        *bufio.Writer
 }
 
 // ErrRedisNotFound is returned by Get when the key has no value.
@@ -39,6 +40,15 @@ const (
 	dialTimeout = 3 * time.Second
 	ioTimeout   = 5 * time.Second
 )
+
+// redisRetryDelay is how long lookups and stores leave a server alone that could
+// not be reached. Each of them used to try it again, one after the other, and a
+// server that does not answer cost every uncached request the timeouts of all
+// those before it (F73331). Purges always try: an entry one leaves behind is
+// served later.
+var redisRetryDelay = 5 * time.Second
+
+var errRedisDown = errors.New("redis: not reachable, not retrying yet")
 
 // maxBulkLen caps a single bulk-string reply and maxArrayLen caps array
 // reply element counts. The values this client exchanges are serialized
@@ -124,16 +134,27 @@ func (c *respClient) dial() error {
 
 // command runs a single RESP command and returns the parsed reply.
 // Reconnects once on I/O error.
-func (c *respClient) command(args ...string) (any, error) {
+func (c *respClient) command(args ...string) (reply any, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	if (args[0] == "GET" || args[0] == "SET") && time.Now().Before(c.downUntil) {
+		return nil, errRedisDown
+	}
+	defer func() {
+		if isNetErr(err) {
+			c.downUntil = time.Now().Add(redisRetryDelay)
+		} else if err == nil {
+			c.downUntil = time.Time{}
+		}
+	}()
 
 	if c.conn == nil {
 		if err := c.dial(); err != nil {
 			return nil, err
 		}
 	}
-	reply, err := c.commandLocked(args...)
+	reply, err = c.commandLocked(args...)
 	if err == nil {
 		return reply, nil
 	}

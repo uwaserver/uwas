@@ -48,7 +48,6 @@ func TestSoftwareComposeEnvValuesRoundTrip(t *testing.T) {
 		"mysql":            {"MYSQL_DATABASE", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD"},
 		"mariadb":          {"MARIADB_DATABASE", "MARIADB_USER", "MARIADB_PASSWORD", "MARIADB_ROOT_PASSWORD"},
 		"minio":            {"MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD"},
-		"n8n":              {"N8N_BASIC_AUTH_USER", "N8N_BASIC_AUTH_PASSWORD"},
 	}
 	values := []string{"plain123", "pa: ss", "pa #ss", "pa$word", "a\nb: c", `q"uote\back`, "ünï", "$$x"}
 	for id, ks := range keys {
@@ -75,16 +74,16 @@ func TestSoftwareComposeEnvValuesRoundTrip(t *testing.T) {
 // quoted output.
 func TestSoftwareComposeEnvDefaultsAndDomainRewrite(t *testing.T) {
 	tpl := findSoftwareTemplate("n8n")
-	doc := tpl.compose(softwareInstallRequest{Name: "n", HostPort: 5678, Domain: "a.example.com", Env: map[string]string{"N8N_BASIC_AUTH_PASSWORD": "p$w"}}, *tpl)
+	doc := tpl.compose(softwareInstallRequest{Name: "n", HostPort: 5678, Domain: "a.example.com"}, *tpl)
 	got := composeEnvSeen(t, doc)
-	if got["N8N_BASIC_AUTH_USER"] != "admin" || got["N8N_BASIC_AUTH_PASSWORD"] != "p$w" || got["N8N_HOST"] != "a.example.com" {
+	if got["N8N_HOST"] != "a.example.com" || got["WEBHOOK_URL"] != "https://a.example.com/" {
 		t.Fatalf("unexpected env: %v", got)
 	}
 	updated, changed := replaceComposeEnvironmentLine(doc, "N8N_HOST", "b.example.com")
 	if !changed {
 		t.Fatal("N8N_HOST line not rewritten")
 	}
-	if got := composeEnvSeen(t, updated); got["N8N_HOST"] != "b.example.com" || got["N8N_BASIC_AUTH_PASSWORD"] != "p$w" {
+	if got := composeEnvSeen(t, updated); got["N8N_HOST"] != "b.example.com" || got["WEBHOOK_URL"] != "https://a.example.com/" {
 		t.Fatalf("after rewrite: %v", got)
 	}
 }

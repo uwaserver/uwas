@@ -121,6 +121,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Databases, Doctor: a host with only the MySQL or MariaDB client counts as having no server, so one can be installed and Doctor no longer tries to repair it (F73317). Doctor recognises PHP-FPM on RHEL, Fedora and Remi, and the `mysqld` unit (F73318).
 - Login: a temporary lockout is reported as such, with status 429, instead of as a wrong password, key or 2FA code (F73319).
 - Software Library: when only attaching the domain fails, the install answers 200 with a `warning` and still shows the generated passwords (F73320).
+- Resellers can save the Edit Domain form: unchanged type, IP, proxy and redirect values are accepted instead of answering 403; changed ones are still refused (F73354).
+- Settings: text that is not a number, such as "65,536" or "7 days", is refused instead of being saved as 0 (F73350). "Apply Defaults" keeps the admin panel on 127.0.0.1 and is off while the settings are not loaded (F73353). Help texts of switches, lists and secrets are shown (F73352).
+- PHP Config: Max Input Vars, OPcache Memory, Session Lifetime and Max File Uploads show their stored values (F73379); `memory_limit` -1, sizes in bytes and `post_max_size` 0 are accepted (F73360). PHP settings that cannot be read are reported instead of shown as blanks (F73359).
+- WordPress: a core update through WP-CLI also updates the database, and fails if that part does (F73356).
+- Apps: up to eight start or stop at the same time, so many apps no longer delay the server's start and shutdown (F73373). An emptied work directory goes back to the default one (F73380), and a generated deploy key no longer lands in another app's form (F73357).
+- Software Library: n8n is installed without the login it has ignored since 1.0; its first visitor creates the owner account, so open it right after the install (F73375). Stopped and crash-looping software is no longer shown as running (new status `restarting`, F73374), and "Update" leaves stopped software stopped (F73376).
+- Services: PostgreSQL and the PHP-FPM units of Red Hat and Remi are listed, and containerd alone is no longer shown as Docker (F73371).
+- Cloudflare: "purge everything" tries every zone and names those that refused; purge, account and record errors include Cloudflare's reason (F73378).
+- DNS: a failed record list gives the reason (F73372), and Route 53 wildcard names are shown as `*` instead of `\052` (F73377).
+- Self-update: a rate limit or outage at GitHub is reported instead of offering a pre-release (F73370).
+- Dashboard: errors from adding, editing or redirecting a domain appear in the dialog instead of behind it (F73355); the Setup wizard gives the reason of a failed component (F73351); Refresh in the DB Explorer reloads the tables (F73358).
+- Cache: when Redis cannot be reached, requests skip it for five seconds at a time instead of queueing for its timeouts one after another; purges still try (F73331).
+- Cache: a static site with CORS enabled is cached again; each visitor still gets their own CORS headers (F73333). A `stale_while_revalidate` refresh keeps the `cache_control` of the location (F73334). ESI includes with `alt`, `onerror` or single quotes are processed (F73332).
+- Alerts: a certificate UWAS does not renew is no longer reported as "renewal failed"; the text says to install a new one (F73337).
+- `uwas migrate nginx`: several statements on one line are all read (F73330), and a `proxy_pass` to a unix socket is listed in the warnings (F73340).
+- `uwas migrate apache`: a proxied site with a port 80 and a port 443 vhost no longer lists its backend twice, which UWAS refused (F73338); `ProxyPass` inside `<Location>` is converted (F73339).
+- `uwas cache stats` prints plain numbers in a fixed order (F73335), and `uwas user add` shows the port sshd listens on (F73336).
 
 ## [0.11.47] - 2026-12-27
 

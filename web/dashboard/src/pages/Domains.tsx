@@ -586,6 +586,7 @@ export default function Domains() {
       targetHost: target,
       code: '301',
     });
+    setStatus(null);
     setShowRedirect(true);
   };
 
@@ -894,6 +895,11 @@ export default function Domains() {
     }
   };
 
+  // The page's own status line lies under the dialogs' overlay (F73355).
+  const dialogError = (showAdd || showRedirect) && status && !status.ok ? (
+    <p role="alert" className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{status.message}</p>
+  ) : null;
+
   /* ---------------------------------------------------------------- */
   /*  Render                                                           */
   /* ---------------------------------------------------------------- */
@@ -941,7 +947,7 @@ export default function Domains() {
       </div>
 
       {/* Status toast */}
-      {status && (
+      {status && !dialogError && (
         <div className={`flex items-center gap-2 rounded-md px-4 py-3 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
           {status.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
           {status.message}
@@ -1540,6 +1546,7 @@ export default function Domains() {
                 </div>
                 )}
 
+                {dialogError}
                 {/* Submit */}
                 <div className="flex justify-end gap-3 pt-2">
                   <button type="button" onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }}
@@ -1612,6 +1619,7 @@ export default function Domains() {
                   ))}
                 </div>
               </div>
+              {dialogError}
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowRedirect(false)}
                   className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-[#475569]">

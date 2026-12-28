@@ -61,7 +61,17 @@ func validWPUsername(username string) error {
 // downloads latest WordPress and overwrites core files (preserves wp-content).
 func UpdateCore(webRoot string) (string, error) {
 	if hasWPCLI() {
-		return wpCLI(webRoot, "core", "update")
+		out, err := wpCLI(webRoot, "core", "update")
+		if err != nil {
+			return out, err
+		}
+		// "core update" replaces the files only; the database keeps its old
+		// version until this runs or someone opens wp-admin (F73356).
+		dbOut, err := wpCLI(webRoot, "core", "update-db")
+		if err != nil {
+			return out + dbOut, fmt.Errorf("the core files were updated, but the database was not: %w", err)
+		}
+		return out + dbOut, nil
 	}
 
 	// Fallback: download latest WP and overwrite core files

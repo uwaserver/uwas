@@ -52,7 +52,7 @@ func (b *esiBudget) restrict(s ESISharing) { b.sharing = max(b.sharing, s) }
 
 var (
 	esiCommentRe = regexp.MustCompile(`(?s)<!--esi\s+(.*?)\s*-->`)
-	esiIncludeRe = regexp.MustCompile(`<esi:include\s+src="([^"]+)"\s*/>`)
+	esiIncludeRe = regexp.MustCompile(`<esi:include\s(?:[^>]*?\s)?src=(?:"([^"]+)"|'([^']+)')[^>]*?(?:/>|>\s*</esi:include>)`)
 	esiRemoveRe  = regexp.MustCompile(`(?s)<esi:remove>.*?</esi:remove>`)
 )
 
@@ -137,10 +137,10 @@ func (p *ESIProcessor) process(body []byte, host string, parentReq *http.Request
 			budget.includes--
 
 			srcMatch := esiIncludeRe.FindSubmatch(incMatch)
-			if len(srcMatch) < 2 {
+			if len(srcMatch) < 3 {
 				return incMatch
 			}
-			src := string(srcMatch[1])
+			src := string(srcMatch[1]) + string(srcMatch[2]) // either quote (F73332)
 
 			fragmentBody, err := p.fetchFragmentWithin(host, src, parentReq, tags, depth, budget)
 			if err != nil {

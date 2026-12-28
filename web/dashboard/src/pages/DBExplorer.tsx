@@ -124,7 +124,6 @@ export default function DBExplorer() {
   // previously selected database.
   const selectDB = useCallback((db: string) => {
     setSelectedDB(db);
-    if (!db) return;
     querySeqRef.current++; // invalidate any query running against the previous DB
     columnsSeqRef.current++; // and any column load for its tables
     // Cleared here, not on arrival: a failed load would leave the previous
@@ -136,16 +135,26 @@ export default function DBExplorer() {
     setWriteResult(null);
     setSuccess('');
     setError('');
-    loadTables(db);
+    if (db) {
+      loadTables(db);
+    } else {
+      tablesSeqRef.current++;
+      setLoading(false);
+    }
   }, [loadTables]);
 
-  // Refresh keeps the current selection; only an empty one picks the first.
+  // Refresh keeps the current selection and reads its tables again; an empty one,
+  // or a database that is gone, gives way to the first (F73358).
   const loadDatabases = async () => {
+    const tablesSeq = tablesSeqRef.current;
     try {
       setLoading(true);
+      setError('');
       const list = (await fetchDatabases()) ?? [];
       setDatabases(list);
-      if (list.length > 0 && !selectedDB) selectDB(list[0].name);
+      if (tablesSeqRef.current !== tablesSeq) return; // another one was picked meanwhile
+      if (list.some(d => d.name === selectedDB)) await loadTables(selectedDB);
+      else selectDB(list[0]?.name ?? '');
     } catch (err: unknown) {
       setError(errorMessage(err, 'Failed to load databases'));
     } finally {

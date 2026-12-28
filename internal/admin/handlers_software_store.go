@@ -188,8 +188,6 @@ func fillSoftwareSecrets(templateID string, env map[string]string) error {
 			env["MINIO_ROOT_USER"] = "admin"
 		}
 		return setDefault("MINIO_ROOT_PASSWORD")
-	case "n8n":
-		return setDefault("N8N_BASIC_AUTH_PASSWORD")
 	}
 	return nil
 }

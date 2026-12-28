@@ -30,6 +30,8 @@ volumes:
 `, req.HostPort, tpl.WebPort)
 }
 
+// composeN8N sets no login: n8n 1.0 dropped basic auth, and its first visitor
+// creates the owner account (F73375).
 func composeN8N(req softwareInstallRequest, tpl softwareTemplate) string {
 	webhook := ""
 	if req.Domain != "" {
@@ -43,14 +45,11 @@ func composeN8N(req softwareInstallRequest, tpl softwareTemplate) string {
     environment:
       - N8N_HOST=%s
       - WEBHOOK_URL=%s
-      - N8N_BASIC_AUTH_ACTIVE=true
-      - %s
-      - %s
     volumes:
       - n8n-data:/home/node/.n8n
 volumes:
   n8n-data:
-`, req.HostPort, tpl.WebPort, req.Domain, webhook, composeEnv("N8N_BASIC_AUTH_USER", envValue(req, "N8N_BASIC_AUTH_USER", "admin")), composeEnv("N8N_BASIC_AUTH_PASSWORD", envValue(req, "N8N_BASIC_AUTH_PASSWORD", "")))
+`, req.HostPort, tpl.WebPort, req.Domain, webhook)
 }
 
 func composeVaultwarden(req softwareInstallRequest, tpl softwareTemplate) string {
