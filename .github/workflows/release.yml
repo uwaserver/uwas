@@ -35,6 +35,8 @@ jobs:
 
       - name: Test
         run: |
+          # Without pipefail the step has tee's exit status and hides failed tests.
+          set -o pipefail
           mapfile -t GO_PACKAGES < <(go list ./... | grep -v '/node_modules/')
           go test -v -count=1 -timeout 600s -p 1 "${GO_PACKAGES[@]}" 2>&1 | tee /tmp/test-output.log
 

@@ -312,6 +312,15 @@ func TestRestoreBackupWithEmptyWebRoot(t *testing.T) {
 }
 
 func TestRestoreBackupWithDatabaseDump(t *testing.T) {
+	// A client of the test's own: the host's either fails without a server or
+	// runs the dump on a real one.
+	bin := t.TempDir()
+	imported := filepath.Join(bin, "imported.sql")
+	if err := os.WriteFile(filepath.Join(bin, "mysql"), []byte("#!/bin/sh\ncat > '"+imported+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
 	m, _ := testManager(t)
 	mp := newMemoryProvider("mem")
 	m.providers["mem"] = mp
@@ -326,9 +335,6 @@ func TestRestoreBackupWithDatabaseDump(t *testing.T) {
 	tw.Write(cfgData)
 
 	// Database dump as a file entry
-	// Use IF NOT EXISTS so the dump is idempotent — re-importing on a host
-	// that already has the database (e.g. CI with a MariaDB service container)
-	// does not fail.
 	sqlData := []byte("CREATE DATABASE IF NOT EXISTS test;")
 	tw.WriteHeader(&tar.Header{Name: "databases/all-databases.sql", Size: int64(len(sqlData)), Mode: 0644})
 	tw.Write(sqlData)
@@ -340,10 +346,12 @@ func TestRestoreBackupWithDatabaseDump(t *testing.T) {
 	dstDir := t.TempDir()
 	m.SetPaths(filepath.Join(dstDir, "uwas.yaml"), "")
 
-	// This will try to run mysql (which won't be found), but should not error
 	err := m.RestoreBackup("db-backup.tar.gz", "mem")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(imported); err != nil || !bytes.Contains(got, sqlData) {
+		t.Errorf("mysql received %q (%v), want the dump", got, err)
 	}
 }
 

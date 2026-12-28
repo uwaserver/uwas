@@ -626,6 +626,7 @@ func TestCheckMySQL_Running(t *testing.T) {
 
 func TestCheckMySQL_NotInstalled(t *testing.T) {
 	saveAndRestoreHooks(t)
+	osStatFn = fakeStat(nil) // not the host's own mysqld
 	execCommandFn = fakeCmd("")
 	execLookPathFn = fakeLookPath(map[string]bool{})
 
@@ -692,6 +693,7 @@ func TestCheckMySQL_NotRunning_NoIssues(t *testing.T) {
 
 func TestCheckMySQL_AutoFix_NotInstalled_AptInstallSuccess(t *testing.T) {
 	saveAndRestoreHooks(t)
+	osStatFn = fakeStat(nil) // not the host's own mysqld
 
 	// Track calls to systemctl is-active. First three calls (mariadb, mysql, mysqld in the
 	// initial "is running?" loop) must return not-active. The call after apt install
@@ -724,6 +726,7 @@ func TestCheckMySQL_AutoFix_NotInstalled_AptInstallSuccess(t *testing.T) {
 
 func TestCheckMySQL_AutoFix_NotInstalled_AptInstallFail(t *testing.T) {
 	saveAndRestoreHooks(t)
+	osStatFn = fakeStat(nil)    // not the host's own mysqld
 	execCommandFn = fakeCmd("") // systemctl is-active returns empty
 	execLookPathFn = fakeLookPath(map[string]bool{"apt": true})
 
@@ -738,6 +741,7 @@ func TestCheckMySQL_AutoFix_NotInstalled_AptInstallFail(t *testing.T) {
 
 func TestCheckMySQL_AutoFix_NotInstalled_NoApt(t *testing.T) {
 	saveAndRestoreHooks(t)
+	osStatFn = fakeStat(nil) // not the host's own mysqld
 	execCommandFn = fakeCmd("")
 	execLookPathFn = fakeLookPath(map[string]bool{}) // no apt, no mysql
 

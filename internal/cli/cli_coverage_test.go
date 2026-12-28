@@ -1542,6 +1542,8 @@ func TestCheckCLI_PHPModules_CannotCheck(t *testing.T) {
 func TestCheckCLI_MySQL_NotInstalled(t *testing.T) {
 	origCmd := doctorExecCommand
 	origLookPath := doctorExecLookPath
+	origStat := doctorOsStat
+	doctorOsStat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist } // not the host's own mysqld
 	doctorExecCommand = func(name string, arg ...string) *exec.Cmd {
 		// Return a command that produces empty output (fails or outputs nothing useful).
 		return exec.Command("nonexistent-binary-xyz-mysql-test")
@@ -1552,6 +1554,7 @@ func TestCheckCLI_MySQL_NotInstalled(t *testing.T) {
 	defer func() {
 		doctorExecCommand = origCmd
 		doctorExecLookPath = origLookPath
+		doctorOsStat = origStat
 	}()
 
 	c := checkCLI_MySQL(false)
