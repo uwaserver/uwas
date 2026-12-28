@@ -113,7 +113,7 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 		defer cancel()
 	}
 
-	resp, err := client.Execute(execCtx, cgiEnv, stdin)
+	resp, err := client.ExecuteLimit(execCtx, cgiEnv, stdin, int64(domain.PHP.MaxResponse))
 	if err != nil {
 		// Retry once for GET/HEAD — stale pooled connections cause immediate read/write errors.
 		// PHP-FPM may close idle connections without UWAS noticing.
@@ -127,7 +127,7 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 				"script", scriptFilename,
 				"error", err,
 			)
-			resp, err = client.Execute(execCtx, cgiEnv, nil)
+			resp, err = client.ExecuteLimit(execCtx, cgiEnv, nil, int64(domain.PHP.MaxResponse))
 		}
 		if err != nil {
 			h.logger.Error("fastcgi execute failed",
@@ -144,6 +144,9 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 				(execCtx.Err() == nil && errors.As(err, &ne) && ne.Timeout()) {
 				ctx.Response.Error(504, "504 Gateway Timeout")
 				return
+			}
+			if errors.Is(err, fastcgi.ErrResponseTooLarge) {
+				h.logger.Warn("PHP response too large; raise php.max_response in the domain's YAML if this is expected", "host", domain.Host)
 			}
 			ctx.Response.Error(502, "502 Bad Gateway — FastCGI error")
 			return

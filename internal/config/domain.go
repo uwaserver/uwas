@@ -35,7 +35,7 @@ func (t DomainType) IsValid() bool {
 type Domain struct {
 	Host              string                  `yaml:"host" json:"host"`
 	CanonicalHost     string                  `yaml:"canonical_host,omitempty" json:"canonical_host,omitempty"` // "apex" or "www"; host stays apex, this selects the primary URL
-	IP                string                  `yaml:"ip,omitempty" json:"ip,omitempty"`                         // dedicated IP for this domain
+	IP                string                  `yaml:"ip,omitempty" json:"ip,omitempty"`                         // note of the IP meant for this domain; not used for serving
 	Aliases           []string                `yaml:"aliases,omitempty" json:"aliases,omitempty"`
 	Root              string                  `yaml:"root,omitempty" json:"root,omitempty"`
 	Type              string                  `yaml:"type" json:"type"`
@@ -163,10 +163,14 @@ type SSLConfig struct {
 
 // PHPConfig configures PHP-FPM dispatch for a domain.
 type PHPConfig struct {
-	FPMAddress      string            `yaml:"fpm_address,omitempty" json:"fpm_address,omitempty"`
-	IndexFiles      []string          `yaml:"index_files,omitempty" json:"index_files,omitempty"`
-	MaxUpload       ByteSize          `yaml:"max_upload,omitempty" json:"max_upload,omitempty"`
-	Timeout         Duration          `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+	FPMAddress string   `yaml:"fpm_address,omitempty" json:"fpm_address,omitempty"`
+	IndexFiles []string `yaml:"index_files,omitempty" json:"index_files,omitempty"`
+	MaxUpload  ByteSize `yaml:"max_upload,omitempty" json:"max_upload,omitempty"`
+	Timeout    Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+	// MaxResponse caps one PHP response, which UWAS holds in memory; 0 means
+	// 64 MiB. Set in the YAML only: an API update leaves it alone, so an account
+	// that may edit its domain cannot raise the server's memory use.
+	MaxResponse     ByteSize          `yaml:"max_response,omitempty" json:"max_response,omitempty"`
 	Env             map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
 	ConfigOverrides map[string]string `yaml:"config_overrides,omitempty" json:"config_overrides,omitempty"` // per-domain php.ini overrides (memory_limit, etc.)
 	// Pool is "dedicated" for a PHP worker of the domain's own, which is

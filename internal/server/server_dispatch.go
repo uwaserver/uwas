@@ -1542,8 +1542,12 @@ func (s *Server) handleProxy(ctx *router.RequestContext, domain *config.Domain) 
 		}
 	}
 	served := false
-	if canary != nil && canary.IsCanary(ctx.Request, domain.Proxy.Canary) {
-		served = canary.Serve(ctx, domain, s.proxy)
+	if canary != nil {
+		if hit, sticky := canary.Route(ctx.Request, domain.Proxy.Canary); hit {
+			served = canary.Serve(ctx, domain, s.proxy)
+		} else if sticky != "" {
+			proxyhandler.SetCanaryCookie(ctx.Response, ctx.Request, domain.Proxy.Canary, sticky)
+		}
 	}
 	if !served {
 		s.proxy.Serve(ctx, domain, pool, balancer)

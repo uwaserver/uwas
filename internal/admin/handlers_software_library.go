@@ -539,6 +539,11 @@ func (s *Server) handleSoftwareUpdate(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	unlock, ok := tryLockSoftware(w, inst.Name)
+	if !ok {
+		return
+	}
+	defer unlock()
 	resp, err := updateSoftwareInstance(inst)
 	if err != nil {
 		s.recordAuditR(r, "software.update", inst.Name, false)
@@ -560,7 +565,9 @@ func (s *Server) handleSoftwareUpdateAll(w http.ResponseWriter, r *http.Request)
 	}
 	resp := softwareUpdateAllResponse{Status: "updated", Total: len(items)}
 	for _, inst := range items {
+		unlock := lockSoftware(inst.Name)
 		item, err := updateSoftwareInstance(inst)
+		unlock()
 		if err != nil {
 			item.Status = "failed"
 			item.Name = inst.Name
@@ -767,6 +774,11 @@ func (s *Server) handleSoftwareComposeAction(w http.ResponseWriter, r *http.Requ
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	unlock, ok := tryLockSoftware(w, inst.Name)
+	if !ok {
+		return
+	}
+	defer unlock()
 	out, err := runSoftwareComposeEnsuringInstalled(inst, args...)
 	if err != nil {
 		s.recordAuditR(r, "software."+action, inst.Name, false)

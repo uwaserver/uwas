@@ -3,6 +3,7 @@ package proxy
 import (
 	"math/rand/v2"
 	"net/http"
+	"strconv"
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
@@ -34,32 +35,60 @@ func NewCanaryRouter(cfg config.CanaryConfig, algorithm string, log *logger.Logg
 }
 
 // IsCanary determines whether the given request should go to the canary pool.
-// It checks cookie-based stickiness first, then falls back to random weight.
 func (cr *CanaryRouter) IsCanary(r *http.Request, cfg config.CanaryConfig) bool {
+	canary, _ := cr.Route(r, cfg)
+	return canary
+}
+
+// Route decides like IsCanary and returns the stickiness cookie value a visitor
+// drawn for the primary pool must be given, or "" when none is due.
+//
+// The cookie holds "true" for a canary visitor, or the number (0-99) a primary
+// visitor drew. Without the latter every primary visitor was drawn again on each
+// request until the canary had nearly all of them (F73450). Comparing the number
+// with the current weight moves the right share over when the weight is raised.
+func (cr *CanaryRouter) Route(r *http.Request, cfg config.CanaryConfig) (canary bool, sticky string) {
 	if !cfg.Enabled {
-		return false
+		return false, ""
 	}
-
-	cookieName := cfg.Cookie
-	if cookieName == "" {
-		cookieName = "X-Canary"
-	}
-
-	// Check cookie stickiness first
-	if c, err := r.Cookie(cookieName); err == nil {
-		return c.Value == "true"
-	}
-
-	// Random weight selection
 	weight := cfg.Weight
+	if c, err := r.Cookie(canaryCookieName(cfg)); err == nil {
+		if c.Value == "true" {
+			return true, ""
+		}
+		n, err := strconv.Atoi(c.Value)
+		return err == nil && n >= 0 && n < weight, ""
+	}
 	if weight <= 0 {
-		return false
+		return false, ""
 	}
 	if weight >= 100 {
-		return true
+		return true, ""
 	}
+	n := rand.IntN(100)
+	if n < weight {
+		return true, ""
+	}
+	return false, strconv.Itoa(n)
+}
 
-	return rand.IntN(100) < weight
+func canaryCookieName(cfg config.CanaryConfig) string {
+	if cfg.Cookie != "" {
+		return cfg.Cookie
+	}
+	return "X-Canary"
+}
+
+// SetCanaryCookie queues the stickiness cookie on the response.
+func SetCanaryCookie(w http.ResponseWriter, r *http.Request, cfg config.CanaryConfig, value string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     canaryCookieName(cfg),
+		Value:    value,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // Serve routes a canary request to the canary upstream pool and sets
@@ -69,11 +98,6 @@ func (cr *CanaryRouter) IsCanary(r *http.Request, cfg config.CanaryConfig) bool 
 func (cr *CanaryRouter) Serve(ctx *router.RequestContext, domain *config.Domain, handler *Handler) bool {
 	cfg := domain.Proxy.Canary
 
-	cookieName := cfg.Cookie
-	if cookieName == "" {
-		cookieName = "X-Canary"
-	}
-
 	backends := cr.canaryPool.Healthy()
 	if len(backends) == 0 {
 		// No healthy canary backend — signal the caller to use the primary pool.
@@ -82,14 +106,7 @@ func (cr *CanaryRouter) Serve(ctx *router.RequestContext, domain *config.Domain,
 	}
 
 	// Set stickiness cookie
-	http.SetCookie(ctx.Response, &http.Cookie{
-		Name:     cookieName,
-		Value:    "true",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   ctx.Request.TLS != nil,
-		SameSite: http.SameSiteLaxMode,
-	})
+	SetCanaryCookie(ctx.Response, ctx.Request, cfg, "true")
 
 	// Set canary header on response
 	ctx.Response.Header().Set("X-Canary", "true")

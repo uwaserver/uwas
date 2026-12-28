@@ -1404,7 +1404,8 @@ func stubSoftwareComposeFunc(t *testing.T, output func(string, ...string) string
 		}
 		cmdArgs := []string{"-test.run=TestSoftwareComposeHelperProcess", "--", "--software-compose-helper", mode}
 		cmd := exec.Command(os.Args[0], cmdArgs...)
-		cmd.Env = append(os.Environ(), "UWAS_SOFTWARE_HELPER_OUTPUT="+output(name, args...))
+		// A -race binary sleeps a second at exit; the helper has no race to report.
+		cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "UWAS_SOFTWARE_HELPER_OUTPUT="+output(name, args...))
 		return cmd
 	}
 	t.Cleanup(func() { softwareComposeCommand = orig })

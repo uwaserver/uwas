@@ -280,8 +280,8 @@ Drop-in. No config or data migration.
 3. **Cache keys changed shape.** The first request for each URL is a miss,
    then the new key is stored. Purge is optional.
 4. **PHP/FastCGI responses over 64 MiB** now fail with `ErrResponseTooLarge`
-   (`PoolConfig.MaxResponseBytes`). Raise the knob if a site legitimately
-   returns a larger body.
+   and a 502. If a site legitimately returns a larger body, set
+   `php.max_response` for it (from the release after v0.11.47).
 
 ---
 

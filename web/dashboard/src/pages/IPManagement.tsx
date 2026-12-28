@@ -56,15 +56,11 @@ export default function IPManagement() {
   }, [status]);
 
   const handleIPChange = async (host: string, newIP: string, currentIP: string) => {
-    // Changing a domain's bound IP cuts live traffic until the new IP is
-    // active and DNS resolves. A misclick on a select dropdown (touch
-    // devices especially) shouldn't be able to break a production site
-    // without a clear "yes I meant that" step.
     const fromLabel = currentIP || 'Default';
     const toLabel = newIP || 'Default';
     const ok = await confirmAction({
-      title: `Change ${host} IP binding?`,
-      message: `Change from ${fromLabel} to ${toLabel}. Live traffic may be disrupted until DNS picks up the change.`,
+      title: `Change the IP noted for ${host}?`,
+      message: `Change from ${fromLabel} to ${toLabel}. This only updates the note: UWAS keeps serving the domain on every IP it listens on, and DNS is not changed.`,
       confirmLabel: 'Change IP',
       variant: 'warning',
     });
@@ -106,7 +102,7 @@ export default function IPManagement() {
         <div>
           <h1 className="text-xl font-bold sm:text-2xl text-foreground">IP Management</h1>
           <p className="text-sm text-muted-foreground">
-            Manage server IP addresses and domain IP assignments
+            Server IP addresses, and a note of which one each domain is meant to use
           </p>
         </div>
         <button
@@ -304,9 +300,9 @@ export default function IPManagement() {
           <h3 className="text-sm font-semibold text-card-foreground">About IP Assignment</h3>
         </div>
         <p className="text-sm text-muted-foreground">
-          Assign a specific server IP to a domain to control which network interface serves its traffic.
-          Domains set to "Default" will use the server's primary IP address.
-          This is useful for servers with multiple IPs or when you need separate IPs for different SSL certificates.
+          The IP assigned here is a note for your own records. UWAS answers every domain on all
+          IPs it listens on, whichever one is selected, and picks the SSL certificate by domain name, so domains can
+          share an IP. To move a domain to another IP, change its DNS record.
         </p>
       </div>
     </div>

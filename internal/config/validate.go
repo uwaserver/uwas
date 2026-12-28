@@ -474,6 +474,10 @@ func validateDomainShape(prefix string, d *Domain, partial bool, errs *[]string)
 		*errs = append(*errs, fmt.Sprintf("%s: php.max_upload must be between 0 and %d bytes, got %d", prefix, int64(math.MaxInt64-MB), int64(mu)))
 	}
 
+	if mr := d.PHP.MaxResponse; mr < 0 {
+		*errs = append(*errs, fmt.Sprintf("%s: php.max_response must be >= 0, got %d", prefix, int64(mr)))
+	}
+
 	switch d.PHP.Pool {
 	case "", "shared", PHPPoolDedicated:
 	default:

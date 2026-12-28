@@ -342,6 +342,11 @@ applies there, so give such a domain a dedicated pool:
         max_input_vars: "5000"
 ```
 
+A PHP response is held in memory until it is complete, so it is limited to
+64 MiB; a larger one is answered with 502. For a site that needs more, for
+example large generated downloads, set `php.max_response: 256MB` in its YAML
+(it cannot be changed through a domain update in the API).
+
 ### Standalone App + Domain Route
 
 Apps live outside the main domain YAML. Create them from the dashboard

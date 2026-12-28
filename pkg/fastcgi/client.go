@@ -68,7 +68,16 @@ type Response struct {
 }
 
 // Execute sends a FastCGI request and returns the response.
-func (c *Client) Execute(ctx context.Context, env map[string]string, stdin io.Reader) (_ *Response, err error) {
+func (c *Client) Execute(ctx context.Context, env map[string]string, stdin io.Reader) (*Response, error) {
+	return c.ExecuteLimit(ctx, env, stdin, 0)
+}
+
+// ExecuteLimit is Execute with a response size limit for this request; 0 or
+// less means the pool's MaxResponseBytes.
+func (c *Client) ExecuteLimit(ctx context.Context, env map[string]string, stdin io.Reader, maxResponseBytes int64) (_ *Response, err error) {
+	if maxResponseBytes <= 0 {
+		maxResponseBytes = c.pool.maxResponseBytes
+	}
 	cn, err := c.pool.Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get connection: %w", err)
@@ -241,10 +250,10 @@ func (c *Client) Execute(ctx context.Context, env map[string]string, stdin io.Re
 		// FCGI_END_REQUEST must not be able to buffer the machine out of
 		// memory: abort and discard the connection once the buffered
 		// response crosses the configured cap.
-		if buffered := int64(resp.stdout.Len()) + int64(resp.stderr.Len()); buffered > c.pool.maxResponseBytes {
+		if buffered := int64(resp.stdout.Len()) + int64(resp.stderr.Len()); buffered > maxResponseBytes {
 			broken = true
 			_ = joinWriter(false)
-			return nil, fmt.Errorf("fastcgi: response of %d bytes exceeds limit %d: %w", buffered, c.pool.maxResponseBytes, ErrResponseTooLarge)
+			return nil, fmt.Errorf("fastcgi: response of %d bytes exceeds limit %d: %w", buffered, maxResponseBytes, ErrResponseTooLarge)
 		}
 	}
 }

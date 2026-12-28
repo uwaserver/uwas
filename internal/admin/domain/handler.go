@@ -1950,6 +1950,7 @@ func rawPutForbiddenChange(cur, next config.Domain) string {
 		{"internal_aliases", cur.InternalAliases, next.InternalAliases},
 		{"access_log", cur.AccessLog, next.AccessLog},
 		{"webhook_secret", cur.WebhookSecret, next.WebhookSecret},
+		{"php.max_response", cur.PHP.MaxResponse, next.PHP.MaxResponse}, // memory per request
 	}
 	for _, f := range fields {
 		a, errA := yaml.Marshal(f.a)

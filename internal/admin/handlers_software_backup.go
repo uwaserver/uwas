@@ -1,14 +1,43 @@
 package admin
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
+
+// softwareOpMu holds a *sync.Mutex per instance name. A backup stops the
+// software for a while; an update starting then would take it for stopped by
+// the operator and leave it down.
+var softwareOpMu sync.Map
+
+func softwareOpLock(name string) *sync.Mutex {
+	mu, _ := softwareOpMu.LoadOrStore(name, &sync.Mutex{})
+	return mu.(*sync.Mutex)
+}
+
+func lockSoftware(name string) (unlock func()) {
+	mu := softwareOpLock(name)
+	mu.Lock()
+	return mu.Unlock
+}
+
+// tryLockSoftware answers 409 when another operation on the instance runs.
+func tryLockSoftware(w http.ResponseWriter, name string) (unlock func(), ok bool) {
+	mu := softwareOpLock(name)
+	if !mu.TryLock() {
+		jsonError(w, "another operation on "+name+" is still running; try again when it has finished", http.StatusConflict)
+		return nil, false
+	}
+	return mu.Unlock, true
+}
 
 func (s *Server) handleSoftwareBackup(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
@@ -19,6 +48,11 @@ func (s *Server) handleSoftwareBackup(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	unlock, ok := tryLockSoftware(w, inst.Name)
+	if !ok {
+		return
+	}
+	defer unlock()
 	resp, err := createSoftwareBackup(inst)
 	if err != nil {
 		s.recordAuditR(r, "software.backup", inst.Name, false)
@@ -40,7 +74,9 @@ func (s *Server) handleSoftwareBackupAll(w http.ResponseWriter, r *http.Request)
 	}
 	resp := softwareBackupAllResponse{Status: "created", Total: len(items)}
 	for _, inst := range items {
+		unlock := lockSoftware(inst.Name)
 		item, err := createSoftwareBackup(inst)
+		unlock()
 		if err != nil {
 			item.Status = "failed"
 			item.Name = inst.Name
@@ -62,24 +98,77 @@ func (s *Server) handleSoftwareBackupAll(w http.ResponseWriter, r *http.Request)
 	jsonResponse(w, resp)
 }
 
+const softwareBackupImage = "alpine:3.20"
+
+// errSoftwareNotRestarted means that the backup is complete but the software
+// that was stopped for it did not start again.
+var errSoftwareNotRestarted = errors.New("the backup was created, but the software could not be started again")
+
+// createSoftwareBackup archives the instance's volumes and leaves the software
+// running or stopped as it found it.
 func createSoftwareBackup(inst softwareInstance) (softwareBackupResponse, error) {
-	volumes := collectSoftwareVolumeKeys(inst)
-	if len(volumes) == 0 {
-		return softwareBackupResponse{Status: "skipped", Name: inst.Name, Files: []string{}}, nil
+	resp, resume, err := createSoftwareBackupStopped(inst)
+	out, startErr := resume()
+	resp.Output += out
+	if startErr != nil {
+		if err == nil {
+			return resp, fmt.Errorf("%w: %w\n%s", errSoftwareNotRestarted, startErr, out)
+		}
+		err = fmt.Errorf("%w\nstarting %s again also failed: %w\n%s", err, inst.Name, startErr, out)
 	}
+	return resp, err
+}
+
+// createSoftwareBackupStopped stops running software and archives its volumes.
+// They were read while the software wrote to them, and a database's files copied
+// one after another do not fit together (F73451). The caller must call resume,
+// which starts the software again if this stopped it, or remove the software.
+func createSoftwareBackupStopped(inst softwareInstance) (_ softwareBackupResponse, resume func() (string, error), err error) {
+	resume = func() (string, error) { return "", nil }
+	if len(collectSoftwareVolumeKeys(inst)) == 0 {
+		return softwareBackupResponse{Status: "skipped", Name: inst.Name, Files: []string{}}, resume, nil
+	}
+	var stopOut string
+	if st := softwareComposeStatus(inst); st == "running" || st == "restarting" {
+		// Fetched first, so the software is not down for the download.
+		if _, err := runSoftwareDocker("image", "inspect", softwareBackupImage); err != nil {
+			if out, err := runSoftwareDocker("pull", softwareBackupImage); err != nil {
+				return softwareBackupResponse{Name: inst.Name}, resume, fmt.Errorf("pull %s failed: %w\n%s", softwareBackupImage, err, out)
+			}
+		}
+		before, _ := os.ReadFile(inst.ComposeFile)
+		resume = func() (string, error) {
+			// "start" keeps the containers: "up" would also move them to a newer
+			// image. It is needed when the file was changed meanwhile (a domain
+			// connected to stopped software).
+			if now, err := os.ReadFile(inst.ComposeFile); err == nil && !bytes.Equal(now, before) {
+				return runSoftwareCompose(inst, "up", "-d")
+			}
+			return runSoftwareCompose(inst, "start")
+		}
+		if stopOut, err = runSoftwareCompose(inst, "stop"); err != nil {
+			return softwareBackupResponse{Name: inst.Name}, resume, fmt.Errorf("docker compose stop before backup failed: %w\n%s", err, stopOut)
+		}
+	}
+	resp, err := archiveSoftwareVolumes(inst)
+	resp.Output = stopOut + resp.Output
+	return resp, resume, err
+}
+
+func archiveSoftwareVolumes(inst softwareInstance) (softwareBackupResponse, error) {
 	backupDir := filepath.Join(softwareBackupRoot, inst.Name)
 	if err := os.MkdirAll(backupDir, 0700); err != nil {
 		return softwareBackupResponse{Name: inst.Name}, fmt.Errorf("create backup directory: %w", err)
 	}
 	stamp := time.Now().UTC().Format("20060102T150405Z")
 	resp := softwareBackupResponse{Status: "created", Name: inst.Name}
-	for _, key := range volumes {
+	for _, key := range collectSoftwareVolumeKeys(inst) {
 		volume := softwareVolumeName(inst, key)
 		fileName := sanitizeSoftwareName(inst.Name) + "-" + sanitizeSoftwareName(key) + "-" + stamp + ".tar.gz"
 		out, err := runSoftwareDocker("run", "--rm",
 			"-v", volume+":/data:ro",
 			"-v", backupDir+":/backup",
-			"alpine:3.20",
+			softwareBackupImage,
 			// Under a name that is not a backup's until the archive is complete:
 			// a failed run left a truncated file that was listed as one (F73000).
 			"sh", "-c", "tar -czf /backup/"+fileName+".partial -C /data . && mv /backup/"+fileName+".partial /backup/"+fileName)
@@ -100,7 +189,8 @@ func updateSoftwareInstance(inst softwareInstance) (softwareUpdateResponse, erro
 		up = []string{"up", "--no-start", "--remove-orphans"}
 	}
 	backup, err := createSoftwareBackup(inst)
-	if err != nil {
+	// The update's own "up" starts it, with the error if that fails too.
+	if err != nil && !errors.Is(err, errSoftwareNotRestarted) {
 		return softwareUpdateResponse{Name: inst.Name, Status: "failed"}, fmt.Errorf("backup before update failed: %w", err)
 	}
 	resp := softwareUpdateResponse{
@@ -193,6 +283,11 @@ func (s *Server) handleSoftwareRestore(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "backup not found: "+err.Error(), http.StatusNotFound)
 		return
 	}
+	unlock, ok := tryLockSoftware(w, inst.Name)
+	if !ok {
+		return
+	}
+	defer unlock()
 	volume := softwareVolumeName(inst, volumeKey)
 	detail := inst.Name + "/" + filepath.Base(backupPath)
 	up := []string{"up", "-d"}
@@ -212,7 +307,7 @@ func (s *Server) handleSoftwareRestore(w http.ResponseWriter, r *http.Request) {
 	out, err := runSoftwareDocker("run", "--rm",
 		"-v", volume+":/data",
 		"-v", backupDir+":/backup:ro",
-		"alpine:3.20",
+		softwareBackupImage,
 		// Test-read the archive first: a truncated or corrupt backup must fail
 		// before the live volume is wiped, not after (F4710).
 		"sh", "-c", "tar -tzf /backup/"+backupName+" >/dev/null && { rm -rf /data/* /data/.[!.]* /data/..?* 2>/dev/null || true; tar -xzf /backup/"+backupName+" -C /data; }")
@@ -255,11 +350,20 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	unlock, ok := tryLockSoftware(w, inst.Name)
+	if !ok {
+		return
+	}
+	defer unlock()
 	removeVolumes := r.URL.Query().Get("volumes") == "true"
 	var backup softwareBackupResponse
+	resume := func() (string, error) { return "", nil }
 	if removeVolumes {
-		backup, err = createSoftwareBackup(inst)
+		backup, resume, err = createSoftwareBackupStopped(inst)
 		if err != nil {
+			if out, startErr := resume(); startErr != nil {
+				err = fmt.Errorf("%w\nstarting %s again also failed: %w\n%s", err, inst.Name, startErr, out)
+			}
 			s.recordAuditR(r, "software.delete", inst.Name, false)
 			jsonError(w, "backup before volume removal failed: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -284,6 +388,9 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 				"output": strings.TrimSpace("Compose was not available, so UWAS removed the failed software record and left any Docker resources untouched.\n" + out),
 			})
 			return
+		}
+		if startOut, startErr := resume(); startErr != nil {
+			out += "\nstarting it again also failed: " + startErr.Error() + "\n" + startOut
 		}
 		s.recordAuditR(r, "software.delete", inst.Name, false)
 		jsonError(w, "docker compose down failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)

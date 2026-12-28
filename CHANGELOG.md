@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Cloudflare: tunnels start with UWAS. Each has an "Auto-start" setting in the panel (`PUT /api/v1/cloudflare/tunnels/{id}` with `auto_start`), on by default, also for existing tunnels. One stopped by hand, or never started, stays down until it is started. A self-update without systemd now ends the running connectors, which the new process starts again (F73166).
 - Admin Users: domains can be assigned to resellers and users, when creating them and later (F73253).
+- `php.max_response` in a domain's YAML raises or lowers the 64 MiB limit on one PHP response. `UPGRADING.md` told operators to raise it, but there was no setting (F73452).
 
 ### Fixed
 
@@ -155,6 +156,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Software Library: restoring a backup leaves stopped software stopped (F73412).
 - SFTP accounts can be created on hosts without a `www-data` group, such as RHEL, Rocky and AlmaLinux (F73415), and a failed creation gives the reason (F73419).
 - Built-in SFTP server: "remove directory" no longer deletes files and links, nor "remove file" empty directories (F73416).
+- Canary: the share of visitors stays at `weight`. Visitors drawn for the current version got no cookie and were drawn again on every request, so nearly all ended up on the canary. They now get the cookie too, with a number that moves the right share over when `weight` is raised. The first response to a new visitor therefore carries `Set-Cookie` and is not cached (F73450).
+- Software Library: running software is stopped while its volumes are backed up, also before an update or a removal, and started again. A database's files were copied while it wrote to them, which can give a backup that does not start. While one operation on a software runs, others on it answer 409 (F73451).
+- IP Management and the domain form say that the assigned IP is a note. UWAS serves every domain on all addresses it listens on, but the page promised otherwise and warned of an outage (F73453).
 
 ## [0.11.47] - 2026-12-27
 

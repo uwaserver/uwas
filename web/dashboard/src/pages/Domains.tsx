@@ -1183,6 +1183,9 @@ export default function Domains() {
                         </option>
                       ))}
                     </select>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      A note only: UWAS serves the domain on every IP it listens on.
+                    </p>
                   </FormField>
                 </div>
 

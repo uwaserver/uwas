@@ -445,6 +445,7 @@ export default function SoftwareLibrary() {
           </button>
           <button
             onClick={backupAll}
+            title="Each software is stopped while its volumes are copied, then started again"
             disabled={!!busy || instances.length === 0}
             className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-accent disabled:opacity-50"
           >
@@ -543,7 +544,7 @@ export default function SoftwareLibrary() {
                   <button onClick={() => openMonitor(inst)} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
                     <Gauge size={12} /> Monitor
                   </button>
-                  <button onClick={() => backup(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
+                  <button onClick={() => backup(inst)} title="The software is stopped while its volumes are copied, then started again" disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
                     <DatabaseBackup size={12} /> Backup
                   </button>
                   {inst.has_web && (
