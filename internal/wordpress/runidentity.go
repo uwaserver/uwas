@@ -45,15 +45,39 @@ func chooseRunIdentity(euid, ownerUID, ownerGID int, ownerKnown bool, web func()
 	return web()
 }
 
+// webAccountExists is a seam for tests.
+var webAccountExists = func(name string) bool {
+	_, err := user.Lookup(name)
+	return err == nil
+}
+
+// webAccountName is the first conventional web account of this host, or "".
+func webAccountName() string {
+	for _, n := range []string{"www-data", "nginx", "apache", "http"} {
+		if webAccountExists(n) {
+			return n
+		}
+	}
+	return ""
+}
+
+// webOwner is the user:group a site's files are handed to. RHEL and its
+// relatives have no www-data: chown failed there, and PHP could not read the
+// 0600 wp-config.php of a new site (F73520).
+func webOwner() string {
+	name := webAccountName()
+	if name == "" {
+		name = "www-data"
+	}
+	return name + ":" + name
+}
+
 // webAccountIdentity resolves the conventional web account, falling back to the
 // universally present "nobody" (the same rule the php-fpm pool uses).
 func webAccountIdentity() (*runIdentity, error) {
-	name := "nobody"
-	for _, n := range []string{"www-data", "nginx", "apache", "http"} {
-		if _, err := user.Lookup(n); err == nil {
-			name = n
-			break
-		}
+	name := webAccountName()
+	if name == "" {
+		name = "nobody"
 	}
 	u, err := user.Lookup(name)
 	if err != nil {

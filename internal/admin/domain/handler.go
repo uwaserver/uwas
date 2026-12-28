@@ -1020,6 +1020,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				// domain's index is looked up again (F59600).
 				domainutil.UpsertCanonicalRedirectAliasDomains(&cfg.Domains, findDomainIndex(cfg.Domains, merged.Host), redirectAliases, merged.Host, aliasOpts.redirectCode, aliasOpts.preservePath)
 			}
+			if !domainutil.SameHostname(oldHost, merged.Host) {
+				retargetRedirectAliases(cfg.Domains, oldHost, merged.Host)
+			}
 			d = merged
 			found = true
 			break
@@ -1088,6 +1091,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		if mon := h.deps.CronMonitor(); mon != nil {
 			mon.RenameDomain(oldHost, d.Host)
 		}
+		// The users the site is assigned to keep it under its new name; they
+		// lost it when an admin renamed it (F73505).
+		if u, ok := h.deps.(interface{ RenameUserDomain(from, to string) error }); ok {
+			if err := u.RenameUserDomain(oldHost, d.Host); err != nil {
+				h.deps.LogWarn("user assignments not moved to renamed domain", "from", oldHost, "to", d.Host, "error", err)
+			}
+		}
 	}
 	h.deps.RecordAudit(r, "domain.update", persistDetail("domain: "+host, perr), perr == nil)
 	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": d.Host, "type": d.Type, "root": d.Root})
@@ -1113,8 +1123,16 @@ func (h *Handler) assignPHP(d *config.Domain) bool {
 	if len(phpStatus) == 0 {
 		return false
 	}
-	version := phpStatus[0].Version
+	// AssignDomain refuses a disabled version, which left the site without
+	// PHP although another version was enabled (F73503).
+	version := ""
 	for _, st := range phpStatus {
+		if st.Disabled {
+			continue
+		}
+		if version == "" {
+			version = st.Version
+		}
 		if strings.Contains(st.SAPI, "fpm") && st.Running {
 			version = st.Version
 			break
@@ -1187,6 +1205,17 @@ func (h *Handler) movePHPAssignment(oldHost, newHost, root string) string {
 		return addr
 	}
 	return inst.ListenAddr
+}
+
+// retargetRedirectAliases points the redirect aliases of a renamed site at its
+// new host. They went on redirecting to the old one, which nothing answers any
+// more (F73504). A target with a path is not an alias and is left alone.
+func retargetRedirectAliases(domains []config.Domain, oldHost, newHost string) {
+	for i, d := range domains {
+		if domainutil.IsCanonicalRedirectAliasDomain(d, d.Host, oldHost) {
+			domains[i].Redirect.Target = "https://" + domainutil.CanonicalDomainHostname(newHost)
+		}
+	}
 }
 
 // implicitWWWRedirectHosts returns the hosts of the implicit www redirect

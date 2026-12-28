@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -42,7 +41,7 @@ type CloneResult struct {
 var (
 	runCloneFiles = cloneFilesReal
 	runCloneDB    = cloneDBReal
-	runCloneChown = func(root string) { exec.Command("chown", "-R", "www-data:www-data", root).Run() }
+	runCloneChown = func(root string) { _ = chownToWebAccount(root) }
 	// cloneDBExists reports whether a schema of that name already exists; a
 	// failing lookup (no client, no access) counts as "no" so the plain
 	// derived name stays in use.
@@ -243,6 +242,10 @@ func cloneFilesReal(src, dst string, log *strings.Builder) error {
 	cmd := execCommandFn("rsync", "-a", "--delete", src+"/", dst+"/")
 	out, err := cmd.CombinedOutput()
 	log.Write(out)
+	if rsyncVanished(err) {
+		log.WriteString(vanishedWarning)
+		return nil
+	}
 	return err
 }
 

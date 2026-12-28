@@ -225,6 +225,8 @@ type Server struct {
 	// /etc/uwas/apps.d/<name>.yaml; domains reach them via reverse
 	// proxy with `apps://<name>` upstreams.
 	appsMgr *apps.Manager
+	// appsStarted is closed when the app starts of Start are done (F73501).
+	appsStarted <-chan struct{}
 
 	// cfgLock/persistLock are the admin API's config locks when it is
 	// enabled. Admin and server mutate the same *config.Config, so both must
@@ -1143,8 +1145,9 @@ func (s *Server) Start() error {
 	// that fails to bind must not overwrite the running one's PID (F56301).
 
 	// Start every registered app from /etc/uwas/apps.d/, then re-resolve
-	// the proxy pools that reference them.
-	s.startRegisteredApps()
+	// the proxy pools that reference them. A slow app does not hold this up
+	// for long (F73501).
+	s.appsStarted = s.startRegisteredApps()
 
 	s.tlsMgr.AllowSelfSigned = true
 	s.tlsMgr.LoadExistingCerts()
@@ -1203,7 +1206,7 @@ func (s *Server) Start() error {
 			// their own process group, so without this they outlive the failed
 			// start and keep their ports (F57000).
 			if s.appsMgr != nil {
-				s.appsMgr.StopAll()
+				s.stopApps()
 			}
 		}
 		return err
@@ -1700,7 +1703,7 @@ func (s *Server) shutdown() {
 
 	// Stop all standalone app processes (Node.js, Python, Docker, etc.)
 	if s.appsMgr != nil {
-		s.appsMgr.StopAll()
+		s.stopApps()
 		s.logger.Info("all app processes stopped")
 	}
 

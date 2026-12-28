@@ -215,7 +215,8 @@ func (s *Server) reload() error {
 			for _, se := range skipErrs {
 				s.logger.Warn("apps: skipped invalid file during reload", "error", se)
 			}
-			s.appsMgr.StartAll()
+			// The pools above were built before these apps ran (F73500).
+			s.startAppsAndResolve()
 		}
 	}
 

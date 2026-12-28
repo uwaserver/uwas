@@ -44,6 +44,15 @@ describe('Backups site export (#125)', () => {
     expect(screen.getByText(/Site backup created/)).toBeTruthy();
   });
 
+  it('names what a site backup does not hold (F73522)', async () => {
+    api.backupDomain.mockResolvedValue({ ...SITE, warnings: ['no configuration was found for blog.example.com'] });
+    render(<Backups />);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /Back Up Site/ }));
+    await settle();
+    expect(screen.getByText(/Not complete: no configuration was found for blog\.example\.com\./)).toBeTruthy();
+  });
+
   it('downloads an archive under its own name', async () => {
     const blob = new Blob(['x']);
     api.downloadBackup.mockResolvedValue(blob);

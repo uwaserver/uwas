@@ -45,7 +45,7 @@ func TestAddDirToTarBoundsSparseFiles(t *testing.T) {
 
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	if err := addDirToTarWith(tw, dir, "site", nil); err != nil {
+	if err := addDirToTarWith(tw, dir, "site", nil, nil); err != nil {
 		t.Fatalf("addDirToTar: %v", err)
 	}
 	if err := tw.Close(); err != nil {

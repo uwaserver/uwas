@@ -410,7 +410,12 @@ export default function PHP() {
       }
       setStatus({ ok: true, message: `Config saved for ${domain}${restarted ? ' — PHP restarted' : ''}` });
       const fresh = await fetchDomainPHPConfig(domain);
-      patchRow(domain, { configData: fresh, configEdits: { ...fresh }, configDirty: false, configSaving: false });
+      setRowState(prev => {
+        // What was typed meanwhile is not saved yet: keep it (F73510).
+        const cur = prev[domain] ?? defaultRow;
+        const typed = Object.fromEntries(Object.entries(cur.configEdits).filter(([k, v]) => v !== row.configEdits[k]));
+        return { ...prev, [domain]: { ...cur, configData: fresh, configEdits: { ...fresh, ...typed }, configDirty: Object.keys(typed).length > 0, configSaving: false } };
+      });
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
       patchRow(domain, { configSaving: false });
@@ -478,38 +483,35 @@ export default function PHP() {
 
   /* -------- bulk actions -------- */
 
+  // One failure does not end the run, and the list is read again whatever
+  // happened (F73509).
+  const runForAll = async (targets: DomainPHP[], act: (domain: string) => Promise<unknown>, done: string) => {
+    setStatus(null);
+    const failed: string[] = [];
+    for (const inst of targets) {
+      try {
+        await act(inst.domain);
+      } catch (e) {
+        failed.push(`${inst.domain}: ${(e as Error).message}`);
+      }
+    }
+    const summary = `${done} ${targets.length - failed.length} PHP instance(s)`;
+    setStatus(failed.length === 0
+      ? { ok: true, message: summary }
+      : { ok: false, message: `${summary}, ${failed.length} failed (${failed.join('; ')})` });
+    await loadAll();
+  };
+
   const handleStartAll = async () => {
     setStartingAll(true);
-    setStatus(null);
-    try {
-      const stopped = instances.filter(i => !i.running);
-      for (const inst of stopped) {
-        await startDomainPHP(inst.domain);
-      }
-      setStatus({ ok: true, message: `Started ${stopped.length} PHP instance(s)` });
-      await loadAll();
-    } catch (e) {
-      setStatus({ ok: false, message: (e as Error).message });
-    } finally {
-      setStartingAll(false);
-    }
+    await runForAll(instances.filter(i => !i.running), startDomainPHP, 'Started');
+    setStartingAll(false);
   };
 
   const handleStopAll = async () => {
     setStoppingAll(true);
-    setStatus(null);
-    try {
-      const running = instances.filter(i => i.running);
-      for (const inst of running) {
-        await stopDomainPHP(inst.domain);
-      }
-      setStatus({ ok: true, message: `Stopped ${running.length} PHP instance(s)` });
-      await loadAll();
-    } catch (e) {
-      setStatus({ ok: false, message: (e as Error).message });
-    } finally {
-      setStoppingAll(false);
-    }
+    await runForAll(instances.filter(i => i.running), stopDomainPHP, 'Stopped');
+    setStoppingAll(false);
   };
 
   const handleWPSetup = async () => {
@@ -540,6 +542,8 @@ export default function PHP() {
 
   /* -------- computed -------- */
 
+  // A task waiting behind another one is under way too (F73512).
+  const taskActive = installJob?.status === 'running' || installJob?.status === 'queued';
   const runningCount = instances.filter(i => i.running).length;
 
   /* ---------------------------------------------------------------- */
@@ -594,7 +598,7 @@ export default function PHP() {
           </div>
           <button
             onClick={() => void handleUpdateAll()}
-            disabled={installJob?.status === 'running'}
+            disabled={taskActive}
             className="flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
             <RefreshCw size={12} /> Update all
@@ -605,7 +609,7 @@ export default function PHP() {
       {/* ============ Update / uninstall progress ============ */}
       {installJob && jobAction !== 'install' && !showInstall && (
         <div className="rounded-lg border border-border bg-card p-4 text-xs">
-          {(installJob.status === 'running' || installJob.status === 'queued') && (
+          {taskActive && (
             <>
               <p className="mb-1 text-blue-400">{jobAction === 'update' ? 'Updating' : 'Uninstalling'} PHP {installJob.version}... This may take a minute.</p>
               <div className="h-1 w-full overflow-hidden rounded-full bg-accent">
@@ -693,7 +697,7 @@ export default function PHP() {
                       {!isEol && (
                         <button
                           onClick={() => void handleUpdate(shortVer)}
-                          disabled={installJob?.status === 'running'}
+                          disabled={taskActive}
                           className="mt-2 flex items-center gap-1 rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
                         >
                           <RefreshCw size={11} /> Update now
@@ -749,7 +753,7 @@ export default function PHP() {
                     {!isEol && (
                       <button
                         onClick={() => void handleUpdate(shortVer)}
-                        disabled={installJob?.status === 'running'}
+                        disabled={taskActive}
                         className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-400 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <RefreshCw size={12} /> Update
@@ -757,7 +761,7 @@ export default function PHP() {
                     )}
                     <button
                       onClick={() => void handleUninstall(shortVer)}
-                      disabled={domainCount > 0 || installJob?.status === 'running'}
+                      disabled={domainCount > 0 || taskActive}
                       title={domainCount > 0 ? `Cannot uninstall — ${domainCount} domain(s) attached` : ''}
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -818,10 +822,10 @@ export default function PHP() {
                   setInstallJob({ status: 'error', error: (e as Error).message });
                 }
               }}
-              disabled={installJob?.status === 'running'}
+              disabled={taskActive}
               className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              {installJob?.status === 'running' ? (
+              {taskActive ? (
                 <><RefreshCw size={13} className="animate-spin" /> Installing...</>
               ) : (
                 <><Plus size={13} /> Install PHP {installVer}</>
@@ -830,7 +834,7 @@ export default function PHP() {
           </div>
 
           {/* Progress / result */}
-          {installJob && installJob.status === 'running' && (
+          {installJob && taskActive && (
             <div className="rounded-md bg-background p-3 text-xs">
               <p className="text-blue-400 mb-1">Installing PHP {installJob.version}... This may take a minute.</p>
               <div className="h-1 w-full bg-accent rounded-full overflow-hidden">

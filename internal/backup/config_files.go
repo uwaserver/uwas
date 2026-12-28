@@ -115,13 +115,25 @@ func (m *BackupManager) addConfigFiles(tw *tar.Writer, configPath, domainsDir st
 		baseDir = abs
 	}
 	for _, f := range files {
+		name := ""
 		if domainsDir != "" && IsInsideDir(f, domainsDir) {
-			continue
-		}
-		name := "config/external/" + strings.TrimPrefix(filepath.ToSlash(f[len(filepath.VolumeName(f)):]), "/")
-		if rel, err := filepath.Rel(baseDir, f); err == nil && filepath.IsLocal(rel) {
+			// The directory walk leaves symlinks out, the loader follows them
+			// (F73461).
+			if fi, err := os.Lstat(f); err != nil || fi.Mode()&fs.ModeSymlink == 0 {
+				continue
+			}
+			abs, err := filepath.Abs(domainsDir)
+			if err != nil {
+				continue
+			}
+			if fi, err := os.Stat(f); err == nil && !fi.Mode().IsRegular() {
+				continue // reading a linked directory would break the archive
+			}
+			name = "domains.d/" + filepath.ToSlash(strings.TrimPrefix(f, abs+string(filepath.Separator)))
+		} else if rel, err := filepath.Rel(baseDir, f); err == nil && filepath.IsLocal(rel) {
 			name = "config/" + filepath.ToSlash(rel)
 		} else {
+			name = "config/external/" + strings.TrimPrefix(filepath.ToSlash(f[len(filepath.VolumeName(f)):]), "/")
 			m.logger.Warn("backup: domain file is outside the config directory; a restore puts it under external/, move it back by hand", "path", f)
 		}
 		if err := addFileToTar(tw, f, name); err != nil {

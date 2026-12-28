@@ -287,6 +287,7 @@ func (p *SFTPProvider) List(ctx context.Context) ([]BackupInfo, error) {
 			if strings.HasSuffix(name, ".tar.gz") {
 				infos = append(infos, BackupInfo{
 					Name:     name,
+					Created:  createdFromName(name),
 					Provider: "sftp",
 				})
 			}
@@ -296,6 +297,19 @@ func (p *SFTPProvider) List(ctx context.Context) ([]BackupInfo, error) {
 		return infos[i].Created.After(infos[j].Created)
 	})
 	return infos, nil
+}
+
+var nameStampRe = regexp.MustCompile(`-(\d{8}-\d{6}\.\d{9})\.tar\.gz$`)
+
+// createdFromName returns the time CreateBackup and CreateDomainBackup put into
+// name, for a remote that lists names only (F73463); zero when there is none.
+func createdFromName(name string) time.Time {
+	if m := nameStampRe.FindStringSubmatch(name); m != nil {
+		if t, err := time.Parse("20060102-150405.000000000", m[1]); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }
 
 func (p *SFTPProvider) Delete(ctx context.Context, filename string) error {

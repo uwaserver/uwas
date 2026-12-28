@@ -1,8 +1,13 @@
 package server
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/uwaserver/uwas/internal/apps"
+	"github.com/uwaserver/uwas/internal/config"
 )
 
 // resolveAppsUpstream translates an `apps://<name>` upstream address
@@ -83,15 +88,85 @@ func splitAppsTarget(target string) (string, int) {
 // entire process lifetime. The only escape was an unrelated config
 // reload, which happens to call rebuildProxyPools.
 //
-// Rebuilding here is safe at boot: no listener is accepting yet, so
-// ResetTransports has no in-flight traffic to disturb.
-func (s *Server) startRegisteredApps() {
+// Start calls this before it opens the listeners, so that a site normally
+// finds its app up. It waits no longer than appsStartWait: a docker app whose
+// daemon hangs, or whose image has to be built or pulled, kept every site down
+// for as long as that took (F73501). The start then goes on in the background
+// and the pools follow when it is done; the returned channel is closed then.
+func (s *Server) startRegisteredApps() <-chan struct{} {
 	if s.appsMgr == nil {
+		return nil
+	}
+	if !s.appsToStart() {
+		s.resolveAppPools()
+		return nil
+	}
+	done := make(chan struct{})
+	s.logger.SafeGo("apps.start", func() {
+		defer close(done)
+		s.startAppsAndResolve()
+	})
+	wait := time.NewTimer(appsStartWait)
+	defer wait.Stop()
+	select {
+	case <-done:
+	case <-wait.C:
+		s.logger.Warn("apps are still starting; serving the other sites meanwhile", "waited", appsStartWait)
+		s.resolveAppPools() // the apps that are up are served now (F73523)
+	}
+	return done
+}
+
+// appsStartWait bounds how long the listeners wait for the apps; a variable so
+// that tests can shorten it.
+var appsStartWait = 15 * time.Second
+
+// stopApps stops every app, including those startRegisteredApps is still
+// starting: an app whose start ends after the first StopAll would outlive the
+// server and keep its port, as in F57000.
+func (s *Server) stopApps() {
+	s.appsMgr.StopAll()
+	if s.appsStarted == nil {
+		return
+	}
+	select {
+	case <-s.appsStarted:
+		return
+	default:
+	}
+	wait := time.NewTimer(appsStopWait)
+	defer wait.Stop()
+	select {
+	case <-s.appsStarted:
+	case <-wait.C:
+		s.logger.Warn("an app start did not end before the shutdown", "waited", appsStopWait)
+	}
+	s.appsMgr.StopAll()
+}
+
+// appsStopWait bounds how long a shutdown waits for app starts in flight.
+const appsStopWait = 10 * time.Second
+
+// startAppsAndResolve starts every enabled app that is not running, if there is
+// one, and rebuilds the proxy pools, which route to it only from then on.
+func (s *Server) startAppsAndResolve() {
+	if !s.appsToStart() {
 		return
 	}
 	s.appsMgr.StartAll()
+	s.resolveAppPools()
+}
+
+func (s *Server) appsToStart() bool {
+	return slices.ContainsFunc(s.appsMgr.Instances(), func(i apps.Instance) bool { return !i.Running && !i.Disabled })
+}
+
+// resolveAppPools rebuilds the proxy pools from the live configuration.
+func (s *Server) resolveAppPools() {
+	s.domainApplyMu.Lock()
+	defer s.domainApplyMu.Unlock()
 	s.cfgMu().RLock()
-	domains := s.config.Domains
+	domains := append([]config.Domain(nil), s.config.Domains...)
 	s.cfgMu().RUnlock()
 	s.rebuildProxyPools(domains)
 }

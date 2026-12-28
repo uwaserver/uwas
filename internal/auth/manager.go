@@ -558,6 +558,10 @@ func (m *Manager) AuthenticateFrom(username, password, clientIP string) (*Sessio
 // whatever password it gives.
 var ErrTooManyAttempts = errors.New("too many failed attempts; try again later")
 
+// ErrNotStored: a change is in effect but could not be written to disk, so the
+// next restart undoes it.
+var ErrNotStored = errors.New("persist user")
+
 // AuthenticateFromRequest is AuthenticateFrom for HTTP callers: r is handed to
 // the audit recorder so a failed-login entry carries the client's source IP,
 // like the successful-login entry does (F1900). r may be nil.
@@ -947,6 +951,35 @@ func (m *Manager) updateUser(username string, updates *User, keepAdmin bool) err
 	return nil
 }
 
+// RenameDomain replaces the assignment of the domain from by to for every user
+// that has it.
+func (m *Manager) RenameDomain(from, to string) error {
+	old := config.CanonicalHost(from)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	changed := false
+	for _, user := range m.users {
+		// A fresh slice: copies of the user handed out share the old one.
+		domains := make([]string, 0, len(user.Domains))
+		has := false
+		for _, d := range user.Domains {
+			if d == from || (old != "" && config.CanonicalHost(d) == old) {
+				d, has = to, true
+			}
+			if !slices.Contains(domains, d) {
+				domains = append(domains, d)
+			}
+		}
+		if has {
+			user.Domains, user.UpdatedAt, changed = domains, time.Now(), true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return m.saveUsers()
+}
+
 // invalidateUserSessionsLocked removes all sessions for a user.
 // Must be called with m.mu held. Persists to disk before returning.
 func (m *Manager) invalidateUserSessionsLocked(userID string) {
@@ -1174,7 +1207,7 @@ func (m *Manager) ChangePassword(username, currentPassword, newPassword string) 
 	saveErr := m.saveUsers()
 	m.invalidateUserSessionsLocked(user.ID)
 	if saveErr != nil {
-		return fmt.Errorf("persist user: %w", saveErr)
+		return fmt.Errorf("%w: %w", ErrNotStored, saveErr)
 	}
 	return nil
 }

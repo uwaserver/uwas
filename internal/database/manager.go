@@ -223,8 +223,9 @@ func RepairService() (string, error) {
 	}
 
 	// Step 2: Stop any stuck processes
-	execCommandFn("systemctl", "stop", "mariadb").Run()
-	execCommandFn("systemctl", "stop", "mysql").Run()
+	for _, svc := range []string{"mariadb", "mysql", "mysqld"} {
+		execCommandFn("systemctl", "stop", svc).Run()
+	}
 	killNativeServers()
 	log.WriteString("Killed any running DB processes\n")
 
@@ -250,7 +251,7 @@ func RepairService() (string, error) {
 	}
 
 	// Step 5: Start service
-	for _, svc := range []string{"mariadb", "mysql"} {
+	for _, svc := range []string{"mariadb", "mysql", "mysqld"} { // F73465
 		out, err := execCommandFn("systemctl", "start", svc).CombinedOutput()
 		if err == nil {
 			execCommandFn("systemctl", "enable", svc).Run()
@@ -431,13 +432,18 @@ func UninstallService() (string, error) {
 func DiagnoseService() map[string]any {
 	diag := map[string]any{}
 
-	// Service status
-	for _, svc := range []string{"mariadb", "mysql"} {
+	// Service status. systemctl prints "inactive" for a unit that does not
+	// exist, so that answer counts only when no other unit has a better one
+	// (F73465).
+	for _, svc := range []string{"mariadb", "mysql", "mysqld"} {
 		out, err := execCommandFn("systemctl", "is-active", svc).Output()
 		status := strings.TrimSpace(string(out))
-		if err == nil || status != "" {
+		found := err == nil || (status != "" && status != "inactive" && status != "unknown")
+		if found || (status != "" && diag["service_name"] == nil) {
 			diag["service_name"] = svc
 			diag["service_status"] = status
+		}
+		if found {
 			break
 		}
 	}
@@ -1152,6 +1158,9 @@ func InstallMySQL() (string, error) {
 
 	// Try apt (Debian/Ubuntu)
 	if _, err := execLookPathFn("apt"); err == nil {
+		// A new server has no package lists yet (F73467). One broken source
+		// fails the update although the others were read, so go on.
+		execCommandFn("apt-get", "update").Run()
 		cmd := execCommandFn("apt", "install", "-y", "mariadb-server", "mariadb-client")
 		out, err := cmd.CombinedOutput()
 		if err == nil {

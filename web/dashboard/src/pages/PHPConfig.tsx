@@ -191,10 +191,12 @@ export default function PHPConfig() {
     }
     const seq = verLoadSeqRef.current;
     setSavingAll(true);
+    const stored: Record<string, string> = {};
     try {
       let restarted = false;
       for (const key of dirtyKeys) {
         const res = await updatePHPConfigKey(selectedVer, key, formValues[key] ?? '') as { status: string; restarted?: boolean };
+        stored[key] = formValues[key] ?? '';
         if (res?.restarted) restarted = true;
       }
       await syncRaw(seq);
@@ -204,6 +206,7 @@ export default function PHPConfig() {
     } catch (e) {
       await syncRaw(seq); // the keys before the failed one are stored
       if (verLoadSeqRef.current !== seq) return;
+      setSavedValues(prev => ({ ...prev, ...stored })); // F73511
       showStatus(false, (e as Error).message);
     } finally {
       setSavingAll(false);
@@ -213,10 +216,12 @@ export default function PHPConfig() {
   const handlePreset = async (preset: typeof presets[0]) => {
     const seq = verLoadSeqRef.current;
     setApplyingPreset(preset.name);
+    const stored: Record<string, string> = {};
     try {
       let restarted = false;
       for (const [k, v] of Object.entries(preset.values)) {
         const res = await updatePHPConfigKey(selectedVer, k, v) as { status: string; restarted?: boolean };
+        stored[k] = v;
         if (res?.restarted) restarted = true;
       }
       await syncRaw(seq);
@@ -227,6 +232,8 @@ export default function PHPConfig() {
     } catch (e) {
       await syncRaw(seq);
       if (verLoadSeqRef.current !== seq) return;
+      setFormValues(prev => ({ ...prev, ...stored })); // F73511
+      setSavedValues(prev => ({ ...prev, ...stored }));
       showStatus(false, (e as Error).message);
     } finally {
       setApplyingPreset('');

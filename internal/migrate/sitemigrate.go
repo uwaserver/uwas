@@ -81,7 +81,7 @@ type MigrateResult struct {
 var (
 	runSyncFiles = syncFilesReal
 	runMigrateDB = migrateDBReal
-	runChown     = func(root string) error { return exec.Command("chown", "-R", "www-data:www-data", root).Run() }
+	runChown     = func(root string) error { return chownToWebAccount(root) }
 	// execCommandFn allows tests to intercept exec.Command calls.
 	execCommandFn = exec.Command
 	// execLookPathFn allows tests to intercept exec.LookPath calls.
@@ -164,7 +164,7 @@ func Migrate(req MigrateRequest) *MigrateResult {
 	if err := runChown(req.LocalRoot); err != nil {
 		log.WriteString(fmt.Sprintf("WARNING: failed to fix permissions: %v\n", err))
 	} else {
-		log.WriteString("Ownership set to www-data:www-data\n")
+		log.WriteString("Ownership set to the web server account\n")
 	}
 
 	// Step 4: Update wp-config.php if WordPress
@@ -249,6 +249,16 @@ func buildSSHOpts(port, sshKey string) string {
 	return opts
 }
 
+// rsyncVanished reports whether rsync failed only because files disappeared
+// while it ran (exit code 24), normal for the sessions and caches of a live
+// site. Everything else was copied (F73480).
+func rsyncVanished(err error) bool {
+	var ee *exec.ExitError
+	return errors.As(err, &ee) && ee.ExitCode() == 24
+}
+
+const vanishedWarning = "\nWARNING: some files disappeared during the copy and are missing\n"
+
 // buildRsyncArgs builds the rsync argument list.
 func buildRsyncArgs(sshOpts, src, dst string) []string {
 	return []string{
@@ -313,6 +323,10 @@ func syncFilesReal(req MigrateRequest, log *strings.Builder) string {
 
 	out, err := cmd.CombinedOutput()
 	log.Write(out)
+	if rsyncVanished(err) {
+		log.WriteString(vanishedWarning)
+		return "ok"
+	}
 	if err != nil {
 		log.WriteString(fmt.Sprintf("\nrsync error: %s\n", err))
 		return "error: " + err.Error()

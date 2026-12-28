@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- cPanel import: the imported sites use their `.htaccess` files, as after a clone or an SSH migration; access rules in them did nothing. Sites imported earlier keep it off (F73486).
+- Audit log: failed password changes are recorded, and a change that could not be stored answers 500 instead of 401 (F73506).
+
+### Fixed
+
+- Backups: a file over `global.backup.max_file_size` (500 MB by default) no longer ends a full restore half-way; everything else, databases included, is restored, and the error names the file (F73460).
+- Backups: symlinked files in `domains_dir` are part of full backups (F73461). `warnings` also names a missing site configuration, skipped sparse files and a database dump without routines and events (F73462), and the page shows them for site backups (F73522).
+- Backups: archives on SFTP servers without GNU `find` have a date, so an interval schedule survives restarts there too (F73463).
+- Slow uploads: database dumps (F73464), file manager uploads and cPanel archives (F73521) no longer fail after 30 seconds; an upload may take as long as it keeps moving.
+- Databases: diagnostics and repair know the `mysql` and `mysqld` units (F73465), an invalid name answers 400 instead of 500 when dropping a database or enabling remote access (F73466), and MariaDB can be installed on a new Debian or Ubuntu server whose package lists are still empty (F73467).
+- Databases: the export of a PostgreSQL container database can be imported into the same database again; it replaces the tables that exist (F73468).
+- Site migration and clone: files that disappear during the copy, such as sessions and caches of a live site, no longer make it fail (F73480).
+- RHEL, Rocky and AlmaLinux: migrated, cloned and cPanel sites (F73481) and WordPress installs, updates and permission fixes (F73520) hand the files to the web account the host has; `www-data` does not exist there, and PHP could not read a new site's `wp-config.php`.
+- Site migration over SSH: a domain UWAS does not have is refused unless `create_domain` or `local_root` is given; the files went into a guessed folder, and what was in it was deleted (F73485).
+- cPanel import: a large uploaded backup no longer stays in the temp directory (F73487).
+- Clone: a WordPress database password with a quote or backslash is read correctly (F73488).
+- Route 53: changing a weighted, latency or other routing-policy record is refused with the reason, and long lists no longer repeat such records (F73482).
+- Certificates: one dropped connection while waiting for the certificate authority no longer ends the order (F73483), and the DNS challenge records of wildcard certificates are removed from Cloudflare again (F73484).
+- Start and reload: a slow or hanging app holds back the other sites for at most 15 seconds (F73501), apps that are up are served meanwhile (F73523), and a domain whose app a reload starts no longer answers 502 until the next reload (F73500).
+- Domains: a new PHP site gets an enabled PHP version when the first one found is disabled (F73503). After a rename, redirect aliases lead to the new name (F73504), and the site stays assigned to its reseller or user (F73505).
+- Dashboard, Cloudflare: purge, connect and disconnect clear the last message first (F73507), and unsaved IP list edits survive tunnel actions (F73508).
+- Dashboard, PHP: Start All and Stop All go on after a failure and name the domains that failed (F73509), settings typed during a save are kept (F73510), and a queued install is shown and cannot be started twice (F73512).
+- Dashboard, PHP Configuration: after a partly failed preset or save, the form shows what was stored (F73511).
+
 ## [0.11.48] - 2026-12-28
 
 ### Security

@@ -217,7 +217,7 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 	if err := h.deps.DropDB(name, name, "localhost"); err != nil {
 		h.deps.RecordAudit(r, "database.drop", "db: "+name+": "+err.Error(), false)
 		h.deps.LogError("database drop failed", "name", name, "error", err)
-		jsonError(w, "database drop failed: "+err.Error(), http.StatusInternalServerError)
+		jsonError(w, "database drop failed: "+err.Error(), dbErrStatus(err)) // F73466
 		return
 	}
 	h.deps.LogInfo("database dropped", "name", name)
@@ -361,7 +361,7 @@ func (h *Handler) RemoteAccess(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "database user already exists; choose a different user name", http.StatusConflict)
 			return
 		}
-		jsonError(w, err.Error(), http.StatusInternalServerError)
+		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}
 	h.deps.RecordAudit(r, "database.remote_access", "user: "+result.User+" host: "+result.Host, true)
@@ -406,6 +406,7 @@ var (
 // MaxBytesReader saw the excess, and the truncated SQL would be executed. On
 // error the response has been written.
 func readImportBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	respond.AllowSlowUpload(w, r)
 	data, err := io.ReadAll(r.Body)
 	if err == nil {
 		return data, nil

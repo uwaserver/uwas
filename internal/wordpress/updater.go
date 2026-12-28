@@ -206,8 +206,8 @@ func UpdateCore(webRoot string) (string, error) {
 	// Fix ownership. The result used to be dropped, so a host where chown fails
 	// (UWAS unprivileged, or no www-data account) reported a clean update while
 	// the new core files kept the extracting user's ownership.
-	if out, err := execCommandFn("chown", "-R", "www-data:www-data", webRoot).CombinedOutput(); err != nil {
-		log.WriteString(fmt.Sprintf("warning: chown -R www-data:www-data failed: %v %s\n", err, strings.TrimSpace(string(out))))
+	if out, err := execCommandFn("chown", "-R", webOwner(), webRoot).CombinedOutput(); err != nil {
+		log.WriteString(fmt.Sprintf("warning: chown -R %s failed: %v %s\n", webOwner(), err, strings.TrimSpace(string(out))))
 		log.WriteString("WordPress core updated (wp-content preserved), but file ownership was not changed — fix it manually or run Fix Permissions as a privileged user\n")
 		return log.String(), nil
 	}
@@ -359,7 +359,7 @@ func FixPermissions(webRoot string) (string, error) {
 		step("chmod 600 wp-config.php", "wp-config.php set to 600", execCommandFn("chmod", "600", filepath.Join(webRoot, "wp-config.php")))
 	}
 	// Owner
-	step("chown -R www-data:www-data", "Owner set to www-data:www-data", execCommandFn("chown", "-R", "www-data:www-data", webRoot))
+	step("chown -R "+webOwner(), "Owner set to "+webOwner(), execCommandFn("chown", "-R", webOwner(), webRoot))
 
 	// Ensure FS_METHOD is set in wp-config.php (prevents FTP prompt for plugin installs)
 	wpConfig := filepath.Join(webRoot, "wp-config.php")
@@ -416,9 +416,9 @@ func FixPermissions(webRoot string) (string, error) {
 		}
 		if c, done, cerr := chownDirToWebAccount(webRoot, sub); cerr != nil {
 			failed++
-			log.WriteString(fmt.Sprintf("warning: chown www-data:www-data %s refused: %v\n", sub, cerr))
+			log.WriteString(fmt.Sprintf("warning: chown %s %s refused: %v\n", webOwner(), sub, cerr))
 		} else {
-			step("chown www-data:www-data "+sub, "", c)
+			step("chown "+webOwner()+" "+sub, "", c)
 			done()
 		}
 	}

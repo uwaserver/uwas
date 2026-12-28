@@ -362,9 +362,11 @@ export default function Backups() {
     setStatus(null);
     try {
       const backup = await backupDomain(siteHost, createProvider);
+      const missing = backup.warnings ?? [];
       setStatus({
-        ok: true,
-        message: `Site backup created: ${backup.name} (${formatSize(backup.size)}). Use Download in the list to save it.`,
+        ok: missing.length === 0,
+        message: `Site backup created: ${backup.name} (${formatSize(backup.size)}). Use Download in the list to save it.` +
+          (missing.length ? ` Not complete: ${missing.join('; ')}.` : ''),
       });
       await load(false);
     } catch (e) {

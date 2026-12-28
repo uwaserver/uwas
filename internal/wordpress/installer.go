@@ -761,7 +761,7 @@ func setWordPressPermissions(webRoot string, log *strings.Builder) {
 		}
 	}
 
-	run("chown -R www-data:www-data", execCommandFn("chown", "-R", "www-data:www-data", webRoot))
+	run("chown -R "+webOwner(), execCommandFn("chown", "-R", webOwner(), webRoot))
 	// wp-config.php keeps the 0600 generateWPConfig gave it: it holds the DB
 	// password and salts, and 644 would make it readable by every local user.
 	// Done in Go through an os.Root rather than `find -exec chmod`, which
@@ -793,14 +793,14 @@ func setWordPressPermissions(webRoot string, log *strings.Builder) {
 		osMkdirAllFn(dir, 0775)
 		if c, done, cerr := chownDirToWebAccount(webRoot, rel); cerr != nil {
 			failed++
-			log.WriteString(fmt.Sprintf("  warning: chown www-data:www-data %s refused: %v\n", sub, cerr))
+			log.WriteString(fmt.Sprintf("  warning: chown %s %s refused: %v\n", webOwner(), sub, cerr))
 		} else {
-			run("chown www-data:www-data "+sub, c)
+			run("chown "+webOwner()+" "+sub, c)
 			done()
 		}
 	}
 	if failed == 0 {
-		log.WriteString("Permissions set (www-data:www-data, 755/644, wp-content 775, upgrade/uploads created)\n")
+		log.WriteString("Permissions set (" + webOwner() + ", 755/644, wp-content 775, upgrade/uploads created)\n")
 	} else {
 		log.WriteString(fmt.Sprintf("WARNING: %d permission step(s) failed — WordPress may be unable to install plugins, upload media, or update until ownership is fixed\n", failed))
 	}

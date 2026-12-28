@@ -487,6 +487,14 @@ func (s *Server) ApplyAuthSettings(apiKey string, allowLegacyPlaintext bool, ses
 	}
 }
 
+// RenameUserDomain moves the users' assignment of a renamed domain (F73505).
+func (d *domainDeps) RenameUserDomain(from, to string) error {
+	if mgr, ok := d.s.getAuthMgr().(interface{ RenameDomain(from, to string) error }); ok {
+		return mgr.RenameDomain(from, to)
+	}
+	return nil
+}
+
 // ── 2FA / TOTP ──────────────────────────────────────────────────────────────
 
 func (s *Server) handle2FAStatus(w http.ResponseWriter, r *http.Request) {
@@ -749,7 +757,14 @@ func (s *Server) handleUserChangePasswordAuth(w http.ResponseWriter, r *http.Req
 			return
 		}
 		if err := s.getAuthMgr().ChangePassword(username, req.CurrentPassword, req.NewPassword); err != nil {
-			jsonError(w, err.Error(), http.StatusUnauthorized)
+			// Audited as on the API key route. A change that could not be
+			// stored is the server's failure, not a wrong password (F73506).
+			status := http.StatusUnauthorized
+			if errors.Is(err, auth.ErrNotStored) {
+				status = http.StatusInternalServerError
+			}
+			s.recordAuditR(r, "auth.user.password", username+" ("+err.Error()+")", false)
+			jsonError(w, err.Error(), status)
 			return
 		}
 	}

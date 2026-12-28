@@ -56,7 +56,7 @@ func (p *acmeDNSProvider) PresentDNSChallenge(domain, token, keyAuth string) err
 	// would then have to chase every copy.
 	if recs, lerr := p.dp.ListRecords(zone.ID); lerr == nil {
 		for _, rec := range recs {
-			if rec.Type == "TXT" && rec.Content == content && p.sameChallengeName(rec.Name, name, domain) {
+			if rec.Type == "TXT" && unquoteTXT(rec.Content) == content && p.sameChallengeName(rec.Name, name, domain) {
 				p.waitForPropagation(domain, content)
 				return nil
 			}
@@ -141,13 +141,23 @@ func (p *acmeDNSProvider) CleanupDNSChallenge(domain, token, keyAuth string) err
 	// Delete every copy: a retried Present may have left duplicates.
 	var firstErr error
 	for _, rec := range records {
-		if rec.Type == "TXT" && rec.Content == content && p.sameChallengeName(rec.Name, name, domain) {
+		if rec.Type == "TXT" && unquoteTXT(rec.Content) == content && p.sameChallengeName(rec.Name, name, domain) {
 			if derr := p.dp.DeleteRecord(zone.ID, rec.ID); derr != nil && firstErr == nil {
 				firstErr = derr
 			}
 		}
 	}
 	return firstErr
+}
+
+// unquoteTXT returns TXT content without the double quotes some providers list
+// it in; Cloudflare adds them to content sent without. Compared with them, the
+// challenge record was never found again and stayed in the zone (F73484).
+func unquoteTXT(content string) string {
+	if n := len(content); n >= 2 && content[0] == '"' && content[n-1] == '"' {
+		return content[1 : n-1]
+	}
+	return content
 }
 
 // sameChallengeName reports whether a provider record name denotes the

@@ -42,7 +42,7 @@ func TestDockerDBExportUsesTheEnginesClient(t *testing.T) {
 	}{
 		{"shop", []string{"mariadb-dump", "mysqldump"}, "mariadb-dump -u root -px --single-transaction --routines --events --triggers shop"},
 		{"shop", []string{"mysqldump"}, "mysqldump -u root -px --single-transaction --routines --events --triggers shop"},
-		{"shop", []string{"pg_dump", "pg_dumpall"}, "pg_dump -U postgres shop"},
+		{"shop", []string{"pg_dump", "pg_dumpall"}, "pg_dump -U postgres --clean --if-exists shop"},
 		{"--all-databases", []string{"pg_dump", "pg_dumpall"}, "pg_dumpall -U postgres"},
 	} {
 		if got, err := export(tc.db, tc.clients...); err != nil || got != tc.want {

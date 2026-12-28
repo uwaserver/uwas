@@ -111,6 +111,17 @@ export default function Cloudflare() {
     } catch { /* swallow background errors */ }
   }, 5000);
 
+  // loadData also runs after every tunnel action; an edited list is kept
+  // until it is saved or synced (F73508).
+  const shownIPsRef = useRef('');
+  const showIPs = useCallback((ips: CloudflareIPs | null, keepEdits: boolean) => {
+    const text = (ips?.ip_ranges ?? []).join('\n');
+    const shown = shownIPsRef.current;
+    shownIPsRef.current = text;
+    setIpList(ips);
+    setIpListText(prev => (keepEdits && prev !== shown ? prev : text));
+  }, []);
+
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
@@ -120,14 +131,12 @@ export default function Cloudflare() {
         const [z, t, ips] = await Promise.all([fetchCloudflareZones(), fetchCloudflareTunnels(), fetchCloudflareIPs()]);
         setZones(z);
         setTunnels(t);
-        setIpList(ips);
-        setIpListText((ips?.ip_ranges ?? []).join('\n'));
+        showIPs(ips, true);
       } else {
         setZones([]);
         setTunnels([]);
         const ips = await fetchCloudflareIPs();
-        setIpList(ips);
-        setIpListText((ips?.ip_ranges ?? []).join('\n'));
+        showIPs(ips, true);
       }
       setError('');
     } catch (err: unknown) {
@@ -135,7 +144,7 @@ export default function Cloudflare() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showIPs]);
 
   useLoadEffect(loadData);
 
@@ -342,6 +351,8 @@ export default function Cloudflare() {
       setError('API Token and Account ID are required');
       return;
     }
+    setError(''); // the last action's message (F73507)
+    setSuccess('');
     try {
       setLoading(true);
       await connectCloudflare(apiToken, accountId);
@@ -366,6 +377,8 @@ export default function Cloudflare() {
     if (!ok) {
       return;
     }
+    setError(''); // the last action's message (F73507)
+    setSuccess('');
     try {
       setLoading(true);
       await disconnectCloudflare();
@@ -379,6 +392,8 @@ export default function Cloudflare() {
   };
 
   const handlePurgeCache = async () => {
+    setError(''); // the last action's message (F73507)
+    setSuccess('');
     try {
       setLoading(true);
       await purgeCloudflareCache(purgeUrl, purgeEverything);
@@ -399,8 +414,7 @@ export default function Cloudflare() {
     try {
       const ranges = ipListText.split(/\r?\n|,|;/).map(s => s.trim()).filter(Boolean);
       const next = await updateCloudflareIPs(ranges);
-      setIpList(next);
-      setIpListText((next.ip_ranges ?? []).join('\n'));
+      showIPs(next, false);
       setSuccess(`Cloudflare IP list saved (${next.count} ranges)`);
     } catch (err: unknown) {
       setError(errorMessage(err, 'Failed to save Cloudflare IP list'));
@@ -415,8 +429,7 @@ export default function Cloudflare() {
     setSuccess('');
     try {
       const next = await syncCloudflareIPs();
-      setIpList(next);
-      setIpListText((next.ip_ranges ?? []).join('\n'));
+      showIPs(next, false);
       setSuccess(`Cloudflare IP list synced (${next.count} ranges)`);
     } catch (err: unknown) {
       setError(errorMessage(err, 'Failed to sync Cloudflare IP list'));

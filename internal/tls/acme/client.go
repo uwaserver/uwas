@@ -664,7 +664,13 @@ func acmeError(statusCode int, body []byte) error {
 	return fmt.Errorf("acme error %d", statusCode)
 }
 
+// maxPollNetErrors is how many polls in a row may fail without an answer from
+// the CA before an order is given up. One dropped connection used to end it,
+// although the CA goes on with the validation (F73483).
+const maxPollNetErrors = 3
+
 func (c *Client) waitForStatus(ctx context.Context, url, target string, maxAttempts int) (*Order, error) {
+	netErrors := 0
 	for i := 0; i < maxAttempts; i++ {
 		wait := time.NewTimer(time.Duration(i+1) * time.Second)
 		select {
@@ -676,8 +682,12 @@ func (c *Client) waitForStatus(ctx context.Context, url, target string, maxAttem
 
 		resp, err := c.signedRequest(ctx, url, nil) // POST-as-GET
 		if err != nil {
-			return nil, err
+			if netErrors++; ctx.Err() != nil || netErrors == maxPollNetErrors || i == maxAttempts-1 {
+				return nil, err
+			}
+			continue
 		}
+		netErrors = 0
 
 		// A non-2xx response is an ACME problem document (RFC 7807), not an
 		// order. Decoding it into Order yields Status == "", which the loop

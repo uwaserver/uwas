@@ -137,11 +137,20 @@ type r53RRSet struct {
 	TTL    int
 	Values []string
 	Alias  string // target of an alias set, which has no TTL and no values
+	SetID  string // set with a routing policy (weighted, latency, ...)
 }
 
-// errR53Alias refuses a change to an alias set, which UWAS cannot write back.
-func errR53Alias(set *r53RRSet) error {
-	return fmt.Errorf("%s %s is a Route 53 alias to %s; change it in the AWS console", strings.TrimSuffix(set.Name, "."), set.Type, set.Alias)
+// unwritable refuses a change to a set UWAS cannot write back: an alias, or one
+// with a routing policy, which it would send without its SetIdentifier (F73482).
+func (set *r53RRSet) unwritable() error {
+	name := strings.TrimSuffix(set.Name, ".")
+	switch {
+	case set.Alias != "":
+		return fmt.Errorf("%s %s is a Route 53 alias to %s; change it in the AWS console", name, set.Type, set.Alias)
+	case set.SetID != "":
+		return fmt.Errorf("%s %s has a Route 53 routing policy (weighted, latency, ...); change it in the AWS console", name, set.Type)
+	}
+	return nil
 }
 
 // ListRecords flattens each record set into one Record per value. A value's
@@ -174,15 +183,20 @@ func (p *Route53Provider) ListRecords(zoneID string) ([]Record, error) {
 
 func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 	var sets []r53RRSet
-	nextName, nextType := "", ""
+	nextName, nextType, nextID := "", "", ""
 	// Follow IsTruncated/NextRecordName+NextRecordType; without this only the
 	// first page (100 record sets) was returned.
 	for page := 0; page < 1000; page++ { // hard cap: runaway guard
 		path := "/hostedzone/" + zoneID + "/rrset"
 		if nextName != "" {
-			// Keep query params alphabetically ordered (name before type) so
-			// the SigV4 canonical request matches what AWS computes.
-			path += "?name=" + neturl.QueryEscape(nextName)
+			// Keep query params alphabetically ordered (identifier, name, type)
+			// so the SigV4 canonical request matches what AWS computes.
+			path += "?"
+			if nextID != "" {
+				// SigV4 wants a space as %20, which QueryEscape writes as "+".
+				path += "identifier=" + strings.ReplaceAll(neturl.QueryEscape(nextID), "+", "%20") + "&"
+			}
+			path += "name=" + neturl.QueryEscape(nextName)
 			if nextType != "" {
 				path += "&type=" + neturl.QueryEscape(nextType)
 			}
@@ -200,16 +214,18 @@ func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 					Value string `xml:"Value"`
 				} `xml:"ResourceRecords>ResourceRecord"`
 				Alias string `xml:"AliasTarget>DNSName"`
+				SetID string `xml:"SetIdentifier"`
 			} `xml:"ResourceRecordSets>ResourceRecordSet"`
 			IsTruncated    bool   `xml:"IsTruncated"`
 			NextRecordName string `xml:"NextRecordName"`
 			NextRecordType string `xml:"NextRecordType"`
+			NextRecordID   string `xml:"NextRecordIdentifier"`
 		}
 		if err := xml.Unmarshal(body, &resp); err != nil {
 			return nil, err
 		}
 		for _, rrs := range resp.ResourceRecordSets {
-			set := r53RRSet{Name: rrs.Name, Type: rrs.Type, TTL: rrs.TTL, Alias: strings.TrimSuffix(rrs.Alias, ".")}
+			set := r53RRSet{Name: rrs.Name, Type: rrs.Type, TTL: rrs.TTL, Alias: strings.TrimSuffix(rrs.Alias, "."), SetID: rrs.SetID}
 			for _, rr := range rrs.Recs {
 				set.Values = append(set.Values, rr.Value)
 			}
@@ -218,7 +234,7 @@ func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 		if !resp.IsTruncated || resp.NextRecordName == "" {
 			return sets, nil
 		}
-		nextName, nextType = resp.NextRecordName, resp.NextRecordType
+		nextName, nextType, nextID = resp.NextRecordName, resp.NextRecordType, resp.NextRecordID
 	}
 	return nil, fmt.Errorf("route53: record pagination exceeds 1000 pages")
 }
@@ -244,8 +260,8 @@ func (p *Route53Provider) CreateRecord(zoneID string, rec Record) (*Record, erro
 		if set == nil {
 			return []r53Change{create}, nil // removed meanwhile
 		}
-		if set.Alias != "" {
-			return nil, errR53Alias(set)
+		if err := set.unwritable(); err != nil {
+			return nil, err
 		}
 		if r53HasValue(set.Values, raw) {
 			return nil, nil
@@ -326,8 +342,10 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 	}
 	err = p.changeSets(zoneID, func(sets []r53RRSet) ([]r53Change, error) {
 		old := r53FindSet(sets, idName, idType)
-		if old != nil && old.Alias != "" {
-			return nil, errR53Alias(old)
+		if old != nil {
+			if err := old.unwritable(); err != nil {
+				return nil, err
+			}
 		}
 		if old == nil || !r53HasValue(old.Values, oldRaw) {
 			return nil, fmt.Errorf("record not found: %s", recordID)
@@ -342,8 +360,10 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 			changes = append(changes, r53Replace(old, ttl, values)...)
 		} else {
 			// Name or type changed: move the value in one atomic batch.
-			if target != nil && target.Alias != "" {
-				return nil, errR53Alias(target)
+			if target != nil {
+				if err := target.unwritable(); err != nil {
+					return nil, err
+				}
 			}
 			changes = append(changes, r53RemoveValue(old, oldRaw)...)
 			if target == nil {
@@ -370,8 +390,10 @@ func (p *Route53Provider) DeleteRecord(zoneID, recordID string) error {
 	}
 	return p.changeSets(zoneID, func(sets []r53RRSet) ([]r53Change, error) {
 		set := r53FindSet(sets, name, typ)
-		if set != nil && set.Alias != "" {
-			return nil, errR53Alias(set)
+		if set != nil {
+			if err := set.unwritable(); err != nil {
+				return nil, err
+			}
 		}
 		if set == nil || (hasValue && !r53HasValue(set.Values, raw)) {
 			return nil, fmt.Errorf("record not found: %s", recordID)

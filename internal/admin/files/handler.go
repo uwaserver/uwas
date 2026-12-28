@@ -20,6 +20,7 @@ import (
 	"github.com/uwaserver/uwas/internal/domainroot"
 	"github.com/uwaserver/uwas/internal/filemanager"
 	"github.com/uwaserver/uwas/internal/pathsafe"
+	"github.com/uwaserver/uwas/internal/respond"
 )
 
 // Deps is the interface the sub-package needs from the admin Server.
@@ -493,6 +494,7 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 100<<20)
+	respond.AllowSlowUpload(w, r)
 	// Only this much of the form is kept in memory; larger file parts are
 	// spooled to temp files, so concurrent uploads do not each pin up to the
 	// whole body in RAM (F7700).

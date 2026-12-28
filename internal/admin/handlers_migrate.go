@@ -23,6 +23,7 @@ import (
 	"github.com/uwaserver/uwas/internal/domainutil"
 	"github.com/uwaserver/uwas/internal/migrate"
 	"github.com/uwaserver/uwas/internal/pathsafe"
+	"github.com/uwaserver/uwas/internal/respond"
 )
 
 // ============ Site Migration + Clone ============
@@ -58,6 +59,12 @@ func (s *Server) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		}
 		req.LocalRoot = root
 	} else if req.LocalRoot == "" {
+		// domainRoot answers a guessed folder for a name UWAS does not have; the
+		// copy would empty it and no site would serve it (F73485).
+		if !s.hasDomain(req.Domain) {
+			jsonError(w, "domain "+req.Domain+" not found; add it first, or set create_domain", http.StatusBadRequest)
+			return
+		}
 		req.LocalRoot = s.domainRoot(req.Domain)
 	}
 	if req.LocalRoot == "" {
@@ -76,6 +83,13 @@ func (s *Server) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	jsonResponse(w, result)
+}
+
+// hasDomain reports whether a configured domain has this host.
+func (s *Server) hasDomain(host string) bool {
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	return slices.ContainsFunc(s.config.Domains, func(d config.Domain) bool { return sameConfiguredHost(d.Host, host) })
 }
 
 // newMigrationRoot checks the name of a site a migration is to create and
@@ -283,12 +297,15 @@ func wpConfigDefine(src, key string) (value string, unresolved bool) {
 	if loc == nil {
 		return "", false
 	}
-	re := regexp.MustCompile(`define\s*\(\s*['"]` + k + `['"]\s*,\s*(?:'([^']*)'|"([^"]*)")\s*\)`)
+	re := regexp.MustCompile(`define\s*\(\s*['"]` + k + `['"]\s*,\s*(?:'((?:[^'\\]|\\.)*)'|"([^"]*)")\s*\)`)
 	m := re.FindStringSubmatchIndex(src)
 	if m == nil || m[0] != loc[0] {
 		return "", true
 	}
-	return src[max(m[2], m[4]):max(m[3], m[5])], false
+	if m[2] >= 0 { // in single quotes, \\ and \' are the only escapes (F73488)
+		return strings.NewReplacer(`\\`, `\`, `\'`, `'`).Replace(src[m[2]:m[3]]), false
+	}
+	return src[m[4]:m[5]], false
 }
 
 // autoCreateDomainForClone creates domain config after successful clone.
@@ -458,6 +475,9 @@ func (s *Server) createDomainsFromMigrationChecked(result *migrate.CPanelResult,
 			Type: "php",
 			Root: filepath.Join(webRoot, dom.Domain, "public_html"),
 			SSL:  config.SSLConfig{Mode: "auto"},
+			// cPanel serves with Apache; left off, the site's .htaccess rules,
+			// access restrictions among them, did nothing (F73486).
+			Htaccess: config.HtaccessConfig{Mode: "import"},
 		}
 		// A certificate that came with the backup (and passed the import's
 		// checks) is served as manual TLS; with "auto" the copy under
@@ -489,10 +509,15 @@ func (s *Server) handleMigrateCPanel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<30) // 10GB max backup
+	respond.AllowSlowUpload(w, r)
 	if err := r.ParseMultipartForm(256 << 20); err != nil {
 		jsonError(w, "parse form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+
+	// net/http removes the spooled upload only from the request it made itself;
+	// this one is a copy, so up to 10 GB stayed in the temp directory (F73487).
+	defer r.MultipartForm.RemoveAll()
 
 	tmpPath, header, err := saveUploadedFile(r, "backup")
 	if err != nil {

@@ -534,7 +534,10 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 		if dbArg, err = dockerDBNameArg(dbName); err != nil {
 			return "", err
 		}
-		pgDump = "pg_dump -U postgres " + dbArg
+		// Like a MySQL dump, it replaces what the database holds: without
+		// --clean, importing it into its own database failed at the first
+		// existing table (F73468).
+		pgDump = "pg_dump -U postgres --clean --if-exists " + dbArg
 	}
 	// Probe for the client and exec exactly one (same pattern as
 	// DockerDBExecSQL): the old `mysqldump || mariadb-dump` fell back on ANY

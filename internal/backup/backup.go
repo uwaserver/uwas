@@ -308,6 +308,9 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		}
 		warnings = append(warnings, what)
 	}
+	// notes are warnings that do not stop retention: a site could otherwise
+	// fill the disk with old backups by keeping such a file (F73462).
+	var notes []string
 
 	size, err := archiveAndUpload(ctx, p, "uwas-backup-*.tar.gz", filename, func(tw *tar.Writer) error {
 		// Config file (top-level uwas.yaml).
@@ -351,7 +354,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 				continue
 			}
 			if info, err := os.Stat(root); err == nil && info.IsDir() {
-				if err := addDirToTarWith(tw, root, "sites/"+siteArchiveDir(siteBase, root), m.logger); err != nil {
+				if err := addDirToTarWith(tw, root, "sites/"+siteArchiveDir(siteBase, root), m.logger, noteSparse(&notes, root)); err != nil {
 					m.logger.Warn("backup: failed to add domain root", "root", root, "error", err)
 					incomplete("the files of "+root+" are incomplete", err)
 				}
@@ -364,7 +367,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		// MySQL/MariaDB native dump (best-effort, but never silent: a failed
 		// dump would otherwise produce a DB-less backup reported as success).
 		dbDump, dumpErr := dumpAllDatabases()
-		dumpErr = m.acceptReducedDump(dumpErr)
+		dumpErr = m.acceptReducedDump(dumpErr, &notes)
 		if dumpErr != nil {
 			m.logger.Warn("backup: database dump failed, backup will not contain databases", "error", dumpErr)
 			// No client installed is the files-only host. A client that ran and
@@ -446,7 +449,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		Size:     size,
 		Created:  time.Now().UTC(),
 		Provider: provider,
-		Warnings: warnings,
+		Warnings: append(warnings, notes...),
 	}, nil
 }
 
@@ -539,6 +542,7 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 
 	tr := tar.NewReader(gr)
 	var totalRead int64
+	var oversized []string
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -709,6 +713,14 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 			continue
 		}
 
+		// One such file must not cost the sites after it and the databases, which
+		// come last. It is left out and reported at the end (F73460).
+		if hdr.Size > maxFileSize {
+			m.logger.Warn("backup restore: file exceeds the size limit, not restored", "name", hdr.Name, "size", hdr.Size, "limit", maxFileSize)
+			oversized = append(oversized, hdr.Name)
+			continue
+		}
+
 		// Write file with size limit.
 		if tenantTree {
 			if err := mkdirAllOwned(osMkdirAllFn, filepath.Dir(outPath), 0755); err != nil {
@@ -819,6 +831,13 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 		}
 	}
 
+	if n := len(oversized); n > 0 {
+		names := strings.Join(oversized[:min(n, maxSkippedNamed)], ", ")
+		if n > maxSkippedNamed {
+			names += fmt.Sprintf(" and %d more", n-maxSkippedNamed)
+		}
+		return fmt.Errorf("%s exceeds max size limit (%d bytes) and was not restored, everything else was; raise global.backup.max_file_size and restore again", names, maxFileSize)
+	}
 	m.logger.Info("backup restored", "name", name, "provider", provider)
 	return nil
 }
@@ -1528,11 +1547,12 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 	m.mu.Unlock()
 
 	ctx := context.Background() // bounded by progress inside archiveAndUpload (F9810)
+	var notes []string          // what the backup does not hold (F73462)
 
 	size, err := archiveAndUpload(ctx, p, "uwas-domain-backup-*.tar.gz", filename, func(tw *tar.Writer) error {
 		if webRoot != "" {
 			if info, statErr := os.Stat(webRoot); statErr == nil && info.IsDir() {
-				if err := addDirToTarWith(tw, webRoot, "site", m.logger); err != nil {
+				if err := addDirToTarWith(tw, webRoot, "site", m.logger, noteSparse(&notes, webRoot)); err != nil {
 					return fmt.Errorf("archive web root: %w", err)
 				}
 			} else if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
@@ -1557,13 +1577,14 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 		if !hasConfig {
 			if data := m.siteConfig(configPath, domainsDir, domain); data == nil {
 				m.logger.Warn("backup: no config found for the domain, the backup does not hold it", "domain", domain)
+				notes = append(notes, "no configuration was found for "+domain)
 			} else if err := addBytesToTar(tw, data, "config/"+domain+".yaml"); err != nil {
 				return fmt.Errorf("archive domain config: %w", err)
 			}
 		}
 		if dbName != "" {
 			dump, dumpErr := dumpDatabase(dbName)
-			if dumpErr = m.acceptReducedDump(dumpErr); dumpErr != nil {
+			if dumpErr = m.acceptReducedDump(dumpErr, &notes); dumpErr != nil {
 				// Surface the failure: a DB-less archive would be presented
 				// as a complete backup (same no-silent-drop rule as
 				// RestoreBackup's skipped entries).
@@ -1589,7 +1610,7 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 	}
 
 	m.logger.Info("domain backup created", "domain", domain, "name", filename, "size", size)
-	return &BackupInfo{Name: filename, Size: size, Created: time.Now().UTC(), Provider: provider}, nil
+	return &BackupInfo{Name: filename, Size: size, Created: time.Now().UTC(), Provider: provider, Warnings: notes}, nil
 }
 
 // backupNameLabel makes a host usable inside an archive name. Remote providers
@@ -1675,15 +1696,16 @@ func runDump(bin string, args, extra []string, missing string, tail ...string) (
 	return out, &reducedDumpError{missing: missing, cause: err}
 }
 
-// acceptReducedDump logs what a reduced dump lacks and clears its error; every
-// other error is returned as it is.
-func (m *BackupManager) acceptReducedDump(err error) error {
+// acceptReducedDump logs and notes what a reduced dump lacks and clears its
+// error; every other error is returned as it is.
+func (m *BackupManager) acceptReducedDump(err error, notes *[]string) error {
 	var reduced *reducedDumpError
 	if !errors.As(err, &reduced) {
 		return err
 	}
 	m.logger.Warn("backup: the database dump is incomplete, the dump account may lack the rights for the rest",
 		"missing", reduced.missing, "error", err)
+	*notes = append(*notes, "the database "+reduced.Error())
 	return nil
 }
 
@@ -1733,11 +1755,26 @@ var (
 const sparseRatio = 16 // "mostly hole": allocated*sparseRatio < apparent
 
 func addDirToTar(tw *tar.Writer, srcDir, archivePrefix string) error {
-	return addDirToTarWith(tw, srcDir, archivePrefix, nil)
+	return addDirToTarWith(tw, srcDir, archivePrefix, nil, nil)
 }
 
-// addDirToTarWith is addDirToTar reporting skipped sparse files to log.
-func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.Logger) error {
+// noteSparse returns a callback for addDirToTarWith that notes the skipped
+// sparse files of root.
+func noteSparse(notes *[]string, root string) func(string) {
+	n := 0
+	return func(rel string) {
+		if n++; n == maxSkippedNamed {
+			rel = "and more (see the log)"
+		} else if n > maxSkippedNamed {
+			return
+		}
+		*notes = append(*notes, "mostly empty file left out of "+root+": "+rel)
+	}
+}
+
+// addDirToTarWith is addDirToTar reporting skipped sparse files to log and
+// their paths below srcDir to skipped.
+func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.Logger, skipped func(rel string)) error {
 	sparseBudget := sparseApparentBudget
 	// WalkDir visits a symlinked root as a lone symlink entry, which the
 	// skip below would drop: a root on a second volume (linked into place)
@@ -1811,6 +1848,9 @@ func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.L
 				if log != nil {
 					log.Warn("backup: skipped a mostly-hole sparse file over the sparse budget",
 						"path", path, "apparent_bytes", info.Size(), "allocated_bytes", alloc)
+				}
+				if skipped != nil {
+					skipped(rel)
 				}
 				return nil
 			}

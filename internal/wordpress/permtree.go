@@ -100,16 +100,16 @@ func chownDirToWebAccount(webRoot, rel string) (*exec.Cmd, func(), error) {
 	path := filepath.Join(webRoot, rel)
 	nothing := func() {}
 	if runtime.GOOS != "linux" {
-		return execCommandFn("chown", "-h", "www-data:www-data", path), nothing, nil
+		return execCommandFn("chown", "-h", webOwner(), path), nothing, nil
 	}
 	f, err := openDirNoFollow(webRoot, rel)
 	if err != nil {
 		if isNotExist(err) {
-			return execCommandFn("chown", "-h", "www-data:www-data", path), nothing, nil
+			return execCommandFn("chown", "-h", webOwner(), path), nothing, nil
 		}
 		return nil, nothing, err
 	}
-	cmd := execCommandFn("chown", "www-data:www-data", "/proc/self/fd/3")
+	cmd := execCommandFn("chown", webOwner(), "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	return cmd, func() { _ = f.Close() }, nil
 }
