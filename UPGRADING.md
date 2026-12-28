@@ -5,6 +5,55 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.48
+
+Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:
+
+**Check after upgrading**
+
+- **Firewall:** existing "Deny from <address>" rules that sit below the allow rules stay where they are. Delete and add them again to make them work. Blocking IPv6 addresses needs ufw 0.36 or newer.
+- **Cloudflare tunnels:** every tunnel saved by an older version starts with UWAS, also one you had stopped: older versions did not record that. After the upgrade, stop the ones that should be down, or turn off their "Auto-start". From then on, a tunnel stopped by hand stays down.
+- **Canary:** if the domain has a `health_check.path`, the canary backends must answer it too, otherwise they get no visitors. The share now stays at `weight`; visitors already moved to the canary stay there while their cookie lasts. The first response to a new visitor carries `Set-Cookie` and is not cached.
+- **n8n from the Software Library** is installed without a preset login. Its first visitor becomes the owner, so open it right after the install.
+
+**Backups and software**
+
+- Running library software is stopped while its volumes are backed up, also before an update or a removal, and then started again; large volumes can take minutes. If UWAS is killed meanwhile, start the software from the panel. Other operations on the same software answer 409 until it is done.
+- "Update" and a restore leave stopped software stopped. The status `restarting` is new.
+- An overdue interval backup starts about five minutes after UWAS does.
+
+**Sites**
+
+- PHP: security headers a script sends replace UWAS's defaults. A script over its time limit is answered 504 instead of 502.
+- `php.max_response` (YAML, default 64 MiB) limits one PHP response.
+- Domain `rewrites:` run once per request; rules that relied on being applied repeatedly need a look.
+- An emptied cache TTL in the domain form means the server default. Static sites with CORS enabled are cached again.
+- `proxy_pass` locations pass WebSockets without `proxy.websocket`, and the domain's `proxy.insecure_skip_verify` applies to them too.
+- WordPress: a core update also updates the database, and fails if that part does.
+- When Redis cannot be reached, it is skipped for five seconds at a time.
+
+**Apps**
+
+- `PUT /api/v1/apps/{name}` clears optional fields sent empty; leave a field out to keep it. In the deploy API, an empty `git_branch`, `build_cmd` or `health_path` means the default.
+- The first successful manual deploy stores its Git settings, including a given token or key path.
+- A rollback rebuilds the previous version, so it takes as long as a build.
+- Up to eight apps start or stop at the same time.
+- `port: 0` picks a new port, and invalid Git settings are refused with 400 when an app is created.
+
+**API and scripts**
+
+- A temporarily locked login answers 429. Deleting an unknown cron job answers 404. `GET /api/v1/database/list` answers 500 when the database server refuses UWAS. The unknown-domains list answers 403 to non-admins.
+- A software install whose domain could not be attached answers 200 with a `warning`; a WordPress install can be `done` with an `error`. The backup API has the new fields `warnings`, `skipped` and `errors`.
+- `days_left` in the `cert.expiry` webhook is rounded down and can be negative.
+- Hosts with only a MySQL or MariaDB client are shown as having no database server.
+- The config export no longer contains app environment variables, canary upstream credentials or php.ini passwords. It is not a backup; use a full backup for that.
+- PHP Config refuses an empty value where PHP would read it as 0. "Apply Defaults" in Settings puts the admin panel on 127.0.0.1.
+- The update check reports an error when GitHub cannot be reached or limits requests.
+- Built-in SFTP server: "remove file" fails on a directory, and "remove directory" on a file.
+- Changing Route 53 alias records is refused; use the AWS console.
+
+---
+
 ## Upgrading to v0.11.47
 
 Security release; drop-in binary, no data migration. **Take a new full backup after upgrading** (see below). Behavior changes worth knowing:
@@ -281,7 +330,7 @@ Drop-in. No config or data migration.
    then the new key is stored. Purge is optional.
 4. **PHP/FastCGI responses over 64 MiB** now fail with `ErrResponseTooLarge`
    and a 502. If a site legitimately returns a larger body, set
-   `php.max_response` for it (from the release after v0.11.47).
+   `php.max_response` for it (v0.11.48 and newer).
 
 ---
 

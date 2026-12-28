@@ -24,15 +24,23 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.47)
+## Current Snapshot (v0.11.48)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
-- **Go packages:** 71 (`go list ./...`) — 63 under `internal/`, 2 under `pkg/`; 57 carry tests
+- **Go packages:** 77 (`go list ./...`) — 68 under `internal/`, 3 under `pkg/`; 73 carry tests
 - **CLI commands:** 19
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.48 highlights (security and reliability release, 243 fixes):**
+- Security: a firewall "Deny from <address>" takes effect (it was added below the allow rules and blocked nothing), and IPv6 addresses can be blocked; cloning a password-protected site keeps the password; `uwas migrate nginx` keeps closed paths closed; the dashboard's debug log and the config export no longer show secrets; a failed deploy no longer resets an outer Git repository; many more actions reach the audit log
+- New: Cloudflare tunnels start with UWAS (switchable per tunnel), domains can be assigned to resellers and users from the panel, `php.max_response` sets the limit on one PHP response
+- Backups: software is stopped while its volumes are copied, S3 archives over 5 GB can be uploaded, interval schedules survive restarts, and a backup or restore says what it left out
+- Sites and proxy: the canary share stays at its `weight`, WebSockets work in `proxy_pass` locations and fail over, static sites with CORS are cached again, a Redis outage no longer slows every request
+- Apps, WordPress and databases: rollback rebuilds the previous version, "Reinstall" really reinstalls WordPress core, core updates also update the database, PostgreSQL containers accept imports, failures show their reason
+- RHEL, Rocky and AlmaLinux: a second PHP version can be installed, SFTP accounts can be created, PHP-FPM and MySQL units are recognised
 
 **v0.11.47 highlights (security and data-safety release, 47 fixes):**
 - Security: a location with its own `root:` on a PHP domain no longer serves `.php` files as source text; enabling the firewall from the panel no longer leaves SSH or the web ports closed because of a narrowed or commented rule; addresses seen during autoblock's `dry_run` can be blocked afterwards

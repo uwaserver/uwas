@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.48] - 2026-12-28
+
 ### Security
 
 - Deploy: a failed deploy of an app whose work dir lies inside another Git checkout no longer runs `git reset --hard` in, or changes the origin of, that outer repository (F73130).
@@ -30,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Cloudflare: tunnels start with UWAS. Each has an "Auto-start" setting in the panel (`PUT /api/v1/cloudflare/tunnels/{id}` with `auto_start`), on by default, also for existing tunnels. One stopped by hand, or never started, stays down until it is started. A self-update without systemd now ends the running connectors, which the new process starts again (F73166).
+- Cloudflare: tunnels start with UWAS. Each has an "Auto-start" setting in the panel (`PUT /api/v1/cloudflare/tunnels/{id}` with `auto_start`), on by default, also for existing tunnels. One stopped by hand, or never started, stays down until it is started; older versions did not record this, so all their tunnels start after the upgrade. A self-update without systemd now ends the running connectors, which the new process starts again (F73166).
 - Admin Users: domains can be assigned to resellers and users, when creating them and later (F73253).
 - `php.max_response` in a domain's YAML raises or lowers the 64 MiB limit on one PHP response. `UPGRADING.md` told operators to raise it, but there was no setting (F73452).
 
