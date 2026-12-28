@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -184,6 +185,24 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 			p.name, tail)}
 	}
 	return nil
+}
+
+// ContainerLog returns the last lines an app's container printed (stdout and
+// stderr), at most max bytes of them. ok is false when docker has no such
+// container or cannot be asked.
+func ContainerLog(appName string, lines, max int) (log string, ok bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), dockerProbeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "logs", "--tail", strconv.Itoa(lines), containerName(appName))
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", false
+	}
+	if len(out) > max {
+		out = out[len(out)-max:]
+	}
+	return string(out), true
 }
 
 // removeContainer force-removes a container, by name or ID, with its anonymous

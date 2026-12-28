@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -56,11 +58,6 @@ func (p *S3Provider) Upload(ctx context.Context, filename string, data io.Reader
 	if err := safeBackupFilename(filename); err != nil {
 		return fmt.Errorf("s3 upload: %w", err)
 	}
-	url := p.objectURL(filename)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, data)
-	if err != nil {
-		return err
-	}
 	// http.NewRequest only infers ContentLength for in-memory readers; an
 	// *os.File body (the usual case, via archiveAndUpload) would be sent with
 	// chunked encoding, which real AWS S3 rejects (501 MissingContentLength).
@@ -68,14 +65,26 @@ func (p *S3Provider) Upload(ctx context.Context, filename string, data io.Reader
 	if bf, ok := data.(interface{ BackingFile() *os.File }); ok {
 		f = bf.BackingFile()
 	}
+	size := int64(-1) // unknown
 	if f != nil {
 		if info, statErr := f.Stat(); statErr == nil && info.Mode().IsRegular() {
 			if offset, seekErr := f.Seek(0, io.SeekCurrent); seekErr == nil {
-				req.ContentLength = max(0, info.Size()-offset)
-				if req.ContentLength == 0 {
-					req.Body = http.NoBody
-				}
+				size = max(0, info.Size()-offset)
 			}
+		}
+	}
+	if size > s3MaxPut {
+		return p.uploadParts(ctx, filename, data, size)
+	}
+	url := p.objectURL(filename)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, data)
+	if err != nil {
+		return err
+	}
+	if size >= 0 {
+		req.ContentLength = size
+		if size == 0 {
+			req.Body = http.NoBody
 		}
 	}
 	req.Header.Set("Content-Type", "application/gzip")
@@ -94,6 +103,82 @@ func (p *S3Provider) Upload(ctx context.Context, filename string, data io.Reader
 		return fmt.Errorf("s3 upload %s: %s %s", filename, resp.Status, string(body))
 	}
 	return nil
+}
+
+const (
+	s3MaxPut   = 5 << 30 // the most S3 takes in one PUT
+	s3PartSize = 1 << 30 // S3 allows 10000 parts, i.e. more than its largest object
+)
+
+// uploadParts stores size bytes of data as a multipart upload, the only way S3
+// takes an object over s3MaxPut (F73316). A failed upload is aborted: its parts
+// are billed but never listed.
+func (p *S3Provider) uploadParts(ctx context.Context, filename string, data io.Reader, size int64) (err error) {
+	do := func(ctx context.Context, method string, query url.Values, body io.Reader, length int64) (*http.Response, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, method, p.objectURL(filename)+"?"+query.Encode(), body)
+		if err != nil {
+			return nil, nil, err
+		}
+		req.ContentLength = length
+		p.signRequest(req, "UNSIGNED-PAYLOAD")
+		resp, err := p.client.Do(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer resp.Body.Close()
+		reply, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		// Completing can fail after the 200 went out; the error is in the body.
+		if resp.StatusCode >= 300 || bytes.Contains(reply, []byte("<Error>")) {
+			return nil, nil, fmt.Errorf("s3 upload %s: %s %s", filename, resp.Status, reply)
+		}
+		return resp, reply, err
+	}
+
+	_, reply, err := do(ctx, http.MethodPost, url.Values{"uploads": {""}}, nil, 0)
+	if err != nil {
+		return err
+	}
+	var started struct {
+		UploadID string `xml:"UploadId"`
+	}
+	if err := xml.Unmarshal(reply, &started); err != nil || started.UploadID == "" {
+		return fmt.Errorf("s3 upload %s: no upload id in the reply (%v)", filename, err)
+	}
+	id := url.Values{"uploadId": {started.UploadID}}
+	defer func() {
+		if err != nil {
+			// ctx may be what ended the upload.
+			actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			_, _, _ = do(actx, http.MethodDelete, id, nil, 0)
+		}
+	}()
+
+	type part struct {
+		PartNumber int
+		ETag       string
+	}
+	done := struct {
+		XMLName xml.Name `xml:"CompleteMultipartUpload"`
+		Part    []part
+	}{}
+	for n, left := 1, size; left > 0; n++ {
+		length := min(left, s3PartSize)
+		resp, _, err := do(ctx, http.MethodPut,
+			url.Values{"partNumber": {strconv.Itoa(n)}, "uploadId": {started.UploadID}},
+			io.LimitReader(data, length), length)
+		if err != nil {
+			return err
+		}
+		done.Part = append(done.Part, part{n, resp.Header.Get("ETag")})
+		left -= length
+	}
+	body, err := xml.Marshal(done)
+	if err != nil {
+		return err
+	}
+	_, _, err = do(ctx, http.MethodPost, id, bytes.NewReader(body), int64(len(body)))
+	return err
 }
 
 func (p *S3Provider) Download(ctx context.Context, filename string) (io.ReadCloser, error) {

@@ -59,7 +59,11 @@ func outputWithin(cmd *exec.Cmd) ([]byte, error) {
 
 // runWithin is cmd.Run with the actionTimeout deadline; a command still
 // running after it is killed and errActionTimeout returned.
+// A failure carries what the command printed on stderr: that is where systemctl
+// gives the reason (F73275).
 func runWithin(cmd *exec.Cmd) error {
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return err
@@ -70,6 +74,9 @@ func runWithin(cmd *exec.Cmd) error {
 	defer timer.Stop()
 	select {
 	case err := <-done:
+		if reason := strings.TrimSpace(stderr.String()); err != nil && reason != "" {
+			return fmt.Errorf("%w: %s", err, reason)
+		}
 		return err
 	case <-timer.C:
 		_ = cmd.Process.Kill()

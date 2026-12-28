@@ -554,6 +554,10 @@ func (m *Manager) AuthenticateFrom(username, password, clientIP string) (*Sessio
 	return m.AuthenticateFromRequest(nil, username, password, clientIP)
 }
 
+// ErrTooManyAttempts: the account is locked for this client for a while,
+// whatever password it gives.
+var ErrTooManyAttempts = errors.New("too many failed attempts; try again later")
+
 // AuthenticateFromRequest is AuthenticateFrom for HTTP callers: r is handed to
 // the audit recorder so a failed-login entry carries the client's source IP,
 // like the successful-login entry does (F1900). r may be nil.
@@ -569,7 +573,7 @@ func (m *Manager) AuthenticateFromRequest(r *http.Request, username, password, c
 	defer gate.Unlock()
 
 	if m.isLockedOut(lockKey) {
-		return nil, errors.New("too many failed attempts; try again later")
+		return nil, ErrTooManyAttempts
 	}
 
 	m.mu.RLock()
@@ -1084,7 +1088,7 @@ func (m *Manager) VerifyPassword(username, password string) error {
 	gate.Lock()
 	defer gate.Unlock()
 	if m.isLockedOut(lockKey) {
-		return errors.New("too many failed attempts; try again later")
+		return ErrTooManyAttempts
 	}
 
 	m.mu.RLock()
@@ -1124,7 +1128,7 @@ func (m *Manager) ChangePassword(username, currentPassword, newPassword string) 
 	gate.Lock()
 	defer gate.Unlock()
 	if m.isLockedOut(lockKey) {
-		return errors.New("too many failed attempts; try again later")
+		return ErrTooManyAttempts
 	}
 
 	m.mu.RLock()

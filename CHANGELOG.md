@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SFTP accounts: removing an account whose name is a hash, such as those of some apps, really removes it. It was listed under a made-up domain, and deleting that one answered "deleted" while the account kept working (F73250).
 - Doctor: the advice for an inactive ufw allows the SSH ports before it enables the firewall; following it over SSH locked the operator out (F73268).
 - Audit log: WordPress core and plugin updates, plugin actions, reinstalls and permission fixes are recorded (F73259).
+- Clone: the copy of a password-protected site keeps its password; it was open to everyone. Locations, rewrites, headers, error pages, SPA mode and index files are copied too (F73295).
+- `uwas migrate nginx`: paths closed with `return 403`, `404` or `444` stay closed, or are listed in the warnings; they were open without a word (F73292).
+- Audit log: dropping a database, starting, stopping, restarting and installing the database server, and failed imports and password changes are recorded (F73311).
 
 ### Added
 
@@ -105,6 +108,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PHP: on RHEL, Rocky and AlmaLinux a second PHP version can be installed; the system's `php` module stream is left alone (F73267). `uwas doctor`, the panel's Doctor and the first start know PHP 8.6 (F73266).
 - Alerts: an expired certificate is reported as expired instead of "expires in -2 days"; `days_left` in the `cert.expiry` webhook is rounded down (F73261). E-mails with non-ASCII sender names (F73262) or very long lines (F73263) are sent in a form mail servers accept.
 - Dashboard: Admin Users keeps its rows in order (F73254), Domains shows certificates issued after the page was opened (F73264), and unsaved Security edits on the domain page survive an action on another tab (F73265).
+- `uwas migrate nginx`: each proxied path keeps its own backend, where all were mixed into one load-balanced pool (F73290); a longer path wins over a shorter one, as in nginx (F73291); certbot's port 80 server no longer becomes a second domain with the same name, which made the config unloadable (F73293); whole-site `rewrite` redirects are converted and other `rewrite` rules reported (F73294).
+- Site migration over SSH: "Enter new domain" adds the domain; only the files were copied (F73296). `POST /api/v1/migrate` accepts `create_domain`. Empty database fields are read from `wp-config.php`, as the page says, and a database that was not migrated is shown (F73297).
+- WordPress: an install whose site uses a Docker database creates it there, hosts with only the `mariadb` client work, and a database that could not be created is shown instead of only "installed!" (F73298). The security page reads a double-quoted table prefix (F73299), and "Block directory listing" also works when `.htaccess` turns listings on further down (F73300).
+- Dashboard, Apps: saving an app no longer cuts environment values with several lines, such as private keys, to their first line (F73274). An emptied Dockerfile (F73280) or Port (F73281) field takes effect, and a slow log answer no longer appears under another app's name (F73276).
+- Apps: logs of a Docker app show what the container printed (F73271); CPU and memory include child processes (F73272); invalid Git settings are refused before the app is created (F73273); `?start=false` really leaves the new app stopped (F73279); the list has a fixed order (F73278).
+- Services and updates: a failed start, stop, restart, update or update check shows the reason (F73275, F73282). Updates no longer offers the version it has just installed (F73277).
+- Web terminal: `$HOME` is set when UWAS runs as a systemd service; `git config --global` and others failed (F73270).
+- Backups: archives over 5 GB can be uploaded to S3; every one was refused (F73316). An interval schedule counts from the newest full backup instead of starting over with each UWAS start, so a long interval is no longer missed; an overdue backup runs about five minutes after the start (F73315).
+- Backups: a backup without its databases or some of a site's files says so (`warnings`, F73313), a restore names what it left out, such as Docker database dumps (`skipped`, F73312), and an unreachable S3 or SFTP destination is reported instead of looking empty (`errors`, F73314).
+- Databases and firewall: a failed create, drop, export, import or uninstall (F73310) and a refused firewall enable, disable or delete (F73322) show the reason.
+- Databases, Doctor: a host with only the MySQL or MariaDB client counts as having no server, so one can be installed and Doctor no longer tries to repair it (F73317). Doctor recognises PHP-FPM on RHEL, Fedora and Remi, and the `mysqld` unit (F73318).
+- Login: a temporary lockout is reported as such, with status 429, instead of as a wrong password, key or 2FA code (F73319).
+- Software Library: when only attaching the domain fails, the install answers 200 with a `warning` and still shows the generated passwords (F73320).
 
 ## [0.11.47] - 2026-12-27
 

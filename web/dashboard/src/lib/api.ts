@@ -191,13 +191,14 @@ function abortWithTimeout(
 const LIST_PAGE_LIMIT = 500;
 const LIST_MAX_PAGES = 200;
 
-async function fetchAllPages<T>(path: string): Promise<T[]> {
+async function fetchAllPages<T>(path: string, onErrors?: (errors: Record<string, string>) => void): Promise<T[]> {
   const out: T[] = [];
   const sep = path.includes('?') ? '&' : '?';
   for (let page = 0; page < LIST_MAX_PAGES; page++) {
-    const r = await api<{ items?: T[] | null; total?: number }>(
+    const r = await api<{ items?: T[] | null; total?: number; errors?: Record<string, string> }>(
       `${path}${sep}limit=${LIST_PAGE_LIMIT}&offset=${out.length}`,
     );
+    if (page === 0) onErrors?.(r?.errors ?? {});
     const items = r?.items ?? [];
     out.push(...items);
     if (items.length === 0 || out.length >= (r?.total ?? 0)) break;
@@ -759,6 +760,8 @@ export interface BackupInfo {
   size: number;
   created: string;
   provider: string;
+  /** What a backup just created should hold but does not. */
+  warnings?: string[];
 }
 
 export interface BackupSchedule {
@@ -771,14 +774,15 @@ export interface BackupSchedule {
   cron?: string;
 }
 
-export const fetchBackups = () =>
-  fetchAllPages<BackupInfo>('/api/v1/backups');
+/** onErrors gets, per destination, why its backups are not in the list. */
+export const fetchBackups = (onErrors?: (errors: Record<string, string>) => void) =>
+  fetchAllPages<BackupInfo>('/api/v1/backups', onErrors);
 // A full backup can take minutes; the admin server allows 5 (WriteTimeout).
 // With the 30s default the page gave up and never showed the result (#171).
 export const createBackup = (provider?: string) =>
   api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const restoreBackup = (name: string, provider: string) =>
-  api<{ status: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
+  api<{ status: string; skipped?: string[] }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const deleteBackup = (name: string, provider?: string) =>
   api<{ status: string }>(`/api/v1/backups/${encodeURIComponent(name)}?provider=${provider || 'local'}`, { method: 'DELETE' });
 // One site's web root, domain config and (for WordPress) database (#125).
@@ -1412,6 +1416,7 @@ export interface MigrateRequest {
   ssh_key?: string;
   ssh_pass?: string;
   domain: string;
+  create_domain?: boolean; // add domain as a new site
   local_root?: string;
   db_host?: string;
   db_name?: string;
@@ -1891,7 +1896,7 @@ export const checkSoftwarePort = (port?: number, defaultPort?: number) => {
   return api<SoftwarePortCheck>(`/api/v1/software/ports/check?${params.toString()}`);
 };
 export const installSoftware = (body: SoftwareInstallRequest) =>
-  api<SoftwareInstance & { generated_env?: Record<string, string> }>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_REQUEST_TIMEOUT });
+  api<SoftwareInstance & { generated_env?: Record<string, string>; warning?: string }>('/api/v1/software/install', { method: 'POST', body: JSON.stringify(body), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const connectSoftwareDomain = (name: string, domain: string) =>
   api<SoftwareInstance>(`/api/v1/software/${encodeURIComponent(name)}/domain`, {
     method: 'POST',

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/database"
 	"github.com/uwaserver/uwas/internal/siteuser"
 )
 
@@ -154,75 +155,108 @@ func checkPorts() Check {
 // 8.1 is end-of-life but a running 8.1 pool is still reported as running.
 var phpFPMVersions = []string{"8.6", "8.5", "8.4", "8.3", "8.2", "8.1"}
 
-func checkPHPFPM(autoFix bool) Check {
-	// Check for php-fpm socket
-	sockets := make([]string, 0, len(phpFPMVersions)+1)
+// phpFPM is one way a distribution packages PHP-FPM.
+type phpFPM struct{ sock, bin, unit, cgi string }
+
+// phpFPMs lists the packagings checkPHPFPM knows: Debian's and Ubuntu's, then
+// those of Red Hat, Fedora and Remi (F73318).
+func phpFPMs() []phpFPM {
+	var list []phpFPM
 	for _, v := range phpFPMVersions {
-		sockets = append(sockets, fmt.Sprintf("/run/php/php%s-fpm.sock", v))
+		list = append(list, phpFPM{"/run/php/php" + v + "-fpm.sock", "php-fpm" + v, "php" + v + "-fpm", "php-cgi" + v})
 	}
-	sockets = append(sockets, "/run/php/php-fpm.sock")
+	list = append(list,
+		phpFPM{sock: "/run/php/php-fpm.sock", unit: "php8.3-fpm"},
+		phpFPM{"/run/php-fpm/www.sock", "php-fpm", "php-fpm", "php-cgi"})
+	for _, v := range phpFPMVersions {
+		v = "php" + strings.ReplaceAll(v, ".", "")
+		list = append(list, phpFPM{"/var/opt/remi/" + v + "/run/php-fpm/www.sock", "/opt/remi/" + v + "/root/usr/sbin/php-fpm", v + "-php-fpm", v + "-cgi"})
+	}
+	return list
+}
+
+// installed reports whether bin is in PATH or, given as a path, exists.
+func installed(bin string) bool {
+	if bin == "" {
+		return false
+	}
+	if filepath.IsAbs(bin) {
+		_, err := osStatFn(bin)
+		return err == nil
+	}
+	_, err := execLookPathFn(bin)
+	return err == nil
+}
+
+func checkPHPFPM(autoFix bool) Check {
+	fpms := phpFPMs()
+	listening := func(sock string) bool {
+		conn, err := netDialTimeoutFn("unix", sock, 2*time.Second)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	}
 	// A killed or removed php-fpm leaves its socket file behind; that must not
 	// hide a running one of another version (F73076).
-	dead := ""
-	for _, sock := range sockets {
-		if _, err := osStatFn(sock); err != nil {
+	var dead *phpFPM
+	for i, f := range fpms {
+		if _, err := osStatFn(f.sock); err != nil {
 			continue
 		}
-		conn, err := netDialTimeoutFn("unix", sock, 2*time.Second)
-		if err == nil {
-			conn.Close()
-			return Check{Name: "PHP-FPM", Status: StatusOK, Message: fmt.Sprintf("Running at %s", sock)}
+		if listening(f.sock) {
+			return Check{Name: "PHP-FPM", Status: StatusOK, Message: "Running at " + f.sock}
 		}
-		if dead == "" {
-			dead = sock
+		if dead == nil {
+			dead = &fpms[i]
 		}
 	}
-	if dead != "" {
+	if dead != nil {
 		// Socket exists but not listening
-		ver := extractPHPVersion(dead)
-		if autoFix && ver != "" {
-			execCommandFn("systemctl", "start", fmt.Sprintf("php%s-fpm", ver)).Run()
+		if autoFix && dead.bin != "" {
+			execCommandFn("systemctl", "start", dead.unit).Run()
 			// Re-check
-			conn2, err2 := netDialTimeoutFn("unix", dead, 2*time.Second)
-			if err2 == nil {
-				conn2.Close()
-				return Check{Name: "PHP-FPM", Status: StatusFixed, Message: fmt.Sprintf("Started php%s-fpm", ver), Fix: fmt.Sprintf("systemctl start php%s-fpm", ver)}
+			if listening(dead.sock) {
+				return Check{Name: "PHP-FPM", Status: StatusFixed, Message: "Started " + dead.unit, Fix: "systemctl start " + dead.unit}
 			}
 		}
-		if ver == "" {
-			ver = "8.3"
-		}
-		return Check{Name: "PHP-FPM", Status: StatusFail, Message: fmt.Sprintf("Socket %s exists but not listening", dead), HowTo: fmt.Sprintf("sudo systemctl start php%s-fpm", ver)}
+		return Check{Name: "PHP-FPM", Status: StatusFail, Message: fmt.Sprintf("Socket %s exists but not listening", dead.sock), HowTo: "sudo systemctl start " + dead.unit}
 	}
 
 	// No socket — check if php-fpm is installed (newest branch first)
-	for _, ver := range phpFPMVersions {
-		if _, err := execLookPathFn("php-fpm" + ver); err != nil {
+	for _, f := range fpms {
+		if !installed(f.bin) {
 			continue
 		}
-		svc := fmt.Sprintf("php%s-fpm", ver)
 		if autoFix {
-			execCommandFn("systemctl", "start", svc).Run()
+			execCommandFn("systemctl", "start", f.unit).Run()
 			timeSleepFn(time.Second)
-			for _, sock := range sockets {
-				conn, err := netDialTimeoutFn("unix", sock, 2*time.Second)
-				if err == nil {
-					conn.Close()
-					return Check{Name: "PHP-FPM", Status: StatusFixed, Message: "Started " + svc, Fix: "systemctl start " + svc}
+			for _, o := range fpms {
+				if listening(o.sock) {
+					return Check{Name: "PHP-FPM", Status: StatusFixed, Message: "Started " + f.unit, Fix: "systemctl start " + f.unit}
 				}
 			}
 		}
-		return Check{Name: "PHP-FPM", Status: StatusFail, Message: "php-fpm installed but not running", HowTo: fmt.Sprintf("sudo systemctl start %s && sudo systemctl enable %s", svc, svc)}
+		return Check{Name: "PHP-FPM", Status: StatusFail, Message: "php-fpm installed but not running", HowTo: fmt.Sprintf("sudo systemctl start %s && sudo systemctl enable %s", f.unit, f.unit)}
 	}
 
 	// Check php-cgi as fallback
-	for _, ver := range phpFPMVersions {
-		if _, err := execLookPathFn("php-cgi" + ver); err == nil {
-			return Check{Name: "PHP-FPM", Status: StatusWarn, Message: "Only php-cgi found (slow, single-threaded)", HowTo: fmt.Sprintf("sudo apt install php%s-fpm for production performance", ver)}
+	pm := "apt"
+	if !installed("apt") && installed("dnf") {
+		pm = "dnf"
+	}
+	for _, f := range fpms {
+		if installed(f.cgi) {
+			return Check{Name: "PHP-FPM", Status: StatusWarn, Message: "Only php-cgi found (slow, single-threaded)", HowTo: fmt.Sprintf("sudo %s install %s for production performance", pm, f.unit)}
 		}
 	}
 
-	return Check{Name: "PHP-FPM", Status: StatusFail, Message: "No PHP-FPM or PHP-CGI found", HowTo: "sudo apt install php8.3-fpm php8.3-mysql php8.3-curl php8.3-gd php8.3-mbstring php8.3-xml php8.3-zip"}
+	howTo := "sudo apt install php8.3-fpm php8.3-mysql php8.3-curl php8.3-gd php8.3-mbstring php8.3-xml php8.3-zip"
+	if pm == "dnf" {
+		howTo = "sudo dnf install php-fpm php-mysqlnd php-gd php-mbstring php-xml php-pecl-zip"
+	}
+	return Check{Name: "PHP-FPM", Status: StatusFail, Message: "No PHP-FPM or PHP-CGI found", HowTo: howTo}
 }
 
 func checkPHPModules() Check {
@@ -250,8 +284,9 @@ func checkPHPModules() Check {
 }
 
 func checkMySQL(autoFix bool) Check {
-	// Check if MySQL/MariaDB is running
-	for _, svc := range []string{"mariadb", "mysql"} {
+	// Check if MySQL/MariaDB is running; mysqld is MySQL's unit on RHEL (F73318).
+	units := []string{"mariadb", "mysql", "mysqld"}
+	for _, svc := range units {
 		out, _ := execCommandFn("systemctl", "is-active", svc).Output()
 		switch state := strings.TrimSpace(string(out)); state {
 		case "active":
@@ -264,15 +299,12 @@ func checkMySQL(autoFix bool) Check {
 	}
 
 	// Check if installed
-	installed := false
-	for _, bin := range []string{"mariadb", "mysql", "mariadbd", "mysqld"} {
-		if _, err := execLookPathFn(bin); err == nil {
-			installed = true
-			break
+	if !database.ServerInstalled(execLookPathFn, osStatFn) {
+		// The client is there on purpose, for Docker or remote databases;
+		// repairing or installing a server is not a fix for that (F73317).
+		if installed("mariadb") || installed("mysql") {
+			return Check{Name: "MySQL/MariaDB", Status: StatusWarn, Message: "Only the client is installed, no server (fine with Docker or remote databases)", HowTo: "Install MariaDB on the Database page if sites need a local server"}
 		}
-	}
-
-	if !installed {
 		if autoFix {
 			// Install MariaDB
 			if _, err := execLookPathFn("apt"); err == nil {
@@ -327,7 +359,7 @@ func checkMySQL(autoFix bool) Check {
 	// 1. Kill stuck processes of the units being repaired. `pkill -9 mysqld`
 	// matched every mysqld/mariadbd on the host, e.g. UWAS docker DB
 	// containers or a server running outside these units.
-	for _, svc := range []string{"mariadb", "mysql"} {
+	for _, svc := range units {
 		execCommandFn("systemctl", "kill", "--signal=SIGKILL", svc).Run()
 	}
 
@@ -360,7 +392,7 @@ func checkMySQL(autoFix bool) Check {
 	}
 
 	// 5. Start service
-	for _, svc := range []string{"mariadb", "mysql"} {
+	for _, svc := range units {
 		if err := execCommandFn("systemctl", "start", svc).Run(); err == nil {
 			execCommandFn("systemctl", "enable", svc).Run()
 			fixLog = append(fixLog, "started "+svc)
@@ -629,17 +661,6 @@ func checkTimeSync() Check {
 		return Check{Name: "Time Sync", Status: StatusOK, Message: "NTP synchronized"}
 	}
 	return Check{Name: "Time Sync", Status: StatusWarn, Message: "NTP not synchronized — SSL certificates may fail", HowTo: "sudo timedatectl set-ntp true"}
-}
-
-func extractPHPVersion(socketPath string) string {
-	// /run/php/php8.3-fpm.sock → 8.3
-	base := filepath.Base(socketPath)
-	base = strings.TrimPrefix(base, "php")
-	base = strings.TrimSuffix(base, "-fpm.sock")
-	if len(base) >= 3 && base[1] == '.' {
-		return base
-	}
-	return ""
 }
 
 func modulesToPackages(modules []string) string {

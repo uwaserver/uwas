@@ -118,8 +118,20 @@ const blankForm: CreateForm = {
 // envTextToMap and envMapToText keep the form's textarea-based env
 // editor symmetrical: KEY=value lines round-trip in the same order.
 // The API stores env as an ordered object (not alphabetically sorted).
-function envTextToMap(t: string): Record<string, string> {
+//
+// A value the one-line form cannot hold (several lines, outer spaces) is kept
+// as loaded for as long as its text is still in the editor (F73274).
+function envTextToMap(t: string, loaded: Record<string, string> = {}): Record<string, string> {
   const out: Record<string, string> = {};
+  const kept: Record<string, string> = {};
+  t = `\n${t.replace(/\r\n?/g, '\n')}\n`;
+  for (const [k, v] of Object.entries(loaded)) {
+    if (v === v.trim() && !/[\r\n]/.test(v)) continue;
+    const at = t.indexOf(`\n${k}=${v.replace(/\r\n?/g, '\n')}\n`);
+    if (at < 0) continue;
+    kept[k] = v;
+    t = `${t.slice(0, at)}\n${k}=${t.slice(at + k.length + 2 + v.replace(/\r\n?/g, '\n').length)}`;
+  }
   for (const raw of t.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
@@ -127,7 +139,7 @@ function envTextToMap(t: string): Record<string, string> {
     if (eq <= 0) continue;
     const k = line.slice(0, eq).trim();
     const v = line.slice(eq + 1).trim();
-    if (k) out[k] = v;
+    if (k) out[k] = v || (kept[k] ?? '');
   }
   return out;
 }
@@ -182,7 +194,9 @@ export default function Apps() {
   const [busyName, setBusyName] = useState<string | null>(null);
 
   // Create / edit modal state.
-  const [editing, setEditing] = useState<{ mode: 'create' | 'edit'; name?: string; hadGit?: boolean } | null>(null);
+  const [editing, setEditing] = useState<{
+    mode: 'create' | 'edit'; name?: string; hadGit?: boolean; env?: Record<string, string>;
+  } | null>(null);
   const [form, setForm] = useState<CreateForm>(blankForm);
   const [submitting, setSubmitting] = useState(false);
 
@@ -296,7 +310,7 @@ export default function Apps() {
     // would keep the old value (F73171).
     const isEdit = editing?.mode === 'edit';
     const optional = (v: string) => v.trim() || (isEdit ? '' : undefined);
-    const env = form.envText || isEdit ? envTextToMap(form.envText) : undefined;
+    const env = form.envText || isEdit ? envTextToMap(form.envText, editing?.env) : undefined;
     const portNum = form.port ? parseInt(form.port, 10) : 0;
     if (form.port && (isNaN(portNum) || portNum < 0 || portNum > 65535)) {
       setStatus({ ok: false, message: 'Port must be 0–65535 (0 = auto-assign)' });
@@ -318,7 +332,7 @@ export default function Apps() {
       description: optional(form.description),
       runtime: form.runtime,
       work_dir: form.work_dir.trim() || undefined,
-      port: portNum || undefined,
+      port: portNum || (isEdit ? 0 : undefined), // 0 = pick a free one
       ports: extraPorts.length > 0 ? extraPorts : editing?.mode === 'edit' ? [] : undefined,
       startup_timeout: startup || (isEdit ? 0 : undefined),
       env,
@@ -374,7 +388,7 @@ export default function Apps() {
       if (dockerBuildContext) {
         body.docker.build = {
           context: dockerBuildContext,
-          dockerfile: form.docker_build_dockerfile.trim() || undefined,
+          dockerfile: optional(form.docker_build_dockerfile),
         };
       } else if (isEdit) {
         body.docker.build = { context: '' }; // back to the image
@@ -440,7 +454,7 @@ export default function Apps() {
         auto_restart: app.auto_restart ?? false,
         disabled: app.disabled ?? false,
       });
-      setEditing({ mode: 'edit', name, hadGit: Boolean(app.deploy?.git_url) });
+      setEditing({ mode: 'edit', name, hadGit: Boolean(app.deploy?.git_url), env: app.env });
     } catch (e) {
       if (seq !== editorSeq.current) return;
       setStatusErr(e);
@@ -495,7 +509,11 @@ export default function Apps() {
             health_path: form.health_path.trim() || undefined,
             ssh_key_path: form.ssh_key_path.trim() || undefined,
             git_token: form.git_token.trim() || undefined,
-          });
+          }).catch((e: unknown): AppDeployResult => (
+            // The app exists by now: a form left open could only answer
+            // "app already exists" (F73273).
+            { ok: false, log: '', error: e instanceof Error ? e.message : String(e) }
+          ));
           if (deploy.ok) {
             setStatus({
               ok: true,
@@ -830,14 +848,18 @@ export default function Apps() {
     }
   };
 
+  const logsSeq = useRef(0);
   const openLogs = async (name: string) => {
+    const seq = ++logsSeq.current;
     setLogsFor(name);
     setLogsContent('Loading…');
     try {
       const r = await fetchAppLogs(name);
+      if (seq !== logsSeq.current) return;
       setLogsContent(r.log || '(no log output yet)');
       setLogsKind(r.kind);
     } catch (e) {
+      if (seq !== logsSeq.current) return;
       setLogsContent(`Failed to load log: ${(e as Error).message}`);
     }
   };

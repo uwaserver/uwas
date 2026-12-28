@@ -63,6 +63,7 @@ export default function Migration() {
         ssh_key: authMethod === 'key' ? sshKey : undefined,
         ssh_pass: authMethod === 'password' ? sshPass : undefined,
         domain: targetDomain,
+        create_domain: domain === '__new__' || undefined,
         db_name: dbName || undefined,
         db_user: dbUser || undefined,
         db_pass: dbPass || undefined,
@@ -336,7 +337,7 @@ export default function Migration() {
               <Database size={16} className="text-amber-400" />
               <h2 className="text-sm font-semibold text-foreground">3. Remote Database</h2>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">Optional. Leave empty to skip database migration or auto-detect from wp-config.php.</p>
+            <p className="text-xs text-muted-foreground mb-4">Leave empty to use the settings in the site's wp-config.php (WordPress). Fill in for other sites with a database.</p>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -395,6 +396,9 @@ export default function Migration() {
                 <Check size={18} className="text-emerald-400" />
                 <h3 className="text-sm font-semibold text-emerald-400">Migration Complete</h3>
               </div>
+              {result.error && (
+                <div role="alert" className="mb-3 rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">{result.error}</div>
+              )}
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div className="rounded bg-background px-3 py-2">

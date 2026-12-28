@@ -545,17 +545,25 @@ func deleteRule(number int) error {
 	if _, err := execLookPathFn("ufw"); err != nil {
 		return fmt.Errorf("ufw not installed")
 	}
-	cmd := execCommandFn("ufw", "--force", "delete", fmt.Sprintf("%d", number))
-	return cmd.Run()
+	return runUFW("--force", "delete", fmt.Sprintf("%d", number))
+}
+
+// runUFW runs ufw and, when it fails, returns what it said (F73322).
+func runUFW(args ...string) error {
+	out, err := execCommandFn("ufw", args...).CombinedOutput()
+	if msg := strings.TrimSpace(string(out)); err != nil && msg != "" {
+		return fmt.Errorf("ufw: %w — %s", err, msg)
+	}
+	return err
 }
 
 // Enable enables the firewall.
 func Enable() error {
-	return execCommandFn("ufw", "--force", "enable").Run()
+	return runUFW("--force", "enable")
 }
 
 // Disable disables the firewall.
 func Disable() error {
 	cancelRollback()
-	return execCommandFn("ufw", "disable").Run()
+	return runUFW("disable")
 }

@@ -61,7 +61,7 @@ var restartSelfFn = selfupdate.RestartSelf
 func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	info, err := selfupdate.CheckUpdateFn(build.Version)
 	if err != nil {
-		jsonErrorCause(w, "update check failed", err, http.StatusInternalServerError)
+		jsonError(w, "update check failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	jsonResponse(w, info)
@@ -73,7 +73,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := selfupdate.CheckUpdateFn(build.Version)
 	if err != nil {
-		jsonErrorCause(w, "update check failed", err, http.StatusInternalServerError)
+		jsonError(w, "update check failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if !info.UpdateAvail {
@@ -82,7 +82,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := selfupdate.UpdateFn(info.DownloadURL); err != nil {
 		s.recordAuditR(r, "system.update", info.LatestVersion+": "+err.Error(), false)
-		jsonErrorCause(w, "update failed", err, http.StatusInternalServerError)
+		jsonError(w, "update failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.recordAuditR(r, "system.update", info.CurrentVersion+" -> "+info.LatestVersion, true)
@@ -171,11 +171,14 @@ func (s *Server) handleServicesList(w http.ResponseWriter, r *http.Request) {
 // serviceActionError answers an unknown service name 404 (the caller named
 // something that does not exist) and any other failure 500.
 func serviceActionError(w http.ResponseWriter, msg string, err error) {
+	// The reason goes to the client too: the panel has no other place to see it
+	// (F73275).
+	msg += ": " + err.Error()
 	if errors.Is(err, services.ErrUnknownService) {
-		jsonErrorCause(w, msg, err, http.StatusNotFound)
+		jsonError(w, msg, http.StatusNotFound)
 		return
 	}
-	jsonErrorCause(w, msg, err, http.StatusInternalServerError)
+	jsonError(w, msg, http.StatusInternalServerError)
 }
 
 func (s *Server) handleServiceStart(w http.ResponseWriter, r *http.Request) {

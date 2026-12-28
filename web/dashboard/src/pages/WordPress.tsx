@@ -740,6 +740,9 @@ export default function WordPress() {
           {status && status.status === 'done' && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-5">
               <div className="flex items-center gap-2 text-emerald-400 font-medium mb-3"><Check size={16} /> WordPress installed!</div>
+              {status.error && (
+                <div role="alert" className="mb-3 rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">{status.error}</div>
+              )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {([['Database', status.db_name], ['DB User', status.db_user], ['DB Password', status.db_pass], ['Admin URL', status.admin_url]] as [string, string][])
                   .filter(([,v]) => v).map(([label, value]) => (

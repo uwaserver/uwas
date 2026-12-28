@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // readProcStats reads /proc/<pid>/{statm,stat} and computes a CPU
@@ -86,6 +87,30 @@ func readProcStats(pid int) (cpuPct float64, rss, vms int64) {
 	elapsedSec := systemUptime - (starttime / clkTck)
 	if elapsedSec > 0 {
 		cpuPct = (totalTime / clkTck / elapsedSec) * 100.0
+	}
+	return cpuPct, rss, vms
+}
+
+// readAppStats adds up readProcStats over the app's process group. A native app
+// is started through a shell as the leader of its own group, and npm, gunicorn
+// or puma run the real work in children: the leader alone says little about
+// what the app uses (F73272).
+func readAppStats(leader int) (cpuPct float64, rss, vms int64) {
+	cpuPct, rss, vms = readProcStats(leader)
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return cpuPct, rss, vms
+	}
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == leader {
+			continue
+		}
+		if pgid, err := syscall.Getpgid(pid); err != nil || pgid != leader {
+			continue
+		}
+		c, r, v := readProcStats(pid)
+		cpuPct, rss, vms = cpuPct+c, rss+r, vms+v
 	}
 	return cpuPct, rss, vms
 }

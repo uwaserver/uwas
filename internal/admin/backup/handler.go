@@ -49,7 +49,6 @@ func New(deps Deps) *Handler {
 	return &Handler{deps: deps}
 }
 
-
 // jsonEncode writes v as JSON to w, logging on write failure so truncated
 // responses never silently corrupt client state.
 func jsonEncode(w http.ResponseWriter, v any) {
@@ -111,15 +110,19 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "backup not enabled", http.StatusNotImplemented)
 		return
 	}
-	backups := mgr.ListBackups()
+	backups, errs := mgr.ListBackupsReport()
 	if backups == nil {
 		backups = make([]backup.BackupInfo, 0)
 	}
 	limit, offset := h.deps.ParsePagination(r)
 	backups, total := paginate(backups, limit, offset)
-	jsonResponse(w, PaginatedResponse[backup.BackupInfo]{
+	jsonResponse(w, struct {
+		PaginatedResponse[backup.BackupInfo]
+		// Errors gives, per provider, why its backups are not in the list.
+		Errors map[string]string `json:"errors,omitempty"`
+	}{PaginatedResponse[backup.BackupInfo]{
 		Items: backups, Total: total, Limit: limit, Offset: offset,
-	})
+	}, errs})
 }
 
 // Create triggers a full server backup.
@@ -160,7 +163,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), code)
 		return
 	}
-	h.deps.RecordAudit(r, "backup.create", "provider: "+req.Provider, true)
+	detail := "provider: " + req.Provider
+	if len(info.Warnings) > 0 {
+		detail += ", incomplete: " + strings.Join(info.Warnings, "; ")
+	}
+	h.deps.RecordAudit(r, "backup.create", detail, true)
 	h.deps.WebhookFire(webhook.EventBackupCompleted, map[string]any{
 		"provider": req.Provider,
 		"name":     info.Name,
@@ -336,13 +343,22 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 		req.Provider = "local"
 	}
 
-	if err := mgr.RestoreBackup(req.Name, req.Provider); err != nil {
+	skipped, err := mgr.RestoreBackupReport(req.Name, req.Provider)
+	if err != nil {
 		h.deps.RecordAudit(r, "backup.restore", "name: "+req.Name+", error: "+err.Error(), false)
 		jsonError(w, err.Error(), errStatus(err))
 		return
 	}
-	h.deps.RecordAudit(r, "backup.restore", "name: "+req.Name, true)
-	jsonResponse(w, map[string]string{"status": "restored", "name": req.Name})
+	detail := "name: " + req.Name
+	if len(skipped) > 0 {
+		detail += ", not restored: " + strings.Join(skipped, ", ")
+	}
+	h.deps.RecordAudit(r, "backup.restore", detail, true)
+	resp := map[string]any{"status": "restored", "name": req.Name}
+	if len(skipped) > 0 {
+		resp["skipped"] = skipped
+	}
+	jsonResponse(w, resp)
 }
 
 // Delete removes a backup archive. Requires PIN confirmation.

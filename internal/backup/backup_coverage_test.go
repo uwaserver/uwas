@@ -878,6 +878,7 @@ func TestScheduleControls(t *testing.T) {
 	m.running = true
 	m.schedule = 24 * time.Hour
 	m.lastBackup = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	m.nextRun = m.lastBackup.Add(m.schedule)
 	m.mu.Unlock()
 
 	detail := m.ScheduleDetail()

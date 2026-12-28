@@ -98,7 +98,36 @@ func GetStatus() Status {
 		}
 	}
 
+	// The client alone (used for Docker or remote databases) is no server: it
+	// cannot be started, but one can be installed (F73317).
+	if !st.Running && !ServerInstalled(execLookPathFn, osStatFn) {
+		return Status{Backend: "none"}
+	}
 	return st
+}
+
+// ServerInstalled reports whether this host has a MySQL or MariaDB server, as
+// opposed to only its client: its program, some of which are outside PATH, or
+// its unit.
+func ServerInstalled(lookPath func(string) (string, error), stat func(string) (os.FileInfo, error)) bool {
+	for _, bin := range []string{"mariadbd", "mysqld", "mysqld_safe", "mariadbd-safe"} {
+		if _, err := lookPath(bin); err == nil {
+			return true
+		}
+		for _, dir := range []string{"/usr/sbin/", "/usr/libexec/"} {
+			if _, err := stat(dir + bin); err == nil {
+				return true
+			}
+		}
+	}
+	for _, unit := range []string{"mariadb", "mysql", "mysqld"} {
+		for _, dir := range []string{"/etc/systemd/system/", "/usr/lib/systemd/system/", "/lib/systemd/system/"} {
+			if _, err := stat(dir + unit + ".service"); err == nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // killNativeServers kills the host's own database servers. The names alone also
@@ -1015,6 +1044,7 @@ func ExportDatabase(name string) ([]byte, error) {
 	if !validDBIdentifier(name) {
 		return nil, invalidInputf("invalid database name: %s", name)
 	}
+	reason := ""
 	// Try mariadb-dump first, then mysqldump
 	for _, bin := range []string{"mariadb-dump", "mysqldump"} {
 		path, err := execLookPathFn(bin)
@@ -1030,8 +1060,12 @@ func ExportDatabase(name string) ([]byte, error) {
 		if err == nil {
 			return out, nil
 		}
+		reason = ": " + err.Error()
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok && len(ee.Stderr) > 0 {
+			reason += " — " + strings.TrimSpace(string(ee.Stderr))
+		}
 	}
-	return nil, fmt.Errorf("mysqldump/mariadb-dump not found or failed")
+	return nil, fmt.Errorf("mysqldump/mariadb-dump not found or failed%s", reason)
 }
 
 // ImportDatabase imports SQL data into a database.
@@ -1042,6 +1076,7 @@ func ImportDatabase(name string, sqlData []byte) error {
 	if err := CheckDumpTarget(name, sqlData); err != nil {
 		return err
 	}
+	reason := ""
 	for _, client := range []string{"mariadb", "mysql"} {
 		bin, err := execLookPathFn(client)
 		if err != nil {
@@ -1072,8 +1107,9 @@ func ImportDatabase(name string, sqlData []byte) error {
 		if importStatementErrRe.Match(out) {
 			return fmt.Errorf("%s import failed: %w — %s", client, err, strings.TrimSpace(string(out)))
 		}
+		reason = fmt.Sprintf(": %v — %s", err, strings.TrimSpace(string(out)))
 	}
-	return fmt.Errorf("mysql/mariadb client not found or import failed")
+	return fmt.Errorf("mysql/mariadb client not found or import failed%s", reason)
 }
 
 // dumpTargetRE matches a top-level statement that picks the database a dump

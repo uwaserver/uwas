@@ -2,6 +2,7 @@ package wordpress
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,16 @@ import (
 // F72950: wp-config.php and .htaccess were truncated before being rewritten, so
 // a write that failed (disk full) lost the database credentials and salts.
 func TestConfigRewriteFailureKeepsOldFile(t *testing.T) {
+	// In a process of its own: the limit is process-wide, and the go tool's test
+	// log failed the package when it was flushed while the limit was low.
+	if os.Getenv("UWAS_TEST_FSIZE_CHILD") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestConfigRewriteFailureKeepsOldFile$", "-test.v")
+		cmd.Env = append(os.Environ(), "UWAS_TEST_FSIZE_CHILD=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestConfigRewriteFailureKeepsOldFile") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	signal.Ignore(syscall.SIGXFSZ)
 	defer signal.Reset(syscall.SIGXFSZ)
 	var old syscall.Rlimit

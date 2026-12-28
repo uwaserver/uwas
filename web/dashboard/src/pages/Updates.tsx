@@ -70,13 +70,13 @@ export default function Updates() {
     setError('');
     try {
       const result = await performUpdate();
-      setUpdateResult(result);
-      // Re-check after update
-      try {
-        const newInfo = await checkUpdate();
-        setInfo(newInfo);
-      } catch {
-        // Expected — the server is restarting.
+      if (result.status === 'updated') {
+        // Not checked again here: until the restart the old process answers,
+        // and it still reports this version as available (F73277).
+        setUpdateResult(result);
+        setInfo(prev => prev && { ...prev, current_version: result.to, update_available: false });
+      } else {
+        setInfo(await checkUpdate());
       }
     } catch (e) {
       setError((e as Error).message);

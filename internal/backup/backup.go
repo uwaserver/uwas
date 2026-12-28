@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
@@ -39,6 +38,8 @@ type BackupInfo struct {
 	Size     int64     `json:"size"`
 	Created  time.Time `json:"created"`
 	Provider string    `json:"provider"`
+	// Warnings name what a backup just created should hold but does not.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // BackupManager orchestrates creating, restoring, listing and deleting backups
@@ -54,8 +55,8 @@ type BackupManager struct {
 	schedule  time.Duration
 	cronExpr  string // cron expression for scheduling (e.g. "0 2 * * *")
 	keepCount int
-	// scheduleStarted is when the interval ticker was (re)started.
-	scheduleStarted time.Time
+	// nextRun is when the interval schedule fires next.
+	nextRun time.Time
 
 	lastBackup time.Time // time of last successful backup
 
@@ -297,11 +298,16 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 	// time spent archiving does not eat the upload's budget (F9810).
 	ctx := context.Background()
 
-	// rootsIncomplete is set when a domain root could not be archived in full.
+	// warnings is filled when a domain root could not be archived in full.
 	// The archive is still uploaded (best-effort), but retention must not let
-	// it displace an older complete backup. The archive closure may run on the
-	// upload pipe's goroutine, hence atomic.
-	var rootsIncomplete atomic.Bool
+	// it displace an older complete backup, and the caller is told (F73313).
+	var warnings []string
+	incomplete := func(what string, err error) {
+		if err != nil {
+			what += ": " + err.Error()
+		}
+		warnings = append(warnings, what)
+	}
 
 	size, err := archiveAndUpload(ctx, p, "uwas-backup-*.tar.gz", filename, func(tw *tar.Writer) error {
 		// Config file (top-level uwas.yaml).
@@ -309,7 +315,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 			return fmt.Errorf("add config to archive: %w", err)
 		}
 		if !m.addConfigFiles(tw, configPath, domainsDir) {
-			rootsIncomplete.Store(true)
+			incomplete("some configuration files are missing (see the log)", nil)
 		}
 
 		// domains.d/ — best-effort: log and continue if it fails, since the
@@ -318,12 +324,12 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 			if info, err := os.Stat(domainsDir); err == nil && info.IsDir() {
 				if err := addDirToTar(tw, domainsDir, "domains.d"); err != nil {
 					m.logger.Warn("backup: failed to add domains.d", "error", err)
-					rootsIncomplete.Store(true) // F64400
+					incomplete("the domain configuration is incomplete", err) // F64400
 				}
 			} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				// Unreadable is not absent (F64401).
 				m.logger.Warn("backup: failed to add domains.d", "error", err)
-				rootsIncomplete.Store(true)
+				incomplete("the domain configuration is missing", err)
 			}
 		}
 
@@ -347,11 +353,11 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 			if info, err := os.Stat(root); err == nil && info.IsDir() {
 				if err := addDirToTarWith(tw, root, "sites/"+siteArchiveDir(siteBase, root), m.logger); err != nil {
 					m.logger.Warn("backup: failed to add domain root", "root", root, "error", err)
-					rootsIncomplete.Store(true)
+					incomplete("the files of "+root+" are incomplete", err)
 				}
 			} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				m.logger.Warn("backup: failed to add domain root", "root", root, "error", err)
-				rootsIncomplete.Store(true) // F64401
+				incomplete("the files of "+root+" are missing", err) // F64401
 			}
 		}
 
@@ -365,7 +371,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 			// failed (server down, bad credentials) left a DB-less backup that
 			// must not displace an older one holding the databases (F63000).
 			if !errors.Is(dumpErr, exec.ErrNotFound) {
-				rootsIncomplete.Store(true)
+				incomplete("the MySQL/MariaDB databases are missing", dumpErr)
 			}
 		}
 		if dumpErr == nil && len(dbDump) > 0 {
@@ -393,7 +399,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 			dockerDumps, dockerErr := dockerDumpFn()
 			if dockerErr != nil {
 				m.logger.Warn("backup: docker database dump incomplete", "error", dockerErr)
-				rootsIncomplete.Store(true)
+				incomplete("not all Docker databases are included", dockerErr)
 			}
 			for name, dump := range dockerDumps {
 				if len(dump) == 0 {
@@ -429,7 +435,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 
 	// Prune old backups — unless this one is missing site content, in which
 	// case the older complete backups are worth more than the retention count.
-	if rootsIncomplete.Load() {
+	if len(warnings) > 0 {
 		m.logger.Warn("backup: skipping retention because the backup is incomplete (a domain root or the database dump is missing)", "name", filename)
 	} else {
 		m.pruneOld(provider)
@@ -440,12 +446,39 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		Size:     size,
 		Created:  time.Now().UTC(),
 		Provider: provider,
+		Warnings: warnings,
 	}, nil
 }
 
 // RestoreBackup downloads a backup archive from the provider and extracts its
 // contents: config goes to configPath, certs go to certsDir.
 func (m *BackupManager) RestoreBackup(name, provider string) error {
+	_, err := m.RestoreBackupReport(name, provider)
+	return err
+}
+
+// maxSkippedNamed bounds the entries a restore names as skipped.
+const maxSkippedNamed = 20
+
+// RestoreBackupReport is RestoreBackup that also names what the archive holds
+// but the restore left out: a restore without the databases must not read like
+// a complete one (F73312).
+func (m *BackupManager) RestoreBackupReport(name, provider string) (skipped []string, err error) {
+	more := 0
+	err = m.restoreBackup(name, provider, func(what string) {
+		if len(skipped) < maxSkippedNamed {
+			skipped = append(skipped, what)
+		} else {
+			more++
+		}
+	})
+	if more > 0 {
+		skipped = append(skipped, fmt.Sprintf("and %d more (see the log)", more))
+	}
+	return skipped, err
+}
+
+func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) error {
 	m.mu.Lock()
 	configPath := m.configPath
 	certsDir := m.certsDir
@@ -543,6 +576,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 			if !ok {
 				m.logger.Warn("backup restore: entry rejected as unsafe, not restored",
 					"name", hdr.Name)
+				skip(hdr.Name + " (unsafe path)")
 				continue
 			}
 		case strings.HasPrefix(hdr.Name, "domains.d/"):
@@ -561,6 +595,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 				// told the restore succeeded while files are missing.
 				m.logger.Warn("backup restore: entry rejected as unsafe, not restored",
 					"name", hdr.Name)
+				skip(hdr.Name + " (unsafe path)")
 				continue
 			}
 		case strings.HasPrefix(hdr.Name, "certs/"):
@@ -579,6 +614,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 				// told the restore succeeded while files are missing.
 				m.logger.Warn("backup restore: entry rejected as unsafe, not restored",
 					"name", hdr.Name)
+				skip(hdr.Name + " (unsafe path)")
 				continue
 			}
 		case strings.HasPrefix(hdr.Name, "sites/"):
@@ -604,6 +640,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 				// told the restore succeeded while files are missing.
 				m.logger.Warn("backup restore: entry rejected as unsafe, not restored",
 					"name", hdr.Name)
+				skip(hdr.Name + " (unsafe path)")
 				continue
 			}
 		case hdr.Name == "databases/all-databases.sql" || hdr.Name == "databases/native-all-databases.sql":
@@ -632,7 +669,9 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 					hold()
 					err := importDatabaseDump(data, m.logger)
 					touch()
-					if err != nil {
+					if errors.Is(err, errNoImportClient) {
+						skip(hdr.Name + " (no MySQL/MariaDB client on this server)")
+					} else if err != nil {
 						return fmt.Errorf("restore database: %w", err)
 					}
 				}
@@ -643,6 +682,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 			// restore is not supported (the target container may not exist);
 			// warn instead of silently dropping them.
 			m.logger.Warn("backup restore: skipping docker DB dump, import it into the container manually", "name", hdr.Name)
+			skip(hdr.Name + " (import it into the container by hand)")
 			continue
 		default:
 			continue
@@ -665,6 +705,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 		// '\x00' is the legacy regular-file flag (deprecated tar.TypeRegA).
 		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != '\x00' {
 			m.logger.Warn("backup restore: skipping non-regular entry", "name", hdr.Name, "type", string(rune(hdr.Typeflag)))
+			skip(hdr.Name + " (not a regular file)")
 			continue
 		}
 
@@ -694,6 +735,7 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 		if !IsInsideDir(outReal, baseReal) {
 			m.logger.Warn("backup restore: entry rejected after directory creation: escaped restore root",
 				"name", hdr.Name)
+			skip(hdr.Name + " (unsafe path)")
 			continue
 		}
 		// Sanitize file permissions from untrusted archive: strip SUID/SGID, cap at 0755
@@ -781,13 +823,23 @@ func (m *BackupManager) RestoreBackup(name, provider string) error {
 	return nil
 }
 
-// listBackupsTimeout bounds one provider's List call inside ListBackups.
-var listBackupsTimeout = 30 * time.Second
+// listBackupsTimeout bounds one provider's List call inside ListBackups. The
+// dashboard gives up on the whole answer after 30 seconds.
+var listBackupsTimeout = 20 * time.Second
 
 // ListBackups returns backup info from all registered providers. Each
 // provider gets its own deadline: a hung remote target must not use up the
 // budget of the providers listed after it.
 func (m *BackupManager) ListBackups() []BackupInfo {
+	all, _ := m.ListBackupsReport()
+	return all
+}
+
+// ListBackupsReport is ListBackups that also gives, per provider, why its
+// backups could not be listed: an unreachable destination is not an empty one
+// (F73314). The providers are asked at the same time, so a hung one holds the
+// answer up by no more than one listBackupsTimeout.
+func (m *BackupManager) ListBackupsReport() ([]BackupInfo, map[string]string) {
 	m.mu.Lock()
 	providers := make([]StorageProvider, 0, len(m.providers))
 	for _, p := range m.providers {
@@ -795,21 +847,35 @@ func (m *BackupManager) ListBackups() []BackupInfo {
 	}
 	m.mu.Unlock()
 
-	var all []BackupInfo
+	var (
+		all  []BackupInfo
+		errs map[string]string
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+	)
 	for _, p := range providers {
-		ctx, cancel := context.WithTimeout(context.Background(), listBackupsTimeout)
-		items, err := p.List(ctx)
-		cancel()
-		if err != nil {
-			m.logger.Warn("list backups failed", "provider", p.Name(), "error", err)
-			continue
-		}
-		all = append(all, items...)
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), listBackupsTimeout)
+			defer cancel()
+			items, err := p.List(ctx)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				m.logger.Warn("list backups failed", "provider", p.Name(), "error", err)
+				if errs == nil {
+					errs = map[string]string{}
+				}
+				errs[p.Name()] = err.Error()
+				return
+			}
+			all = append(all, items...)
+		})
 	}
+	wg.Wait()
 	sort.Slice(all, func(i, j int) bool {
 		return all[i].Created.After(all[j].Created)
 	})
-	return all
+	return all, errs
 }
 
 // OpenBackup opens a stored archive for download (#125). The caller closes the
@@ -877,16 +943,34 @@ func (m *BackupManager) ScheduleBackup(interval time.Duration) {
 	m.cancel = cancel
 	m.running = true
 	m.cronExpr = ""
-	// The ticker's first tick is one interval from now; next_backup needs this
-	// until the first scheduled run sets lastBackup.
-	m.scheduleStarted = time.Now()
+	started := time.Now()
+	m.nextRun = started.Add(interval)
+	setNext := func(at time.Time) {
+		m.mu.Lock()
+		if ctx.Err() == nil { // else another schedule owns nextRun
+			m.nextRun = at
+		}
+		m.mu.Unlock()
+	}
 
 	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		// Counted from the newest backup, not from the start of UWAS: a long
+		// interval never ended on a server restarted within it (F73315).
+		next := started.Add(interval)
+		if last := m.newestFullBackup(ctx); !last.IsZero() && last.Before(started) {
+			next = last.Add(interval)
+			if soonest := started.Add(min(interval, overdueBackupDelay)); next.Before(soonest) {
+				next = soonest
+			}
+			setNext(next)
+		}
+		timer := time.NewTimer(time.Until(next))
+		defer timer.Stop()
 		for {
 			select {
-			case <-ticker.C:
+			case <-timer.C:
+				next = time.Now().Add(interval)
+				setNext(next)
 				info, err := m.CreateBackup(m.defaultProvider())
 				if err != nil {
 					m.logger.Error("scheduled backup failed", "error", err)
@@ -897,11 +981,41 @@ func (m *BackupManager) ScheduleBackup(interval time.Duration) {
 				if cb != nil {
 					cb(info, err)
 				}
+				timer.Reset(time.Until(next))
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
+}
+
+// overdueBackupDelay is how long after its start an interval schedule waits with
+// a backup that is already due, so that it does not run while UWAS starts.
+const overdueBackupDelay = 5 * time.Minute
+
+// newestFullBackup returns when the newest full backup at the default provider
+// was made, or the zero time when there is none or it cannot be told.
+func (m *BackupManager) newestFullBackup(ctx context.Context) time.Time {
+	var newest time.Time
+	p := m.provider(m.defaultProvider())
+	if p == nil {
+		return newest
+	}
+	ctx, cancel := context.WithTimeout(ctx, listBackupsTimeout)
+	defer cancel()
+	items, err := p.List(ctx)
+	if err != nil {
+		if ctx.Err() != context.Canceled {
+			m.logger.Warn("backup schedule: the newest backup is not known, waiting a full interval", "provider", p.Name(), "error", err)
+		}
+		return newest
+	}
+	for _, it := range items {
+		if strings.HasPrefix(it.Name, "uwas-backup-") && it.Created.After(newest) {
+			newest = it.Created
+		}
+	}
+	return newest
 }
 
 // ScheduleStatus returns the current schedule interval and whether it is active.
@@ -1365,12 +1479,15 @@ func lookClient(mysqlName, mariadbName string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
+// errNoImportClient: the dump was not imported because this host has no client.
+var errNoImportClient = errors.New("no mysql or mariadb client")
+
 func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
 	mysqlBin, err := lookClient("mysql", "mariadb")
 	if err != nil {
 		// Non-fatal: allow a files-only restore on a host without mysql.
 		log.Warn("backup restore: mysql not found, skipping DB import")
-		return nil
+		return errNoImportClient
 	}
 	// --binary-mode: a dump line "\! cmd" or "system cmd" would otherwise run
 	// cmd as root, so a tampered archive in remote storage became a shell.
@@ -1880,12 +1997,8 @@ func (m *BackupManager) ScheduleDetail() ScheduleDetail {
 			nextBak = next.UTC().Format(time.RFC3339)
 		}
 	case m.running && m.schedule > 0:
-		base := m.lastBackup
-		if base.IsZero() {
-			base = m.scheduleStarted
-		}
-		if !base.IsZero() {
-			nextBak = base.Add(m.schedule).UTC().Format(time.RFC3339)
+		if !m.nextRun.IsZero() {
+			nextBak = m.nextRun.UTC().Format(time.RFC3339)
 		}
 	}
 

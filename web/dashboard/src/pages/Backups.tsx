@@ -205,6 +205,8 @@ function ConfirmModal({
 
 export default function Backups() {
   const [backups, setBackups] = useState<BackupInfo[]>([]);
+  // Destinations that could not be listed: not the same as empty ones (F73314).
+  const [listErrors, setListErrors] = useState<Record<string, string>>({});
   const [schedule, setSchedule] = useState<BackupSchedule | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -262,7 +264,7 @@ export default function Backups() {
     try {
       // Independent: a failing schedule call must not hide the archive list,
       // nor a failing list leave the schedule card at its defaults (#163).
-      const [bRes, sRes] = await Promise.allSettled([fetchBackups(), fetchBackupSchedule()]);
+      const [bRes, sRes] = await Promise.allSettled([fetchBackups(setListErrors), fetchBackupSchedule()]);
       if (bRes.status === 'fulfilled') setBackups(bRes.value ?? []);
       if (sRes.status === 'rejected') throw sRes.reason;
       const s = sRes.value;
@@ -319,9 +321,11 @@ export default function Backups() {
       // Kept on screen (setStatus, not the 5s toast) and states the
       // retention, which may just have removed the oldest archive (#171).
       const keep = schedule?.keep && schedule.keep > 0 ? schedule.keep : null;
+      const missing = backup.warnings ?? [];
       setStatus({
-        ok: true,
+        ok: missing.length === 0,
         message: `Backup created: ${backup.name} (${formatSize(backup.size)}).` +
+          (missing.length ? ` It is incomplete: ${missing.join('; ')}.` : '') +
           (keep ? ` Only the newest ${keep} backups are kept; older ones are removed.` : ''),
       });
       await load(false);
@@ -375,9 +379,14 @@ export default function Backups() {
     setRestoring(true);
     setStatus(null);
     try {
-      await restoreBackup(restoreTarget.name, restoreTarget.provider);
+      const res = await restoreBackup(restoreTarget.name, restoreTarget.provider);
+      const skipped = res?.skipped ?? [];
       setRestoreTarget(null);
-      showStatus({ ok: true, message: `Backup restored: ${restoreTarget.name}. A reload may be required for changes to take effect.` });
+      showStatus({
+        ok: skipped.length === 0,
+        message: `Backup restored: ${restoreTarget.name}. A reload may be required for changes to take effect.` +
+          (skipped.length ? ` Not restored: ${skipped.join('; ')}.` : ''),
+      });
       await load(false);
     } catch (e) {
       showStatus({ ok: false, message: (e as Error).message });
@@ -479,6 +488,11 @@ export default function Backups() {
       {error && (
         <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
+      {Object.entries(listErrors).map(([provider, reason]) => (
+        <div key={provider} className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          Backups at {provider} could not be listed: {reason}
+        </div>
+      ))}
 
       {/* Section 1: Overview Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -648,7 +662,7 @@ export default function Backups() {
                   </td>
                 </tr>
               ))}
-              {sortedBackups.length === 0 && !error && (
+              {sortedBackups.length === 0 && !error && Object.keys(listErrors).length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-5 py-12 text-center text-muted-foreground">
                     <Archive size={32} className="mx-auto mb-3 opacity-40" />

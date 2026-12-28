@@ -139,6 +139,15 @@ func Migrate(req MigrateRequest) *MigrateResult {
 	}
 
 	// Step 2: Dump and import database (if configured)
+	result.DBImport = "skipped"
+	if req.DBName == "" {
+		if err := databaseFromWPConfig(&req); err != nil {
+			result.Error = "database not migrated: " + err.Error()
+			log.WriteString("\n" + result.Error + "\n")
+		} else if req.DBName != "" {
+			log.WriteString("\nDatabase settings read from wp-config.php\n")
+		}
+	}
 	if req.DBName != "" {
 		log.WriteString("\n=== Migrating database ===\n")
 		dbResult := runMigrateDB(req, &log)
@@ -177,6 +186,58 @@ func Migrate(req MigrateRequest) *MigrateResult {
 	result.FinishedAt = time.Now()
 	result.Duration = result.FinishedAt.Sub(result.StartedAt).Round(time.Second).String()
 	return result
+}
+
+// databaseFromWPConfig fills the database fields left empty from the copied
+// wp-config.php, as the migration page promises (F73297). A site without that
+// file needs nothing. Settings PHP computes cannot be read: that is an error,
+// because the site would arrive without its database.
+func databaseFromWPConfig(req *MigrateRequest) error {
+	path := filepath.Join(req.LocalRoot, "wp-config.php")
+	if _, err := os.Lstat(path); err != nil {
+		return nil
+	}
+	data, err := readWPConfigNoFollow(path)
+	if err != nil {
+		return fmt.Errorf("read wp-config.php: %w", err)
+	}
+	val := map[string]string{}
+	for _, key := range []string{"DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST"} {
+		v, ok := phpDefineLiteral(string(data), key)
+		if !ok {
+			return fmt.Errorf("%s in wp-config.php is not a plain value; enter the database details", key)
+		}
+		val[key] = v
+	}
+	if val["DB_NAME"] == "" || val["DB_USER"] == "" {
+		return errors.New("wp-config.php names no database; enter the database details")
+	}
+	// mysqldump takes the port apart from the host; only the default is known
+	// to be right without it. A socket path means the same machine.
+	host, port, _ := strings.Cut(val["DB_HOST"], ":")
+	if port != "" && port != "3306" && !strings.HasPrefix(port, "/") {
+		return fmt.Errorf("wp-config.php uses database port %s, which is not supported", port)
+	}
+	req.DBName, req.DBUser, req.DBPass, req.DBHost = val["DB_NAME"], val["DB_USER"], val["DB_PASSWORD"], host
+	return nil
+}
+
+var phpLiteralRe = regexp.MustCompile(`(?s)^\s*(?:'((?:[^'\\]|\\.)*)'|"([^"\\$]*)")\s*\)$`)
+
+// phpDefineLiteral returns the value of the first active define(key, …), the one
+// PHP keeps. ok is false when that value is not a string literal; without a
+// define the value is empty.
+func phpDefineLiteral(src, key string) (value string, ok bool) {
+	calls, unterminated := findPHPDefines(src, key)
+	if len(calls) == 0 {
+		return "", !unterminated
+	}
+	call := src[calls[0][0]:calls[0][1]]
+	m := phpLiteralRe.FindStringSubmatch(call[strings.Index(call, ",")+1:])
+	if m == nil {
+		return "", false
+	}
+	return strings.NewReplacer(`\\`, `\`, `\'`, `'`).Replace(m[1]) + m[2], true
 }
 
 // buildSSHOpts builds the SSH command options string for rsync.

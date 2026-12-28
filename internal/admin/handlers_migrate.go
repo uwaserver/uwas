@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/uwaserver/uwas/internal/auth"
@@ -26,21 +27,37 @@ import (
 
 // ============ Site Migration + Clone ============
 
+// migrateFn runs the migration (a var so tests need no remote server).
+var migrateFn = migrate.Migrate
+
 func (s *Server) handleMigrate(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) || !s.requirePin(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	var req migrate.MigrateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var body struct {
+		migrate.MigrateRequest
+		// CreateDomain adds Domain as a new site once it is copied. The files
+		// of a new one arrived, but no domain served them (F73296).
+		CreateDomain bool `json:"create_domain"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	req := body.MigrateRequest
 	if req.SourceHost == "" || req.Domain == "" {
 		jsonError(w, "source_host and domain required", http.StatusBadRequest)
 		return
 	}
-	if req.LocalRoot == "" {
+	if body.CreateDomain {
+		root, code, err := s.newMigrationRoot(&req)
+		if err != nil {
+			jsonError(w, err.Error(), code)
+			return
+		}
+		req.LocalRoot = root
+	} else if req.LocalRoot == "" {
 		req.LocalRoot = s.domainRoot(req.Domain)
 	}
 	if req.LocalRoot == "" {
@@ -48,8 +65,71 @@ func (s *Server) handleMigrate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAuditR(r, "migrate.start", req.SourceHost+" → "+req.Domain, true)
-	result := migrate.Migrate(req)
+	result := migrateFn(req)
+	if body.CreateDomain {
+		if result.Status == "done" {
+			s.addMigratedDomain(req, result)
+		} else {
+			// The folder was new or empty: what is in it is this attempt's
+			// partial copy, and would refuse the next one.
+			_ = os.RemoveAll(req.LocalRoot)
+		}
+	}
 	jsonResponse(w, result)
+}
+
+// newMigrationRoot checks the name of a site a migration is to create and
+// returns its folder, which must not hold anything yet: rsync runs with
+// --delete.
+func (s *Server) newMigrationRoot(req *migrate.MigrateRequest) (root string, code int, err error) {
+	req.Domain = strings.ToLower(strings.TrimSpace(req.Domain))
+	if !isValidHostname(req.Domain) {
+		return "", http.StatusBadRequest, fmt.Errorf("invalid hostname %q", req.Domain)
+	}
+	s.configMu.RLock()
+	owner := findDomainHostnameConflict(s.config.Domains, -1, req.Domain)
+	webRoot := s.config.Global.WebRoot
+	s.configMu.RUnlock()
+	if owner != "" {
+		return "", http.StatusBadRequest, fmt.Errorf("%s already exists in UWAS (domain %s); select it instead", req.Domain, owner)
+	}
+	if webRoot == "" {
+		webRoot = "/var/www"
+	}
+	root = filepath.Join(webRoot, req.Domain, "public_html")
+	if entries, err := os.ReadDir(root); err == nil && len(entries) > 0 {
+		return "", http.StatusConflict, fmt.Errorf("%s already exists and is not empty", root)
+	}
+	return root, 0, nil
+}
+
+// addMigratedDomain registers the site a migration brought, as a clone does.
+func (s *Server) addMigratedDomain(req migrate.MigrateRequest, result *migrate.MigrateResult) {
+	s.configMu.Lock()
+	if owner := findDomainHostnameConflict(s.config.Domains, -1, req.Domain); owner != "" {
+		s.configMu.Unlock()
+		result.Status = "error"
+		result.Error = "files copied but " + req.Domain + " was added to UWAS meanwhile (domain " + owner + ")"
+		return
+	}
+	s.config.Domains = append(s.config.Domains, config.Domain{
+		Host:     req.Domain,
+		Root:     req.LocalRoot,
+		Type:     "php",
+		SSL:      config.SSLConfig{Mode: "auto"},
+		Htaccess: config.HtaccessConfig{Mode: "import"},
+	})
+	s.configMu.Unlock()
+	s.assignPHPToNewSite(req.Domain, "")
+	if err := s.persistConfig(); err != nil {
+		s.dropUnsavedSites([]string{req.Domain})
+		result.Status = "error"
+		result.Error = "migration finished but the domain could not be saved: " + err.Error()
+		s.logger.Error("migrate: failed to persist new domain", "domain", req.Domain, "error", err)
+		return
+	}
+	s.notifyDomainChange()
+	s.logger.Info("migrate: added domain", "domain", req.Domain, "root", req.LocalRoot)
 }
 
 // validateCloneRequest validates the clone request and returns the parsed request or error.
@@ -255,6 +335,28 @@ func (s *Server) autoCreateDomainForClone(req *migrate.CloneRequest, result *mig
 		newDomain.PHP.Env = maps.Clone(sourceCfg.PHP.Env)
 		newDomain.Cache = sourceCfg.Cache
 		newDomain.Security = sourceCfg.Security
+		// How the site is protected and served. Without these the copy of a
+		// password-protected site was open to everyone (F73295).
+		newDomain.BasicAuth = sourceCfg.BasicAuth
+		newDomain.BasicAuth.Users = maps.Clone(sourceCfg.BasicAuth.Users)
+		newDomain.SPAMode = sourceCfg.SPAMode
+		newDomain.DirectoryListing = sourceCfg.DirectoryListing
+		newDomain.TryFiles = slices.Clone(sourceCfg.TryFiles)
+		newDomain.IndexFiles = slices.Clone(sourceCfg.IndexFiles)
+		newDomain.ErrorPages = maps.Clone(sourceCfg.ErrorPages)
+		newDomain.Rewrites = slices.Clone(sourceCfg.Rewrites)
+		newDomain.Headers = sourceCfg.Headers
+		newDomain.SecurityHeaders = sourceCfg.SecurityHeaders
+		newDomain.Locations = slices.Clone(sourceCfg.Locations)
+		for i, loc := range newDomain.Locations {
+			// A folder inside the source site has its copy in the clone.
+			if rest, ok := strings.CutPrefix(loc.Root, strings.TrimRight(req.SourceRoot, "/")+"/"); ok && req.SourceRoot != "" {
+				newDomain.Locations[i].Root = filepath.Join(req.TargetRoot, rest)
+			}
+		}
+		if sourceCfg.Htaccess.Mode != "" {
+			newDomain.Htaccess = sourceCfg.Htaccess
+		}
 	}
 	s.config.Domains = append(s.config.Domains, newDomain)
 	s.configMu.Unlock()

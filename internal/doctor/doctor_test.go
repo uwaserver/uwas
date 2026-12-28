@@ -469,7 +469,7 @@ func TestCheckPHPFPM_AutoFix_SocketRestart_Failure(t *testing.T) {
 
 func TestCheckPHPFPM_SocketExistsNoVersion_AutoFix(t *testing.T) {
 	saveAndRestoreHooks(t)
-	// php-fpm.sock has no version → extractPHPVersion returns ""
+	// php-fpm.sock names no version
 	osStatFn = fakeStat(map[string]bool{"/run/php/php-fpm.sock": true})
 	netDialTimeoutFn = func(network, address string, timeout time.Duration) (net.Conn, error) {
 		return nil, errors.New("connection refused")
@@ -641,7 +641,7 @@ func TestCheckMySQL_NotInstalled(t *testing.T) {
 func TestCheckMySQL_NotRunning_NoAutoFix(t *testing.T) {
 	saveAndRestoreHooks(t)
 	execCommandFn = fakeCmd("") // systemctl returns empty (not active)
-	execLookPathFn = fakeLookPath(map[string]bool{"mariadb": true, "dpkg": true})
+	execLookPathFn = fakeLookPath(map[string]bool{"mariadbd": true, "dpkg": true})
 	osStatFn = fakeStat(map[string]bool{}) // data dir missing
 
 	c := checkMySQL(false)
@@ -658,7 +658,7 @@ func TestCheckMySQL_NotRunning_WithIssues(t *testing.T) {
 	execCommandFn = fakeCmdRouter(map[string]string{
 		"dpkg --audit": "broken package found\n",
 	})
-	execLookPathFn = fakeLookPath(map[string]bool{"mysql": true, "dpkg": true})
+	execLookPathFn = fakeLookPath(map[string]bool{"mysqld": true, "dpkg": true})
 	// data dir missing, socket dirs missing
 	osStatFn = fakeStat(map[string]bool{})
 
@@ -693,7 +693,7 @@ func TestCheckMySQL_NotRunning_NoIssues(t *testing.T) {
 func TestCheckMySQL_AutoFix_NotInstalled_AptInstallSuccess(t *testing.T) {
 	saveAndRestoreHooks(t)
 
-	// Track calls to systemctl is-active. First two calls (mariadb, mysql in the
+	// Track calls to systemctl is-active. First three calls (mariadb, mysql, mysqld in the
 	// initial "is running?" loop) must return not-active. The call after apt install
 	// must return active.
 	isActiveCount := 0
@@ -704,7 +704,7 @@ func TestCheckMySQL_AutoFix_NotInstalled_AptInstallSuccess(t *testing.T) {
 		}
 		if key == "systemctl is-active" {
 			isActiveCount++
-			if isActiveCount <= 2 {
+			if isActiveCount <= 3 {
 				return fakeCmd("")(name, args...) // not active
 			}
 			return fakeCmd("active\n")(name, args...) // active after install
@@ -766,7 +766,7 @@ func TestCheckMySQL_AutoFix_FullRepairSuccess(t *testing.T) {
 	}
 
 	execLookPathFn = fakeLookPath(map[string]bool{
-		"mariadb":            true,
+		"mariadbd":           true,
 		"dpkg":               true,
 		"mariadb-install-db": true,
 	})
@@ -813,7 +813,7 @@ func TestCheckMySQL_AutoFix_NoDpkg(t *testing.T) {
 	osMkdirAllFn = func(path string, perm os.FileMode) error { return nil }
 	execCommandFn = fakeCmd("")
 	// installed but no dpkg, no install-db binaries
-	execLookPathFn = fakeLookPath(map[string]bool{"mysql": true})
+	execLookPathFn = fakeLookPath(map[string]bool{"mysqld": true})
 	osStatFn = fakeStat(map[string]bool{})
 
 	c := checkMySQL(true)
@@ -1375,26 +1375,6 @@ func TestCheckDNS_Failure(t *testing.T) {
 }
 
 // ── Helper function tests ────────────────────────────────
-
-func TestExtractPHPVersion(t *testing.T) {
-	tests := []struct{ input, want string }{
-		{"/run/php/php8.3-fpm.sock", "8.3"},
-		{"/run/php/php8.4-fpm.sock", "8.4"},
-		{"/run/php/php-fpm.sock", ""},
-		{"/var/run/php8.2-fpm.sock", "8.2"},
-		{"/run/php/php8.1-fpm.sock", "8.1"},
-		{"php8.0-fpm.sock", "8.0"},
-		{"fpm.sock", ""},      // no php prefix
-		{"php-fpm.sock", ""},  // no version
-		{"php1-fpm.sock", ""}, // too short
-	}
-	for _, tt := range tests {
-		got := extractPHPVersion(tt.input)
-		if got != tt.want {
-			t.Errorf("extractPHPVersion(%q) = %q, want %q", tt.input, got, tt.want)
-		}
-	}
-}
 
 func TestModulesToPackages(t *testing.T) {
 	tests := []struct {

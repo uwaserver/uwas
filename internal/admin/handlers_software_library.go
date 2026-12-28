@@ -484,6 +484,7 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "docker compose up failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	}
+	warning := ""
 	if req.Domain != "" {
 		if err := s.attachSoftwareDomain(req.Domain, req.HostPort); err != nil {
 			// Do not record a domain that was never attached: a later
@@ -497,18 +498,24 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 			if serr := saveSoftwareInstance(inst); serr != nil {
 				s.logger.Error("software install: clear metadata domain failed", "name", inst.Name, "error", serr.Error())
 			}
-			jsonError(w, "compose installed but domain attach failed: "+err.Error(), http.StatusBadRequest)
-			return
+			// Not an error: the software runs, and its generated passwords
+			// are told only in this answer (F73320).
+			warning = "installed, but the domain " + req.Domain + " was not attached: " + err.Error()
 		}
 	}
 	inst.Status = "running"
-	s.recordAuditR(r, "software.install", req.Name+" ("+tpl.Name+")", true)
+	detail := req.Name + " (" + tpl.Name + ")"
+	if warning != "" {
+		detail += ": " + warning
+	}
+	s.recordAuditR(r, "software.install", detail, true)
 	// The generated passwords are given once, here: nothing else in the panel
 	// tells them (F73244).
 	jsonResponse(w, struct {
 		softwareInstance
 		GeneratedEnv map[string]string `json:"generated_env,omitempty"`
-	}{inst, generated})
+		Warning      string            `json:"warning,omitempty"`
+	}{inst, generated, warning})
 }
 
 func (s *Server) handleSoftwareStart(w http.ResponseWriter, r *http.Request) {

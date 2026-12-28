@@ -61,8 +61,10 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 	st.AutoUpdatesThemes = strings.Contains(content, "auto_update_theme") && strings.Contains(content, "__return_true")
 
 	// Table prefix
-	if re := regexp.MustCompile(`\$table_prefix\s*=\s*'([^']+)'`); re.MatchString(content) {
-		st.TablePrefix = re.FindStringSubmatch(content)[1]
+	// Either quote, outside comments; the last assignment is the one in force (F73299).
+	if all := tablePrefixRe.FindAllStringSubmatch(stripPHPComments(content), -1); len(all) > 0 {
+		m := all[len(all)-1]
+		st.TablePrefix = m[1] + m[2]
 	}
 
 	// PHP version via wp-cli (extract just the version number, skip warnings)
@@ -81,11 +83,64 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 
 	// Directory listing — check .htaccess for Options -Indexes
 	if htData, err := osReadFileFn(filepath.Join(webRoot, ".htaccess")); err == nil {
-		st.DirectoryListing = noIndexesRe.Match(htData)
+		st.DirectoryListing = listingBlocked(string(htData))
 	}
 
 	return st
 }
+
+var tablePrefixRe = regexp.MustCompile(`\$table_prefix\s*=\s*(?:'([^']+)'|"([^"$]+)")`)
+
+// optionsRe matches an active Options line of .htaccess; group 1 is its options.
+var optionsRe = regexp.MustCompile(`(?mi)^[ \t]*Options[ \t]+(.*)$`)
+
+// listingBlocked reports whether the Options lines of .htaccess turn directory
+// listings off. The last one that says anything about them decides, and a line
+// with an unsigned option replaces all options before it (F73300).
+func listingBlocked(htaccess string) bool {
+	blocked := false
+	for _, m := range optionsRe.FindAllStringSubmatch(htaccess, -1) {
+		opts := strings.Fields(strings.ToLower(m[1]))
+		for _, o := range opts {
+			if o[0] != '+' && o[0] != '-' {
+				blocked = true
+			}
+		}
+		for _, o := range opts {
+			switch o {
+			case "-indexes":
+				blocked = true
+			case "+indexes", "indexes", "all":
+				blocked = false
+			}
+		}
+	}
+	return blocked
+}
+
+// blockListing turns directory listings off in .htaccess: options that turn
+// them on are taken out, then the line of UWAS is added if it is still needed.
+func blockListing(htaccess string) string {
+	htaccess = onlyPlusIndexesRe.ReplaceAllString(htaccess, "")
+	htaccess = optionsRe.ReplaceAllStringFunc(htaccess, func(line string) string {
+		out := yesIndexesTokenRe.ReplaceAllString(line, "")
+		if strings.EqualFold(strings.TrimSpace(out), "Options") {
+			return "Options None" // it had replaced the options before it, and still does
+		}
+		return out
+	})
+	if !listingBlocked(htaccess) {
+		htaccess = "Options -Indexes\n\n" + strings.TrimLeft(htaccess, "\r\n")
+	}
+	if !listingBlocked(htaccess) { // "Options All" further down
+		htaccess = strings.TrimRight(htaccess, "\r\n") + "\nOptions -Indexes\n"
+	}
+	return htaccess
+}
+
+var onlyPlusIndexesRe = regexp.MustCompile(`(?mi)^[ \t]*Options(?:[ \t]+\+Indexes)+[ \t]*(?:\r?\n|$)`)
+
+var yesIndexesTokenRe = regexp.MustCompile(`(?i)[ \t]+\+?Indexes\b`)
 
 // noIndexesRe matches an active "Options ... -Indexes" line in .htaccess.
 var noIndexesRe = regexp.MustCompile(`(?mi)^[ \t]*Options[ \t](?:.*[ \t])?-Indexes\b`)
@@ -237,8 +292,8 @@ remove_action('wp_head', 'rsd_link');
 		htContent := string(htData)
 
 		if *opts.BlockDirListing {
-			if !noIndexesRe.MatchString(htContent) {
-				htContent = "Options -Indexes\n\n" + htContent
+			if !listingBlocked(htContent) {
+				htContent = blockListing(htContent)
 				if err := osWriteFileFn(htPath, []byte(htContent), 0644); err != nil {
 					return log.String(), fmt.Errorf("write .htaccess: %w", err)
 				}

@@ -55,7 +55,8 @@ export default function Login() {
         setStep('totp');
         setError('');
       } else {
-        setError('Invalid API key or server unavailable');
+        // Anything but a refused key, e.g. a lockout, says itself what it is (F73319).
+        setError(!msg || msg === 'Unauthorized' ? 'Invalid API key or server unavailable' : msg);
         setToken('');
       }
     } finally {
@@ -91,8 +92,9 @@ export default function Login() {
     try {
       await fetchStats();
       navigate('/');
-    } catch {
-      setError('Invalid 2FA code');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      setError(!msg || msg === 'invalid 2FA code' ? 'Invalid 2FA code' : msg);
       // Reset both the API-helper-stored code and the visible digits.
       // Without resetting `totp`, the form keeps the rejected 6 digits
       // and the next submit posts the same value — TOTP windows are

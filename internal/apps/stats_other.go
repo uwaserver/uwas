@@ -2,12 +2,12 @@
 
 package apps
 
-// readProcStats on non-Linux returns zeroes — the /proc-based
+// readAppStats on non-Linux returns zeroes — the /proc-based
 // algorithm in stats_linux.go has no portable equivalent and
 // querying it via the standard library would require os/cgo
 // bindings that the project intentionally avoids. Operators on
 // Windows / macOS get "no signal" instead of misleading data.
-func readProcStats(_ int) (float64, int64, int64) {
+func readAppStats(_ int) (float64, int64, int64) {
 	return 0, 0, 0
 }
 

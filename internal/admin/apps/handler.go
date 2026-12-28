@@ -280,6 +280,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Checked here, not only by the deploy that follows: by then the app exists
+	// and creating it again with corrected settings is refused (F73273).
+	if err := h.deps.ValidateDeployConfig(&a); err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	scaffolded := false
 	if a.Deploy.GitURL == "" {
 		var err error
@@ -322,7 +328,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.maybeReload()
+	// A reload starts every enabled app, this one too, and there is no new
+	// address to route to unless it was started (F73279).
+	if wantStart {
+		h.maybeReload()
+	}
 
 	w.WriteHeader(http.StatusCreated)
 	jsonResponse(w, result)
@@ -370,6 +380,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Description    *string `json:"description"`
 		Command        *string `json:"command"`
 		StartupTimeout *int    `json:"startup_timeout"`
+		Port           *int    `json:"port"`
 		Deploy         struct {
 			GitURL        *string `json:"git_url"`
 			GitBranch     *string `json:"git_branch"`
@@ -383,7 +394,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Docker struct {
 			Image *string `json:"image"`
 			Build struct {
-				Context *string `json:"context"`
+				Context    *string `json:"context"`
+				Dockerfile *string `json:"dockerfile"`
 			} `json:"build"`
 		} `json:"docker"`
 	}
@@ -399,7 +411,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		sent.Command != nil ||
 		sent.StartupTimeout != nil ||
 		patch.WorkDir != "" ||
-		patch.Port > 0 ||
+		sent.Port != nil ||
 		patch.Ports != nil ||
 		patch.Env != nil ||
 		sent.Docker.Image != nil ||
@@ -420,8 +432,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if patch.WorkDir != "" {
 		existing.WorkDir = patch.WorkDir
 	}
-	if patch.Port > 0 {
-		existing.Port = patch.Port
+	if sent.Port != nil && *sent.Port >= 0 {
+		existing.Port = *sent.Port // 0 = auto-assign (F73281)
 	}
 	if patch.Ports != nil {
 		existing.Ports = patch.Ports
@@ -488,9 +500,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		// and replacing the struct would drop stored args and target.
 		if patch.Docker.Build.Context != "" {
 			existing.Docker.Build.Context = patch.Docker.Build.Context
-			if patch.Docker.Build.Dockerfile != "" {
-				existing.Docker.Build.Dockerfile = patch.Docker.Build.Dockerfile
-			}
+			set(&existing.Docker.Build.Dockerfile, sent.Docker.Build.Dockerfile) // empty = default (F73280)
 			if patch.Docker.Build.Target != "" {
 				existing.Docker.Build.Target = patch.Docker.Build.Target
 			}
@@ -775,6 +785,20 @@ func (h *Handler) Logs(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(buildLogPath, logsDir+string(filepath.Separator)) {
 		jsonError(w, "invalid build log path", http.StatusForbidden)
 		return
+	}
+
+	if def.Runtime == apps.RuntimeDocker {
+		// Docker keeps a container's output, there is no log file (F73271).
+		if out, ok := apps.ContainerLog(name, 1000, logTailBytes); ok {
+			if inst := mgr.Get(name); inst == nil || !inst.Running {
+				// Down: the container may be from before a build that failed.
+				if build, err := readLogTail(buildLogPath, logTailBytes); err == nil {
+					out = "=== container ===\n" + out + "\n=== last image build ===\n" + string(build)
+				}
+			}
+			jsonResponse(w, map[string]string{"log": out, "kind": "runtime"})
+			return
+		}
 	}
 
 	data, err := readLogTail(logPath, logTailBytes)

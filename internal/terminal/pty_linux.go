@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"sync"
 	"syscall"
 	"time"
@@ -51,6 +52,19 @@ type resizeMsg struct {
 	Type string `json:"type"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+}
+
+// sessionEnv is the shell's environment. systemd sets no $HOME for a root
+// service, and git, composer and others refuse to run without one, so it is
+// filled in as a login would (F73270).
+func sessionEnv() []string {
+	env := append(os.Environ(), "TERM=xterm-256color")
+	if os.Getenv("HOME") == "" {
+		if u, err := user.Current(); err == nil && u.HomeDir != "" {
+			env = append(env, "HOME="+u.HomeDir)
+		}
+	}
+	return env
 }
 
 // ServeHTTP handles the WebSocket upgrade and PTY bridge.
@@ -99,7 +113,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// interrupted a running program, and on disconnect the kernel never hung up
 	// the session, leaving the shell's children running after it was gone.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	cmd.Env = sessionEnv()
 
 	if err := cmd.Start(); err != nil {
 		if h.Logger != nil {

@@ -113,7 +113,7 @@ func TestDatabaseExists_QueryError(t *testing.T) {
 func TestGetStatus_VersionCommandFails(t *testing.T) {
 	saveHooks(t)
 	runtimeGOOS = "linux"
-	execLookPathFn = lookPathFound("mariadb")
+	execLookPathFn = lookPathFound("mariadb", "mariadbd")
 	// --version fails; ping methods also fail. Installed should still be true,
 	// Version stays empty (line 65 false branch), Running=false.
 	execCommandFn = fakeCmd("", 1)

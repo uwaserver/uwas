@@ -208,7 +208,7 @@ type AuthManager interface {
 }
 
 func New(cfg *config.Config, log *logger.Logger, m *metrics.Collector) *Server {
-	// Wire the respond package logger so jsonError / jsonErrorCause (and
+	// Wire the respond package logger so jsonError (and
 	// any direct respond.Error callers) surface 5xx context to operators
 	// via the same logger the rest of the admin server uses. Refs:
 	// refactor.md A10, O6.
@@ -1327,13 +1327,6 @@ func jsonResponse(w http.ResponseWriter, data any) {
 
 func jsonError(w http.ResponseWriter, msg string, code int) {
 	respond.Error(w, code, msg)
-}
-
-// jsonErrorCause is jsonError with an explicit underlying error, which
-// is logged alongside the message for 5xx codes but never serialized
-// to the client. Refs: refactor.md A10, O6.
-func jsonErrorCause(w http.ResponseWriter, msg string, cause error, code int) {
-	respond.ErrorCause(w, code, msg, cause)
 }
 
 // isDeployWebhookPath reports whether a path is an app's inbound deploy

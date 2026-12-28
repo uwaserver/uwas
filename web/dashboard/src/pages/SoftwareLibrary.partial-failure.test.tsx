@@ -56,4 +56,13 @@ describe('SoftwareLibrary', () => {
     fireEvent.click(screen.getByLabelText('Dismiss passwords'));
     expect(screen.queryByText('s3cret-gen')).toBeNull();
   });
+
+  // F73320
+  it('shows the passwords and the warning when only the domain failed', async () => {
+    apiMocks.installSoftware.mockResolvedValue({ name: 'pg', template: 'PostgreSQL', generated_env: { POSTGRES_PASSWORD: 's3cret-gen' }, warning: 'installed, but the domain was not attached: taken' });
+    fireEvent.click(screen.getByText('PostgreSQL'));
+    await press('Install');
+    expect(screen.getByText('s3cret-gen')).toBeTruthy();
+    expect(screen.getByText(/the domain was not attached: taken/)).toBeTruthy();
+  });
 });

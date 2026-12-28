@@ -413,23 +413,24 @@ func ConvertToUWAS(configs []NginxConfig) []config.Domain {
 		// Determine type based on directives. A site that keeps its own content
 		// and proxies only some paths stays static/php with path-scoped
 		// proxies (F40602).
-		domainType := determineDomainType(nc)
-		if locs, rest, ok := pathScopedProxies(nc); ok {
-			if t := determineDomainType(rest); t == "static" || t == "php" {
-				domainType = t
-				d.Locations = locs
-			}
-		}
+		domainType, proxied, _ := splitProxies(nc)
 		d.Type = domainType
 		if domainType != "redirect" {
-			for _, loc := range nc.Locations {
-				if lc, ok, _ := locationRedirectConfig(loc); ok {
+			for _, i := range nginxLocationOrder(nc.Locations) {
+				loc := nc.Locations[i]
+				if lc, ok := proxied[i]; ok {
 					d.Locations = append(d.Locations, lc)
-				}
-			}
-			for _, loc := range nc.Locations {
-				if lc, ok, _ := locationRootConfig(loc); ok {
+				} else if lc, ok, _ := locationRedirectConfig(loc); ok {
 					d.Locations = append(d.Locations, lc)
+				} else if lc, ok, _ := locationRootConfig(loc); ok {
+					d.Locations = append(d.Locations, lc)
+				} else if domainType == "proxy" && nc.Root != "" && servesOwnFiles(loc) {
+					// nginx answers "location /static/ { expires 30d; }" from the
+					// server's root; the proxy would get it instead (F73290).
+					loc.Root = nc.Root
+					if lc, ok, _ := locationRootConfig(loc); ok {
+						d.Locations = append(d.Locations, lc)
+					}
 				}
 			}
 		}
@@ -438,7 +439,7 @@ func ConvertToUWAS(configs []NginxConfig) []config.Domain {
 		case "php":
 			d.PHP = buildPHPConfig(nc)
 		case "proxy":
-			d.Proxy = buildProxyConfig(nc)
+			d.Proxy = buildProxyConfig(mainProxyOnly(nc))
 		case "redirect":
 			d.Redirect = buildRedirectConfig(nc)
 		}
@@ -492,19 +493,128 @@ func liftRootLocation(nc NginxConfig) NginxConfig {
 	return nc
 }
 
+// splitProxies returns the domain type and the proxied locations, by index, that
+// are carried over as path-scoped proxies. A server with its own content whose
+// proxied locations are all plain paths stays static or php (F40602). Otherwise
+// the site is one proxy, and a location with a backend of its own keeps it:
+// put into one pool, every request went to any of the backends (F73290).
+// dropped names the locations that could not be carried over.
+func splitProxies(nc NginxConfig) (domainType string, proxied map[int]config.LocationConfig, dropped []string) {
+	if locs, rest, ok := pathScopedProxies(nc); ok {
+		if t := determineDomainType(rest); t == "static" || t == "php" {
+			return t, locs, nil
+		}
+	}
+	domainType = determineDomainType(nc)
+	if domainType != "proxy" {
+		return domainType, nil, nil
+	}
+	main := mainProxyLocation(nc)
+	target := nc.ProxyPass
+	if main >= 0 {
+		target = nc.Locations[main].ProxyPass
+	}
+	proxied = map[int]config.LocationConfig{}
+	for i, loc := range nc.Locations {
+		if loc.ProxyPass == "" || i == main || (loc.ProxyPass == target && !proxyPassHasURI(target)) {
+			continue
+		}
+		if lc, ok := proxyLocationConfig(nc, loc); ok {
+			proxied[i] = lc
+			continue
+		}
+		dropped = append(dropped, strings.TrimSpace("location "+loc.Modifier)+" "+loc.Path+": proxy_pass "+loc.ProxyPass+" not migrated")
+	}
+	return domainType, proxied, dropped
+}
+
+// mainProxyLocation is the index of the location that answers for the whole
+// site: "/", else a named one ("try_files $uri @app"), else the first. It is -1
+// when the server itself has the proxy_pass.
+func mainProxyLocation(nc NginxConfig) int {
+	if nc.ProxyPass != "" {
+		return -1
+	}
+	named, first := -1, -1
+	for i, loc := range nc.Locations {
+		switch {
+		case loc.ProxyPass == "":
+		case loc.Path == "/" && (loc.Modifier == "" || loc.Modifier == "^~"):
+			return i
+		case named < 0 && strings.HasPrefix(loc.Path, "@"):
+			named = i
+		case first < 0:
+			first = i
+		}
+	}
+	if named >= 0 {
+		return named
+	}
+	return first
+}
+
+// mainProxyOnly is nc with the proxy_pass of the whole site as its only one.
+func mainProxyOnly(nc NginxConfig) NginxConfig {
+	if i := mainProxyLocation(nc); i >= 0 {
+		nc.ProxyPass = nc.Locations[i].ProxyPass
+	}
+	nc.Locations = nil
+	return nc
+}
+
+func proxyPassHasURI(raw string) bool {
+	_, rest, ok := strings.Cut(raw, "://")
+	return ok && strings.Contains(rest, "/")
+}
+
+// servesOwnFiles reports a location that only tunes how files are served
+// (expires, access_log, ...) and names no other source for them.
+func servesOwnFiles(loc NginxLocation) bool {
+	return loc.ProxyPass == "" && loc.FastCGI == "" && loc.Return == "" && loc.Root == "" && loc.Alias == "" &&
+		len(loc.TryFiles) == 0 && !loc.DenyAll && len(loc.Warnings) == 0
+}
+
+// nginxLocationOrder returns the indexes of locs in the order UWAS has to try
+// them: it takes the first match, while nginx prefers an exact location, then a
+// "^~" prefix, then the regexes in file order, then the longest prefix. In file
+// order "/app/" hid "/app/static/" (F73291).
+func nginxLocationOrder(locs []NginxLocation) []int {
+	var classes [4][]int
+	for i, loc := range locs {
+		class := 3
+		switch loc.Modifier {
+		case "=":
+			class = 0
+		case "^~":
+			class = 1
+		case "~", "~*":
+			classes[2] = append(classes[2], i)
+			continue
+		}
+		// Before the first shorter prefix that covers it; the rest stays as written.
+		at := slices.IndexFunc(classes[class], func(j int) bool { return strings.HasPrefix(loc.Path, locs[j].Path) })
+		if at < 0 {
+			at = len(classes[class])
+		}
+		classes[class] = slices.Insert(classes[class], at, i)
+	}
+	return slices.Concat(classes[:]...)
+}
+
 // pathScopedProxies handles "root …; location /api/ { proxy_pass … }": a
 // server with its own content whose proxied locations are all plain prefix
-// paths. It returns the path-scoped proxies and the server with those proxy
-// targets removed, so the domain type follows what is left (static or php).
-// ok is false for anything else (a proxied "/" or regex location, a
-// server-level proxy_pass, no root): those stay whole-domain proxies.
-func pathScopedProxies(nc NginxConfig) (locs []config.LocationConfig, rest NginxConfig, ok bool) {
+// paths. It returns the path-scoped proxies by location index and the server
+// with those proxy targets removed, so the domain type follows what is left
+// (static or php). ok is false for anything else (a proxied "/" or regex
+// location, a server-level proxy_pass, no root).
+func pathScopedProxies(nc NginxConfig) (locs map[int]config.LocationConfig, rest NginxConfig, ok bool) {
 	if nc.Root == "" || nc.ProxyPass != "" {
 		return nil, nc, false
 	}
 	rest = nc
 	rest.Locations = make([]NginxLocation, len(nc.Locations))
 	copy(rest.Locations, nc.Locations)
+	locs = map[int]config.LocationConfig{}
 	for i, loc := range nc.Locations {
 		if loc.ProxyPass == "" {
 			continue
@@ -513,7 +623,7 @@ func pathScopedProxies(nc NginxConfig) (locs []config.LocationConfig, rest Nginx
 		if !found {
 			return nil, nc, false
 		}
-		locs = append(locs, lc)
+		locs[i] = lc
 		rest.Locations[i].ProxyPass = ""
 	}
 	return locs, rest, len(locs) > 0
@@ -554,6 +664,12 @@ func proxyLocationConfig(nc NginxConfig, loc NginxLocation) (config.LocationConf
 		return config.LocationConfig{}, false
 	}
 	target, strip := locationProxyTarget(nc, loc.ProxyPass)
+	if loc.Modifier == "=" && strip {
+		// "location = /ping { proxy_pass http://h/ping; }" keeps the path.
+		if base, same := strings.CutSuffix(target, strings.TrimRight(loc.Path, "/")); same && !strings.HasSuffix(loc.Path, "/") {
+			target, strip = base, false
+		}
+	}
 	if !isPrefix && strip {
 		return config.LocationConfig{}, false
 	}
@@ -640,11 +756,18 @@ func locationProxyTarget(nc NginxConfig, raw string) (target string, strip bool)
 // domains with one name fail config validation. It does so for redirects to
 // HTTPS, which a domain with TLS does by itself (F8604), and for those between
 // a name and its www form, which are one domain with canonical_host (F73182).
+// A server without any content goes the same way: certbot rewrites the port 80
+// server into redirects inside if blocks and a final "return 404" (F73293).
 func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
+	empty := func(d config.Domain) bool {
+		return d.Type == "static" && d.Root == "" && len(d.Locations) == 0
+	}
 	// A site goes before a redirect, one with TLS before a plain one, and an
 	// earlier one before a later one.
 	rank := func(d config.Domain) int {
 		switch {
+		case empty(d):
+			return -1
 		case d.Type != "redirect":
 			return 2
 		case d.SSL.Mode != "":
@@ -664,6 +787,11 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
 	}
 	drop := make([]bool, len(domains))
 	for i, d := range domains {
+		if empty(d) {
+			// All its names, or none: it says nothing about the others.
+			drop[i] = !slices.ContainsFunc(names(d), func(n string) bool { return owner[domainutil.CanonicalDomainHostname(n)] == i })
+			continue
+		}
 		if d.Type != "redirect" {
 			continue
 		}
@@ -745,6 +873,10 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 			name = nc.ServerNames[0]
 		}
 		for _, w := range nc.Warnings {
+			warnings = append(warnings, name+": "+w)
+		}
+		_, _, dropped := splitProxies(nc)
+		for _, w := range dropped {
 			warnings = append(warnings, name+": "+w)
 		}
 		for _, loc := range nc.Locations {
@@ -1058,6 +1190,13 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 	if val := extractDirective(line, "return"); val != "" {
 		cfg.Return = val
 	}
+	if val := extractDirective(line, "rewrite"); val != "" {
+		if ret := rewriteAsReturn(val); ret != "" && cfg.Return == "" {
+			cfg.Return = ret
+		} else {
+			cfg.Warnings = append(cfg.Warnings, "rewrite "+val)
+		}
+	}
 	if val := extractDirective(line, "try_files"); val != "" {
 		cfg.TryFiles = unquoteAll(strings.Fields(val))
 	}
@@ -1080,6 +1219,22 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	}
 	if val := extractDirective(line, "return"); val != "" {
 		loc.Return = val
+		// "return 403;" closes the path as "deny all" does (F73292). blocked_paths
+		// matches anywhere in the path, too much for one exact name: reported.
+		if nginxRefusal(val) && !loc.DenyAll {
+			if loc.Modifier == "=" {
+				loc.Warnings = append(loc.Warnings, "return "+val)
+			} else {
+				loc.DenyAll = true
+			}
+		}
+	}
+	if val := extractDirective(line, "rewrite"); val != "" {
+		if ret := rewriteAsReturn(val); ret != "" && loc.Path == "/" && loc.Return == "" {
+			loc.Return = ret
+		} else {
+			loc.Warnings = append(loc.Warnings, "rewrite "+val)
+		}
 	}
 	if val := extractDirective(line, "deny"); nginxUnquote(val) == "all" {
 		loc.DenyAll = true
@@ -1093,6 +1248,48 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	if val := extractDirective(line, "index"); val != "" {
 		loc.Index = unquoteAll(strings.Fields(val))
 	}
+}
+
+// nginxRefusal reports a "return" that answers with a client error (444 closes
+// the connection).
+func nginxRefusal(val string) bool {
+	code, err := strconv.Atoi(strings.Fields(val)[0])
+	return err == nil && code >= 400 && code < 500
+}
+
+// nginxWholePath are the rewrite patterns that match every request, with the
+// text "$1" stands for in the replacement.
+var nginxWholePath = map[string]string{
+	"^": "", "^/": "", ".*": "", "^.*$": "", "^/.*$": "",
+	"^(.*)": "$request_uri", "^(.*)$": "$request_uri", "(.*)": "$request_uri",
+	"^/(.*)": "/$request_uri", "^/(.*)$": "/$request_uri",
+}
+
+// rewriteAsReturn turns a rewrite that sends every request to another address,
+// the usual redirect of older configs, into its "return" form. "" means it is
+// some other rewrite, which has no translation and is reported (F73294).
+func rewriteAsReturn(val string) string {
+	f := unquoteAll(strings.Fields(val))
+	if len(f) < 2 || (!strings.HasPrefix(f[1], "http://") && !strings.HasPrefix(f[1], "https://") && !strings.HasPrefix(f[1], "$scheme://")) {
+		return ""
+	}
+	path, whole := nginxWholePath[f[0]]
+	if !whole {
+		return ""
+	}
+	target := strings.TrimSuffix(f[1], "?")
+	if strings.HasPrefix(path, "/") { // the group leaves out the leading slash
+		target = strings.ReplaceAll(target, "/$1", path[1:])
+	} else if path != "" {
+		target = strings.ReplaceAll(target, "$1", path)
+	}
+	if strings.Contains(target, "$1") {
+		return ""
+	}
+	if len(f) > 2 && f[2] == "permanent" {
+		return "301 " + target
+	}
+	return "302 " + target
 }
 
 // untranslatedAccessDirective names an access-control directive that has no
@@ -1127,7 +1324,11 @@ func locationWarnings(loc NginxLocation) []string {
 		out = append(out, fmt.Sprintf("location %s: %s", loc.Path, w))
 	}
 	if loc.DenyAll && (loc.Modifier == "~" || loc.Modifier == "~*" || loc.Path == "" || loc.Path == "/") {
-		out = append(out, fmt.Sprintf("location %s %s: deny all", loc.Modifier, loc.Path))
+		what := "deny all"
+		if loc.Return != "" {
+			what = "return " + loc.Return
+		}
+		out = append(out, fmt.Sprintf("location %s %s: %s", loc.Modifier, loc.Path, what))
 	}
 	return out
 }

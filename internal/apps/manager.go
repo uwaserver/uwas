@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -668,6 +669,8 @@ func (m *Manager) Instances() []Instance {
 	for _, p := range m.procs {
 		out = append(out, m.instanceFromProcess(p))
 	}
+	// The API pages through this list; map order repeated and skipped apps.
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -861,7 +864,7 @@ func (m *Manager) Stats(name string) *Stats {
 	m.mu.RUnlock()
 	if pid != 0 {
 		s.PID = pid
-		s.CPUPct, s.MemoryRSS, s.MemoryVMS = readProcStats(pid)
+		s.CPUPct, s.MemoryRSS, s.MemoryVMS = readAppStats(pid)
 	}
 	return s
 }
@@ -919,6 +922,8 @@ func (m *Manager) WaitListening(name string, timeout time.Duration) error {
 			if runtimeKind != RuntimeDocker {
 				logPath := filepath.Join(filepath.Dir(workDir), "logs", appName+".log")
 				tail = tailLogFile(logPath, 2048)
+			} else if out, ok := ContainerLog(appName, 50, 2048); ok {
+				tail = strings.TrimSpace(out)
 			}
 			if tail == "" {
 				tail = "(no log output captured)"

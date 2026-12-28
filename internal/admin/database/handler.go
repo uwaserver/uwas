@@ -196,7 +196,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		}
 		h.deps.RecordAudit(r, "database.create", "db: "+req.Name+": "+err.Error(), false)
 		h.deps.LogError("database create failed", "name", req.Name, "error", err)
-		jsonError(w, "database creation failed", http.StatusInternalServerError)
+		jsonError(w, "database creation failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.LogInfo("database created", "name", result.Name, "user", result.User)
@@ -215,11 +215,13 @@ func (h *Handler) Drop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.DropDB(name, name, "localhost"); err != nil {
+		h.deps.RecordAudit(r, "database.drop", "db: "+name+": "+err.Error(), false)
 		h.deps.LogError("database drop failed", "name", name, "error", err)
-		jsonError(w, "database drop failed", http.StatusInternalServerError)
+		jsonError(w, "database drop failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.LogInfo("database dropped", "name", name)
+	h.deps.RecordAudit(r, "database.drop", "db: "+name, true)
 	jsonResponse(w, map[string]string{"status": "dropped", "name": name})
 }
 
@@ -252,6 +254,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 		h.deps.LogInfo("database install complete")
 		return nil
 	})
+	h.deps.RecordAudit(r, "database.install", "MariaDB, task "+task.ID, true)
 	jsonResponse(w, map[string]string{"status": "installing", "task_id": task.ID})
 }
 
@@ -293,6 +296,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "refusing") || errors.Is(err, dbpkg.ErrInvalidInput) {
 			code = http.StatusBadRequest
 		}
+		h.deps.RecordAudit(r, "database.password_change", "user: "+req.User+": "+err.Error(), false)
 		jsonError(w, err.Error(), code)
 		return
 	}
@@ -376,7 +380,7 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		jsonError(w, "database export failed", http.StatusInternalServerError)
+		jsonError(w, "database export failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/sql")
@@ -432,12 +436,13 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := dbpkg.ImportDatabase(name, data); err != nil {
+		h.deps.RecordAudit(r, "database.import", "db: "+name+": "+err.Error(), false)
 		h.deps.LogError("database import failed", "name", name, "error", err)
 		if errors.Is(err, dbpkg.ErrInvalidInput) {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		jsonError(w, "database import failed", http.StatusInternalServerError)
+		jsonError(w, "database import failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.RecordAudit(r, "database.import", "db: "+name, true)
@@ -452,7 +457,7 @@ func (h *Handler) Uninstall(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.deps.RecordAudit(r, "database.uninstall", "error: "+err.Error(), false)
 		h.deps.LogError("database uninstall failed", "error", err)
-		jsonError(w, "database uninstall failed", http.StatusInternalServerError)
+		jsonError(w, "database uninstall failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.RecordAudit(r, "database.uninstall", "success", true)
@@ -504,10 +509,12 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.StartService(); err != nil {
+		h.deps.RecordAudit(r, "database.start", "error: "+err.Error(), false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.LogInfo("MySQL/MariaDB started")
+	h.deps.RecordAudit(r, "database.start", "success", true)
 	jsonResponse(w, map[string]string{"status": "started"})
 }
 
@@ -516,10 +523,12 @@ func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.StopService(); err != nil {
+		h.deps.RecordAudit(r, "database.stop", "error: "+err.Error(), false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.LogInfo("MySQL/MariaDB stopped")
+	h.deps.RecordAudit(r, "database.stop", "success", true)
 	jsonResponse(w, map[string]string{"status": "stopped"})
 }
 
@@ -528,10 +537,12 @@ func (h *Handler) Restart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.RestartService(); err != nil {
+		h.deps.RecordAudit(r, "database.restart", "error: "+err.Error(), false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.deps.LogInfo("MySQL/MariaDB restarted")
+	h.deps.RecordAudit(r, "database.restart", "success", true)
 	jsonResponse(w, map[string]string{"status": "restarted"})
 }
 

@@ -526,8 +526,9 @@ server {
 	if d.Type != "proxy" {
 		t.Errorf("Type = %q, want proxy", d.Type)
 	}
-	if len(d.Proxy.Upstreams) != 2 {
-		t.Fatalf("Upstreams len = %d, want 2", len(d.Proxy.Upstreams))
+	// Each path keeps its own backend; they are not one pool (F73290).
+	if len(d.Proxy.Upstreams) != 1 || len(d.Locations) != 1 || d.Locations[0].Match != "/web" || d.Locations[0].ProxyPass != "http://web-backend:4000" {
+		t.Fatalf("Upstreams = %+v, Locations = %+v", d.Proxy.Upstreams, d.Locations)
 	}
 }
 

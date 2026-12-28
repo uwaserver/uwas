@@ -173,7 +173,9 @@ export default function SoftwareLibrary() {
         domain: selected.has_web ? form.domain.trim() || undefined : undefined,
         env: form.env,
       });
-      setStatus({ ok: true, message: `${inst.template} installed` });
+      setStatus(inst.warning
+        ? { ok: false, message: `${inst.template} ${inst.warning}` }
+        : { ok: true, message: `${inst.template} installed` });
       if (inst.generated_env) setGenerated({ name: inst.name, env: inst.generated_env });
       setSelected(null);
       await load();

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -30,6 +32,16 @@ func (r *uploadLimitReader) Read(p []byte) (int, error) {
 // F72715: SaveUpload replacing an existing regular file must commit atomically
 // via Rename rather than truncating the destination in place for a second copy.
 func TestSaveUploadReplacesExistingFileAtomically(t *testing.T) {
+	// In a process of its own: the limit is process-wide, and the go tool's test
+	// log failed the package when it was flushed while the limit was low.
+	if os.Getenv("UWAS_TEST_FSIZE_CHILD") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestSaveUploadReplacesExistingFileAtomically$", "-test.v")
+		cmd.Env = append(os.Environ(), "UWAS_TEST_FSIZE_CHILD=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestSaveUploadReplacesExistingFileAtomically") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	dir := t.TempDir()
 	target := filepath.Join(dir, "important.txt")
 	if err := os.WriteFile(target, []byte("ORIGINAL_CONTENT"), 0o640); err != nil {

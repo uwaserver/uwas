@@ -43,6 +43,9 @@ var (
 	osRenameFn     = os.Rename
 	osReadDirFn    = os.ReadDir
 	filepathWalkFn = filepath.Walk
+
+	dockerDBsFn      = database.ListDockerDBs
+	dockerCreateDBFn = database.DockerDBCreateDatabase
 )
 
 // writeFileNoFollow is os.WriteFile except that it refuses to open a
@@ -267,7 +270,8 @@ func Install(req InstallRequest) InstallResult {
 	// or a reinstall would then report "done" for a site that cannot connect.
 	// A password the caller supplied is theirs to vouch for; only a generated
 	// one is certainly wrong for an account that already exists.
-	if generatedPass && mysqlAccountExists(req.DBUser, req.DBHost) {
+	nativeHost, native := nativeDBHost(req.DBHost)
+	if generatedPass && native && mysqlAccountExists(req.DBUser, nativeHost) {
 		result.Status = "error"
 		result.Error = fmt.Sprintf("database user %q@%q already exists and its password is not known to UWAS; supply db_pass or choose another db_user (or drop the old account)", req.DBUser, req.DBHost)
 		return result
@@ -288,8 +292,9 @@ func Install(req InstallRequest) InstallResult {
 
 	// Step 1: Create MySQL database and user
 	log.WriteString("=== Creating database ===\n")
-	if err := createMySQLDB(req.DBName, req.DBUser, req.DBPass, req.DBHost, &log); err != nil {
-		log.WriteString(fmt.Sprintf("MySQL setup failed: %s\n", err))
+	dbErr := createSiteDB(req, &log)
+	if dbErr != nil {
+		log.WriteString(fmt.Sprintf("MySQL setup failed: %s\n", dbErr))
 		log.WriteString("You can create the database manually and WordPress will use it.\n")
 	}
 
@@ -377,9 +382,56 @@ add_filter('got_rewrite', '__return_true');
 	setWordPressPermissions(req.WebRoot, &log)
 
 	result.Status = "done"
+	if dbErr != nil {
+		// The site cannot start without it; the log alone was not shown (F73298).
+		result.Error = fmt.Sprintf("the database was not created: %s. Create database %s and user %s with this password on %s, then open the site.", dbErr, req.DBName, req.DBUser, req.DBHost)
+	}
 	result.AdminURL = fmt.Sprintf("https://%s/wp-admin/install.php", req.Domain)
 	result.Output = log.String()
 	return result
+}
+
+// nativeDBHost reports whether dbHost is the MySQL/MariaDB server of this
+// machine, and the host part of its accounts: "127.0.0.1:3306" is an address,
+// not an account host.
+func nativeDBHost(dbHost string) (accountHost string, native bool) {
+	host, port, _ := strings.Cut(dbHost, ":")
+	return host, (host == "localhost" || host == "127.0.0.1") && (port == "" || port == "3306" || strings.HasPrefix(port, "/"))
+}
+
+// createSiteDB creates the site's database and account on the server
+// wp-config.php will name: a UWAS Docker database, found by its published port,
+// or the server of this machine. It used to be the latter every time (F73298).
+func createSiteDB(req InstallRequest, log *strings.Builder) error {
+	host, port, _ := strings.Cut(req.DBHost, ":")
+	if n, err := strconv.Atoi(port); err == nil && (host == "127.0.0.1" || host == "localhost") {
+		containers, _ := dockerDBsFn()
+		for _, c := range containers {
+			if c.Port == n && c.Running && c.Engine != database.EnginePostgreSQL {
+				if _, err := dockerCreateDBFn(c.Name, req.DBName, req.DBUser, req.DBPass); err != nil {
+					return err
+				}
+				log.WriteString("Database created in Docker container " + c.Name + "\n")
+				return nil
+			}
+		}
+	}
+	accountHost, native := nativeDBHost(req.DBHost)
+	if !native {
+		return fmt.Errorf("UWAS has no access to the database server %s", req.DBHost)
+	}
+	return createMySQLDB(req.DBName, req.DBUser, req.DBPass, accountHost, log)
+}
+
+// mysqlClient names the database client: MariaDB's own packages call it
+// "mariadb" and need not have a "mysql" (F73298).
+func mysqlClient() (string, error) {
+	for _, bin := range []string{"mysql", "mariadb"} {
+		if _, err := execLookPathFn(bin); err == nil {
+			return bin, nil
+		}
+	}
+	return "", fmt.Errorf("mysql client not found")
 }
 
 // mysqlAccountExists reports whether user@host is already a MySQL account. Any
@@ -389,12 +441,13 @@ func mysqlAccountExists(user, host string) bool {
 	if !database.ValidDBIdentifier(user) || strings.ContainsRune(host, 0) {
 		return false
 	}
-	if _, err := execLookPathFn("mysql"); err != nil {
+	client, err := mysqlClient()
+	if err != nil {
 		return false
 	}
 	sql := fmt.Sprintf("SELECT COUNT(*) FROM mysql.user WHERE User = '%s' AND Host = '%s';", escSQL(user), escSQL(host))
 	run := func(args ...string) (string, error) {
-		cmd := execCommandFn("mysql", args...)
+		cmd := execCommandFn(client, args...)
 		cmd.Stdin = strings.NewReader(sql)
 		out, err := cmd.Output()
 		return string(out), err
@@ -426,8 +479,9 @@ func createMySQLDB(dbName, dbUser, dbPass, dbHost string, log *strings.Builder) 
 	}
 
 	// Try mysql client
-	if _, err := execLookPathFn("mysql"); err != nil {
-		return fmt.Errorf("mysql client not found")
+	client, err := mysqlClient()
+	if err != nil {
+		return err
 	}
 
 	dbIdent := database.BacktickID(dbName)
@@ -441,13 +495,13 @@ func createMySQLDB(dbName, dbUser, dbPass, dbHost string, log *strings.Builder) 
 	sql := strings.Join(cmds, "\n")
 	// Feed the SQL over stdin, not -e: CREATE USER embeds the plaintext
 	// password and -e would expose it on argv (/proc/<pid>/cmdline).
-	cmd := execCommandFn("mysql", "-u", "root")
+	cmd := execCommandFn(client, "-u", "root")
 	cmd.Stdin = strings.NewReader(sql)
 	out, err := cmd.CombinedOutput()
 	log.Write(out)
 	if err != nil {
 		// Try without -u root (let socket auth auto-detect user)
-		cmd = execCommandFn("mysql")
+		cmd = execCommandFn(client)
 		cmd.Stdin = strings.NewReader(sql)
 		out, err = cmd.CombinedOutput()
 		log.Write(out)

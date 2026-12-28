@@ -1615,7 +1615,8 @@ server {
 	if !strings.Contains(output, "address: http://api-backend:3000") {
 		t.Errorf("should contain api backend, got:\n%s", output)
 	}
-	if !strings.Contains(output, "address: http://ws-backend:3001") {
+	// Its own path, not the pool: mixed into one, either backend got any request (F73290).
+	if !strings.Contains(output, "- match: /ws\n        proxy_pass: http://ws-backend:3001") {
 		t.Errorf("should contain ws backend, got:\n%s", output)
 	}
 }

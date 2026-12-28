@@ -870,6 +870,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 				"ip":       ip,
 			})
 		}
+		if errors.Is(err, auth.ErrTooManyAttempts) { // F73319
+			jsonError(w, err.Error(), http.StatusTooManyRequests)
+			return
+		}
 		jsonError(w, "invalid credentials", http.StatusUnauthorized)
 		return
 	}

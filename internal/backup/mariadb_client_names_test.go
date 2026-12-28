@@ -7,6 +7,7 @@ package backup
 // database) and the restore skipped the database import and reported success.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -96,8 +97,9 @@ func TestNoClientStillReportsError(t *testing.T) {
 	if _, err := dumpAllDatabasesReal(); err == nil {
 		t.Fatal("control: dump with no client installed must fail")
 	}
-	// A files-only restore on a host without a client stays non-fatal.
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
+	// A files-only restore on a host without a client stays non-fatal: the
+	// restore only names the dump as skipped on this error (F73312).
+	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); !errors.Is(err, errNoImportClient) {
 		t.Fatalf("control: restore without a client must stay non-fatal, got %v", err)
 	}
 }
