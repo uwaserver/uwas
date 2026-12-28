@@ -67,7 +67,13 @@ func UpdateCore(webRoot string) (string, error) {
 		}
 		// "core update" replaces the files only; the database keeps its old
 		// version until this runs or someone opens wp-admin (F73356).
-		dbOut, err := wpCLI(webRoot, "core", "update-db")
+		dbArgs := []string{"core", "update-db"}
+		// Without --network only the main site of a multisite is upgraded;
+		// wp-cli refuses the flag on a single site (F73430).
+		if cfg, err := osReadFileFn(filepath.Join(webRoot, "wp-config.php")); err == nil && containsDefineTrue(string(cfg), "MULTISITE") {
+			dbArgs = append(dbArgs, "--network")
+		}
+		dbOut, err := wpCLI(webRoot, dbArgs...)
 		if err != nil {
 			return out + dbOut, fmt.Errorf("the core files were updated, but the database was not: %w", err)
 		}

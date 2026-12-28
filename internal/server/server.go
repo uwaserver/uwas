@@ -245,8 +245,9 @@ type Server struct {
 const locationProxyTimeout = 30 * time.Second
 
 type locationClientKey struct {
-	allowPrivate bool
-	timeout      time.Duration
+	allowPrivate       bool
+	insecureSkipVerify bool
+	timeout            time.Duration
 }
 
 // locationClients holds one client per (policy, timeout): a Transport per
@@ -260,11 +261,11 @@ var locationClients sync.Map
 // Set-Cookie (F7500). There is deliberately no Client.Timeout, which bounds the
 // whole exchange and cut streams that were still delivering data (F7504):
 // timeout bounds the response headers, and the caller bounds body silence.
-func locationProxyClient(allowPrivate bool, timeout time.Duration) *http.Client {
+func locationProxyClient(allowPrivate, insecureSkipVerify bool, timeout time.Duration) *http.Client {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	key := locationClientKey{allowPrivate, timeout}
+	key := locationClientKey{allowPrivate, insecureSkipVerify, timeout}
 	if c, ok := locationClients.Load(key); ok {
 		return c.(*http.Client)
 	}
@@ -275,6 +276,10 @@ func locationProxyClient(allowPrivate bool, timeout time.Duration) *http.Client 
 				Timeout: timeout,
 				Control: config.ProxyDialControl(allowPrivate),
 			}).DialContext,
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
+				InsecureSkipVerify: insecureSkipVerify, // #nosec G402 -- explicit per-domain operator opt-in (F73395)
+			},
 			ResponseHeaderTimeout:  timeout,
 			MaxResponseHeaderBytes: proxyhandler.MaxResponseHeaderBytes,
 			MaxIdleConns:           100,

@@ -4,7 +4,39 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/router"
 )
+
+// LocationTarget returns a location's proxy_pass as the URL that request paths
+// are appended to. The forms a domain upstream accepts work here as well: ws://
+// and wss:// (F73392) and an address without a scheme (F73393). A trailing
+// slash would double the one the path starts with (F73394).
+func LocationTarget(raw string) string {
+	addr := config.NormalizeProxyUpstreamAddress(raw)
+	if scheme, rest, ok := strings.Cut(addr, "://"); ok {
+		addr = httpScheme(strings.ToLower(scheme)) + "://" + rest
+	}
+	return strings.TrimRight(addr, "/")
+}
+
+// ServeLocationWebSocket tunnels a WebSocket handshake to target, the full URL
+// a location's proxy_pass maps the request to. It reports false, having written
+// nothing, when the backend could not be reached.
+func (h *Handler) ServeLocationWebSocket(ctx *router.RequestContext, target string, insecureSkipVerify, allowPrivate bool) bool {
+	u, err := url.Parse(target)
+	if err != nil {
+		return false
+	}
+	// tryWebSocket asks the backend for the request's own path.
+	orig := ctx.Request
+	defer func() { ctx.Request = orig }()
+	ctx.Request = orig.Clone(orig.Context())
+	ctx.Request.URL = u
+	return h.tryWebSocket(ctx, &Backend{URL: &url.URL{Scheme: u.Scheme, Host: u.Host}},
+		websocketDialOptions{insecureSkipVerify: insecureSkipVerify, allowPrivate: allowPrivate})
+}
 
 // RewriteBackendLocation points a Location header that names the backend
 // itself at the client-facing scheme and host.

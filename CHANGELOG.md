@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clone: the copy of a password-protected site keeps its password; it was open to everyone. Locations, rewrites, headers, error pages, SPA mode and index files are copied too (F73295).
 - `uwas migrate nginx`: paths closed with `return 403`, `404` or `444` stay closed, or are listed in the warnings; they were open without a word (F73292).
 - Audit log: dropping a database, starting, stopping, restarting and installing the database server, and failed imports and password changes are recorded (F73311).
+- Unknown Domains: the list is for admins only, like its actions; resellers and users could read it (F73441).
+- Dashboard: the copyable debug log hides API keys, secrets, PINs, 2FA and recovery codes, database passwords and private keys; it showed them in plain text (F73435).
+- Audit log: failed software (F73413), Cloudflare cache purge and tunnel (F73417) and Docker database actions (F73418) are recorded.
 
 ### Added
 
@@ -138,6 +141,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `uwas migrate nginx`: several statements on one line are all read (F73330), and a `proxy_pass` to a unix socket is listed in the warnings (F73340).
 - `uwas migrate apache`: a proxied site with a port 80 and a port 443 vhost no longer lists its backend twice, which UWAS refused (F73338); `ProxyPass` inside `<Location>` is converted (F73339).
 - `uwas cache stats` prints plain numbers in a fixed order (F73335), and `uwas user add` shows the port sshd listens on (F73336).
+- WordPress: a core update of a multisite upgrades the databases of all its sites, not only the main one (F73430).
+- Dashboard: Setup reports tasks lost in a server restart instead of staying at "Working…" (F73431). Replacing your own API key no longer signs you out before the new one can be copied (F73436). Topology works for resellers and users (F73440). An upload asks before it overwrites a file in large folders too (F73439).
+- PHP Config: a field cannot be saved empty when PHP would read that as 0 (F73438).
+- Dashboard: IP Management shows an assigned address the server no longer has (F73432), the empty Duration of a manual block reads "default" instead of "permanent" (F73433), and a completely full disk is shown (F73434).
+- Development: requests from `npm run dev` pass the CORS check again (F73437).
+- Locations with `proxy_pass`: WebSockets work, without needing `proxy.websocket` (F73391); `ws://` and `wss://` targets (F73392), targets without a scheme (F73393) and with a trailing slash (F73394) work; the domain's `proxy.insecure_skip_verify` applies to them as well (F73395).
+- Locations with a `root`: a missing file gets the site's error page (F73390).
+- PHP: a security header a script sends replaces UWAS's default instead of standing next to it, so a page can allow framing (F73396). `REQUEST_SCHEME` and `SERVER_ADDR` are set (F73397).
+- `uwas migrate nginx`: a proxied site that passes the `Upgrade` header gets `proxy.websocket: true`; its WebSockets broke without a warning (F73400).
+- `uwas doctor`: the MariaDB client alone is no longer taken for a stopped server, and MySQL's `mysqld` unit (F73398) and the PHP-FPM packages of Red Hat and Remi (F73399) are recognised.
+- DNS: editing or syncing a Cloudflare record keeps its comment and tags (F73410). Route 53 alias records are listed, as `ALIAS <target>`; changing one is refused with a pointer to the AWS console (F73414).
+- Software Library: restoring a backup leaves stopped software stopped (F73412).
+- SFTP accounts can be created on hosts without a `www-data` group, such as RHEL, Rocky and AlmaLinux (F73415), and a failed creation gives the reason (F73419).
+- Built-in SFTP server: "remove directory" no longer deletes files and links, nor "remove file" empty directories (F73416).
 
 ## [0.11.47] - 2026-12-27
 

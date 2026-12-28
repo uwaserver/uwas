@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 )
 
 var securityHeaderValues = [4]string{
@@ -12,6 +13,13 @@ var securityHeaderValues = [4]string{
 	"SAMEORIGIN",
 	"strict-origin-when-cross-origin",
 	"geolocation=(), microphone=(), camera=()",
+}
+
+// IsDefaultSecurityHeader reports whether values is what SecurityHeaders put
+// under key, as opposed to a value the operator configured.
+func IsDefaultSecurityHeader(key string, values []string) bool {
+	i := slices.Index([]string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"}, http.CanonicalHeaderKey(key))
+	return i >= 0 && len(values) == 1 && values[0] == securityHeaderValues[i]
 }
 
 // SecurityHeaders adds default security headers to all responses and keeps

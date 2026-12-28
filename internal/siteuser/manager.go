@@ -96,11 +96,12 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 	// Create system user:
 	// - home dir = domain dir (for chroot)
 	// - shell = nologin (SFTP only)
-	// - group = www-data
+	// - group = the web server's (www-data)
+	group := webGroup()
 	err = execCommandFn("useradd",
 		"-d", domainDir,
 		"-s", "/usr/sbin/nologin",
-		"-g", "www-data",
+		"-g", group,
 		"-M", // don't create home (we already did)
 		username,
 	).Run()
@@ -137,7 +138,7 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 	// Set ownership:
 	// - domain dir owned by root:root (chroot requirement — sshd rejects
 	//   chroot directories with loose ownership)
-	// - public_html owned by user:www-data (writable)
+	// - public_html owned by user:<web group> (writable)
 	// Failures surface as errors: success + credentials for an account that
 	// cannot write (or pass the chroot ownership check) is exactly the
 	// failure mode this guards against.
@@ -147,8 +148,8 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 	if err := chmodDir(domainDir, "755"); err != nil {
 		return nil, "", fmt.Errorf("chmod %s 755: %w", domainDir, err)
 	}
-	if err := chownRecursive(webDir, username, "www-data"); err != nil {
-		return nil, "", fmt.Errorf("chown -R %s %s:www-data: %w", webDir, username, err)
+	if err := chownRecursive(webDir, username, group); err != nil {
+		return nil, "", fmt.Errorf("chown -R %s %s:%s: %w", webDir, username, group, err)
 	}
 	if err := chmodDir(webDir, "775"); err != nil {
 		return nil, "", fmt.Errorf("chmod %s 775: %w", webDir, err)
@@ -168,6 +169,28 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 		HomeDir:  domainDir,
 		WebDir:   webDir,
 	}, password, nil
+}
+
+// webGroup is the group that lets the web server and PHP read a site: that of
+// the first web account the host has, in the order the PHP-FPM pool picks its
+// user. The RHEL family has no www-data, and useradd refused it (F73415).
+func webGroup() string {
+	if data, err := osReadFileFn(passwdPath); err == nil {
+		gids := map[string]string{}
+		for _, line := range strings.Split(string(data), "\n") {
+			if f := strings.Split(line, ":"); len(f) >= 4 {
+				gids[f[0]] = f[3]
+			}
+		}
+		if gids["www-data"] == "" {
+			for _, name := range []string{"nginx", "apache", "http"} {
+				if gid := gids[name]; gid != "" && gid != "0" {
+					return gid
+				}
+			}
+		}
+	}
+	return "www-data"
 }
 
 // DeleteUser removes a domain's SFTP user (keeps files).

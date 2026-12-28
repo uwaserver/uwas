@@ -82,7 +82,7 @@ func TestRemoveMkdirDoNotFollowSwappedParent(t *testing.T) {
 	os.Rename(filepath.Join(root, "d"), filepath.Join(root, "d.old"))
 	os.Symlink(outside, filepath.Join(root, "d"))
 
-	if err := sess.removeEntry(rmSafe); err == nil {
+	if err := sess.removeEntry(rmSafe, false); err == nil {
 		t.Error("removeEntry followed the swapped parent")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "f")); err != nil {

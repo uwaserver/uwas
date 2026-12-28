@@ -14,7 +14,7 @@ export default function SystemStatsBar() {
     ? Math.round(((sys.ram_total_bytes - sys.ram_available_bytes) / sys.ram_total_bytes) * 100)
     : null;
 
-  const diskPct = sys.disk_total_bytes && sys.disk_free_bytes
+  const diskPct = sys.disk_total_bytes && sys.disk_free_bytes != null // 0 is a full disk
     ? Math.round(((sys.disk_total_bytes - sys.disk_free_bytes) / sys.disk_total_bytes) * 100)
     : null;
 

@@ -611,6 +611,7 @@ func (h *Handler) DockerCreate(w http.ResponseWriter, r *http.Request) {
 	engine := dbpkg.DockerDBEngine(req.Engine)
 	container, err := dbpkg.CreateDockerDB(engine, req.Name, req.Port, req.RootPass, req.DataDir)
 	if err != nil {
+		h.deps.RecordAudit(r, "docker_db.create", "name: "+req.Name+": "+err.Error(), false)
 		code := http.StatusInternalServerError
 		switch {
 		case errors.Is(err, dbpkg.ErrContainerExists):
@@ -661,6 +662,7 @@ func (h *Handler) DockerRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.PathValue("name")
 	if err := dbpkg.RemoveDockerDB(name); err != nil {
+		h.deps.RecordAudit(r, "docker_db.remove", "name: "+name+": "+err.Error(), false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -719,6 +721,7 @@ func (h *Handler) DockerCreateDatabase(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "database user already exists; choose a different user name", http.StatusConflict)
 			return
 		}
+		h.deps.RecordAudit(r, "docker_db.create_database", name+"/"+req.DBName+": "+err.Error(), false)
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}
@@ -740,6 +743,7 @@ func (h *Handler) DockerDropDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := dbpkg.DockerDBDropDatabase(name, db); err != nil {
+		h.deps.RecordAudit(r, "docker_db.drop_database", name+"/"+db+": "+err.Error(), false)
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}
@@ -787,6 +791,7 @@ func (h *Handler) DockerImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := dbpkg.DockerDBImport(name, db, data); err != nil {
+		h.deps.RecordAudit(r, "docker_db.import", name+"/"+db+": "+err.Error(), false)
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}

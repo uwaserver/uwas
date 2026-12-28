@@ -480,6 +480,7 @@ func (s *Server) handleSoftwareInstall(w http.ResponseWriter, r *http.Request) {
 	out, err := runSoftwareComposeEnsuringInstalled(inst, "up", "-d")
 	if err != nil {
 		out += s.discardFailedSoftwareInstall(inst, newVolumes)
+		s.recordAuditR(r, "software.install", req.Name+" ("+tpl.Name+")", false)
 		jsonError(w, "docker compose up failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	}
@@ -540,6 +541,7 @@ func (s *Server) handleSoftwareUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := updateSoftwareInstance(inst)
 	if err != nil {
+		s.recordAuditR(r, "software.update", inst.Name, false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -767,6 +769,7 @@ func (s *Server) handleSoftwareComposeAction(w http.ResponseWriter, r *http.Requ
 	}
 	out, err := runSoftwareComposeEnsuringInstalled(inst, args...)
 	if err != nil {
+		s.recordAuditR(r, "software."+action, inst.Name, false)
 		jsonError(w, "docker compose "+action+" failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	}

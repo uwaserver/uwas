@@ -3,6 +3,7 @@ package fastcgi
 import (
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -44,9 +45,19 @@ func BuildEnv(ctx *router.RequestContext, scriptFilename, scriptName, pathInfo s
 		env["HTTP_HOST"] = r.Host
 	}
 
+	// nginx's fastcgi_params and Apache set REQUEST_SCHEME and SERVER_ADDR, and
+	// scripts read them without a check (F73397).
+	env["REQUEST_SCHEME"] = "http"
+	if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		if host, _, err := net.SplitHostPort(addr.String()); err == nil {
+			env["SERVER_ADDR"] = host
+		}
+	}
+
 	// Server port — extract from actual Host header or listener
 	serverPort := "80"
 	if ctx.IsHTTPS {
+		env["REQUEST_SCHEME"] = "https"
 		env["HTTPS"] = "on"
 		serverPort = "443"
 	}

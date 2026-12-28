@@ -25,7 +25,7 @@ func TestCloudflareEscapesZoneIDAndSyncsCaseInsensitive(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewBufferString(`{"success":true,"result":[{"id":"z1","name":"example.com"}]}`))}, nil
 		case r.Method == "GET" && strings.Contains(r.URL.Path, "/dns_records"):
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewBufferString(`{"success":true,"result":[{"id":"r1","type":"A","name":"sub.example.com","content":"1.1.1.1","ttl":1}]}`))}, nil
-		case r.Method == "PUT":
+		case r.Method == "PATCH":
 			updated++
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewBufferString(`{"success":true,"result":{"id":"r1","type":"A","name":"sub.example.com","content":"1.2.3.4","ttl":1}}`))}, nil
 		case r.Method == "POST":

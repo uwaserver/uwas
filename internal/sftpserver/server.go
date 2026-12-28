@@ -629,11 +629,21 @@ func relInRoot(absRoot, p string, followLeaf bool) (string, error) {
 	return rel, nil
 }
 
-// removeEntry unlinks safe (a safePath result) without following it.
-func (sess *sftpSession) removeEntry(safe string) error {
+// removeEntry unlinks safe (a safePath result) without following it: a
+// directory when dir is set, else anything but one. os.Root.Remove takes both,
+// so RMDIR deleted files and REMOVE directories (F73416).
+func (sess *sftpSession) removeEntry(safe string, dir bool) error {
 	rh, rel, err := sess.contained(safe)
 	if err != nil {
 		return err
+	}
+	if info, err := rh.Lstat(rel); err != nil {
+		return err
+	} else if info.IsDir() != dir {
+		if dir {
+			return errors.New("not a directory")
+		}
+		return errors.New("is a directory")
 	}
 	return rh.Remove(rel)
 }
@@ -1336,7 +1346,7 @@ func (sess *sftpSession) handleRemove(id uint32, payload []byte) {
 		sess.sendStatus(id, sshFXPermissionDenied, "access denied")
 		return
 	}
-	if err := sess.removeEntry(safe); err != nil {
+	if err := sess.removeEntry(safe, false); err != nil {
 		sess.sendStatus(id, sshFXFailure, err.Error())
 		return
 	}
@@ -1396,7 +1406,7 @@ func (sess *sftpSession) handleRmDir(id uint32, payload []byte) {
 		sess.sendStatus(id, sshFXPermissionDenied, "access denied")
 		return
 	}
-	if err := sess.removeEntry(safe); err != nil {
+	if err := sess.removeEntry(safe, true); err != nil {
 		sess.sendStatus(id, sshFXFailure, err.Error())
 		return
 	}

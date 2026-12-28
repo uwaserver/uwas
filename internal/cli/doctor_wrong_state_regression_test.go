@@ -99,6 +99,6 @@ func TestDoctorReportsRealState(t *testing.T) {
 	if got := checkCLI_MySQL(true); got.status != "fixed" || !strings.Contains(got.fix, "start mysql") {
 		t.Errorf("fix MySQL: %+v, ran %v", got, ran)
 	}
-	set("[mariadb]", "", "", map[string]string{"systemctl is-active mariadb": "inactive\n"})
+	set("[mariadb][mariadbd]", "", "", map[string]string{"systemctl is-active mariadb": "inactive\n"})
 	check("stopped MariaDB", checkCLI_MySQL(false), "fail", "Not running")
 }

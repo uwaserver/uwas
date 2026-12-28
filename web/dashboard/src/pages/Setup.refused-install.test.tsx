@@ -32,6 +32,8 @@ it('returns to the review step when the install request is refused', async () =>
   expect(screen.queryByText('Working...')).toBeNull();
 
   // The selection is kept and a second try goes through.
+  // The server lists a task before it answers the install request.
+  apiMocks.fetchTasks.mockResolvedValue([{ id: 't1', status: 'queued' }]);
   apiMocks.startSetupInstall.mockResolvedValue({ items: [{ type: 'package', id: 'mariadb', name: 'MariaDB', task_id: 't1' }] });
   fireEvent.click(screen.getByRole('button', { name: /^Install \d+$/ }));
   await flush();

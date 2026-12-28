@@ -21,6 +21,7 @@ func (s *Server) handleSoftwareBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := createSoftwareBackup(inst)
 	if err != nil {
+		s.recordAuditR(r, "software.backup", inst.Name, false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -160,6 +161,7 @@ func (s *Server) handleSoftwareBackupDelete(w http.ResponseWriter, r *http.Reque
 			jsonError(w, "backup not found", http.StatusNotFound)
 			return
 		}
+		s.recordAuditR(r, "software.backup.delete", inst.Name+"/"+filepath.Base(backupPath), false)
 		jsonError(w, "delete backup: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -192,8 +194,14 @@ func (s *Server) handleSoftwareRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	volume := softwareVolumeName(inst, volumeKey)
+	detail := inst.Name + "/" + filepath.Base(backupPath)
+	up := []string{"up", "-d"}
+	if softwareComposeStatus(inst) == "stopped" {
+		up = []string{"up", "--no-start"} // stopped by the operator: stays so (F73412)
+	}
 	var output strings.Builder
 	if out, err := runSoftwareComposeEnsuringInstalled(inst, "stop"); err != nil {
+		s.recordAuditR(r, "software.restore", detail, false)
 		jsonError(w, "docker compose stop failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	} else {
@@ -211,11 +219,12 @@ func (s *Server) handleSoftwareRestore(w http.ResponseWriter, r *http.Request) {
 	output.WriteString(out)
 	if err != nil {
 		message := "restore volume " + volume + " failed: " + err.Error() + "\n" + out
+		s.recordAuditR(r, "software.restore", detail, false)
 		// The service was stopped before validating/extracting the archive.
 		// Always attempt to bring it back after a restore failure; in the
 		// common corrupt-archive case the live volume was never touched and
 		// leaving the application stopped turns a rejected backup into downtime.
-		restartOut, restartErr := runSoftwareComposeEnsuringInstalled(inst, "up", "-d")
+		restartOut, restartErr := runSoftwareComposeEnsuringInstalled(inst, up...)
 		output.WriteString(restartOut)
 		if restartErr != nil {
 			message += "\ndocker compose up also failed: " + restartErr.Error() + "\n" + restartOut
@@ -223,13 +232,14 @@ func (s *Server) handleSoftwareRestore(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, message, http.StatusInternalServerError)
 		return
 	}
-	if out, err := runSoftwareComposeEnsuringInstalled(inst, "up", "-d"); err != nil {
+	if out, err := runSoftwareComposeEnsuringInstalled(inst, up...); err != nil {
+		s.recordAuditR(r, "software.restore", detail, false)
 		jsonError(w, "docker compose up failed after restore: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	} else {
 		output.WriteString(out)
 	}
-	s.recordAuditR(r, "software.restore", inst.Name+"/"+backupName, true)
+	s.recordAuditR(r, "software.restore", detail, true)
 	jsonResponse(w, map[string]string{"status": "restored", "name": inst.Name, "volume": volume, "output": output.String()})
 }
 
@@ -250,6 +260,7 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 	if removeVolumes {
 		backup, err = createSoftwareBackup(inst)
 		if err != nil {
+			s.recordAuditR(r, "software.delete", inst.Name, false)
 			jsonError(w, "backup before volume removal failed: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -262,6 +273,7 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if !removeVolumes && isSoftwareComposeMissing(err) {
 			if rmErr := s.removeSoftwareInstanceRecord(inst); rmErr != nil {
+				s.recordAuditR(r, "software.delete", inst.Name, false)
 				jsonError(w, "remove software metadata: "+rmErr.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -273,10 +285,12 @@ func (s *Server) handleSoftwareDelete(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		s.recordAuditR(r, "software.delete", inst.Name, false)
 		jsonError(w, "docker compose down failed: "+err.Error()+"\n"+out, http.StatusInternalServerError)
 		return
 	}
 	if err := s.removeSoftwareInstanceRecord(inst); err != nil {
+		s.recordAuditR(r, "software.delete", inst.Name, false)
 		jsonError(w, "remove software metadata: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

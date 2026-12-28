@@ -332,8 +332,8 @@ func TestCloudflare_CreateRecord_Error(t *testing.T) {
 
 func TestCloudflare_UpdateRecord_Success(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "PUT" {
-			t.Errorf("method = %s, want PUT", r.Method)
+		if r.Method != "PATCH" {
+			t.Errorf("method = %s, want PATCH", r.Method)
 		}
 		if !strings.Contains(r.URL.Path, "/dns_records/r1") {
 			t.Errorf("path = %s, expected to contain /dns_records/r1", r.URL.Path)
@@ -440,7 +440,7 @@ func TestCloudflare_SyncDomainToIP_Update(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := r.URL.Path
-		if r.Method == "PUT" && strings.Contains(path, "/dns_records/r1") {
+		if r.Method == "PATCH" && strings.Contains(path, "/dns_records/r1") {
 			updated = true
 			body, _ := io.ReadAll(r.Body)
 			var rec Record

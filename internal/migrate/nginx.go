@@ -26,6 +26,7 @@ type NginxConfig struct {
 	IndexFiles  []string
 	Locations   []NginxLocation
 	ProxyPass   string // server-level proxy_pass
+	WebSocket   bool   // the Upgrade header is passed on to the backend (F73400)
 	Return      string // server-level return directive (e.g. "301 https://example.com$request_uri")
 	TryFiles    []string
 	// Warnings lists access-control directives the converter cannot express;
@@ -57,6 +58,7 @@ type NginxLocation struct {
 	Path      string
 	Modifier  string // ~, ~*, =, or empty
 	ProxyPass string
+	WebSocket bool   // the Upgrade header is passed on to the backend (F73400)
 	FastCGI   string // fastcgi_pass value
 	TryFiles  []string
 	Return    string
@@ -624,6 +626,10 @@ func mainProxyOnly(nc NginxConfig) NginxConfig {
 	if i := mainProxyLocation(nc); i >= 0 {
 		nc.ProxyPass = nc.Locations[i].ProxyPass
 	}
+	// Locations with the same target are served by it too.
+	for _, loc := range nc.Locations {
+		nc.WebSocket = nc.WebSocket || loc.WebSocket && loc.ProxyPass == nc.ProxyPass
+	}
 	nc.Locations = nil
 	return nc
 }
@@ -1041,6 +1047,9 @@ func domainsToYAML(domains []config.Domain) string {
 		}
 		if d.Type == "proxy" && len(d.Proxy.Upstreams) > 0 {
 			b.WriteString("    proxy:\n")
+			if d.Proxy.WebSocket {
+				b.WriteString("      websocket: true\n")
+			}
 			if d.Proxy.Algorithm != "" {
 				fmt.Fprintf(&b, "      algorithm: %s\n", yamlScalar(d.Proxy.Algorithm))
 			}
@@ -1273,6 +1282,7 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 	if val := extractDirective(line, "proxy_pass"); val != "" {
 		cfg.ProxyPass = nginxUnquote(val)
 	}
+	cfg.WebSocket = cfg.WebSocket || passesUpgrade(line)
 	if val := extractDirective(line, "return"); val != "" {
 		cfg.Return = val
 	}
@@ -1297,6 +1307,7 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	if val := extractDirective(line, "proxy_pass"); val != "" {
 		loc.ProxyPass = nginxUnquote(val)
 	}
+	loc.WebSocket = loc.WebSocket || passesUpgrade(line)
 	if val := extractDirective(line, "fastcgi_pass"); val != "" {
 		loc.FastCGI = nginxUnquote(val)
 	}
@@ -1334,6 +1345,13 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	if val := extractDirective(line, "index"); val != "" {
 		loc.Index = unquoteAll(strings.Fields(val))
 	}
+}
+
+// passesUpgrade reports a "proxy_set_header Upgrade $http_upgrade", which nginx
+// needs to proxy WebSockets.
+func passesUpgrade(line string) bool {
+	f := unquoteAll(strings.Fields(extractDirective(line, "proxy_set_header")))
+	return len(f) == 2 && strings.EqualFold(f[0], "Upgrade") && f[1] != ""
 }
 
 // nginxRefusal reports a "return" that answers with a client error (444 closes
@@ -1574,7 +1592,7 @@ func buildPHPConfig(nc NginxConfig) config.PHPConfig {
 }
 
 func buildProxyConfig(nc NginxConfig) config.ProxyConfig {
-	proxy := config.ProxyConfig{}
+	proxy := config.ProxyConfig{WebSocket: nc.WebSocket}
 
 	// Collect all proxy_pass targets
 	seen := make(map[string]bool)

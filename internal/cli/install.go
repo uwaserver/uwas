@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/database"
 	"gopkg.in/yaml.v3"
 )
 
@@ -631,38 +632,61 @@ var (
 // doctorDial connects to a php-fpm socket.
 var doctorDial = func(path string) (net.Conn, error) { return net.DialTimeout("unix", path, 2*time.Second) }
 
-func checkCLI_PHPFPM(autoFix bool) cliCheck {
+// cliPHPFPM is one packaging of php-fpm: its default socket, its program (a
+// name in PATH or a full path) and its unit.
+type cliPHPFPM struct{ sock, bin, svc string }
+
+// cliPHPFPMs lists Debian's and Ubuntu's packagings, then those of Red Hat and
+// Remi (F73399), as the panel's Doctor does.
+func cliPHPFPMs() []cliPHPFPM {
 	versions := []string{"8.6", "8.5", "8.4", "8.3", "8.2", "8.1"}
-	installed := ""
+	var list []cliPHPFPM
 	for _, v := range versions {
-		sock := "/run/php/php" + v + "-fpm.sock"
-		if _, err := doctorOsStat(sock); err != nil {
+		list = append(list, cliPHPFPM{"/run/php/php" + v + "-fpm.sock", "php-fpm" + v, "php" + v + "-fpm"})
+	}
+	list = append(list, cliPHPFPM{"/run/php-fpm/www.sock", "php-fpm", "php-fpm"})
+	for _, v := range versions {
+		v = "php" + strings.ReplaceAll(v, ".", "")
+		list = append(list, cliPHPFPM{"/var/opt/remi/" + v + "/run/php-fpm/www.sock", "/opt/remi/" + v + "/root/usr/sbin/php-fpm", v + "-php-fpm"})
+	}
+	return list
+}
+
+func checkCLI_PHPFPM(autoFix bool) cliCheck {
+	svc := ""
+	for _, f := range cliPHPFPMs() {
+		if _, err := doctorOsStat(f.sock); err != nil {
 			continue
 		}
 		// A killed php-fpm leaves its socket file behind; only a refused
 		// connection shows that (a user without access gets another error).
-		conn, err := doctorDial(sock)
+		conn, err := doctorDial(f.sock)
 		if errors.Is(err, syscall.ECONNREFUSED) {
-			if installed == "" {
-				installed = v
+			if svc == "" {
+				svc = f.svc
 			}
 			continue
 		}
 		if err == nil && conn != nil {
 			conn.Close()
 		}
-		return cliCheck{name: "PHP-FPM", status: "ok", message: "Running at " + sock}
+		return cliCheck{name: "PHP-FPM", status: "ok", message: "Running at " + f.sock}
 	}
-	for _, v := range versions {
-		if installed != "" {
+	for _, f := range cliPHPFPMs() {
+		if svc != "" {
 			break
 		}
-		if _, err := doctorExecLookPath("php-fpm" + v); err == nil {
-			installed = v
+		var err error
+		if filepath.IsAbs(f.bin) {
+			_, err = doctorOsStat(f.bin)
+		} else {
+			_, err = doctorExecLookPath(f.bin)
+		}
+		if err == nil {
+			svc = f.svc
 		}
 	}
-	if installed != "" {
-		svc := "php" + installed + "-fpm"
+	if svc != "" {
 		if autoFix {
 			os.MkdirAll("/run/php", 0755)
 			// A repair that failed is not a fix (F72791).
@@ -696,7 +720,8 @@ func checkCLI_PHPModules() cliCheck {
 }
 
 func checkCLI_MySQL(autoFix bool) cliCheck {
-	servers := []struct{ svc, bin, name string }{{"mariadb", "mariadb", "MariaDB"}, {"mysql", "mysqld", "MySQL"}}
+	// mysqld is MySQL's unit on Red Hat (F73398).
+	servers := []struct{ svc, name string }{{"mariadb", "MariaDB"}, {"mysql", "MySQL"}, {"mysqld", "MySQL"}}
 	for _, s := range servers {
 		out, _ := doctorExecCommand("systemctl", "is-active", s.svc).Output()
 		// Exact match: a substring test would also match "inactive".
@@ -704,21 +729,35 @@ func checkCLI_MySQL(autoFix bool) cliCheck {
 			return cliCheck{name: s.name, status: "ok", message: "Running"}
 		}
 	}
-	for _, s := range servers {
-		if _, err := doctorExecLookPath(s.bin); err != nil {
-			continue
-		}
-		if autoFix {
-			os.MkdirAll("/run/mysqld", 0755)
-			doctorExecCommand("chown", "mysql:mysql", "/run/mysqld").Run()
-			if err := doctorExecCommand("systemctl", "start", s.svc).Run(); err != nil {
-				return cliCheck{name: s.name, status: "fail", message: "Could not start " + s.svc + ": " + err.Error(), howTo: "sudo systemctl start " + s.svc}
-			}
-			return cliCheck{name: s.name, status: "fixed", message: "Started", fix: "systemctl start " + s.svc}
-		}
-		return cliCheck{name: s.name, status: "fail", message: "Not running", howTo: "sudo systemctl start " + s.svc}
+	// The mariadb or mysql client alone is no server that could be started (F73398).
+	if !database.ServerInstalled(doctorExecLookPath, doctorOsStat) {
+		return cliCheck{name: "MariaDB", status: "warn", message: "Not installed", howTo: "sudo apt install mariadb-server"}
 	}
-	return cliCheck{name: "MariaDB", status: "warn", message: "Not installed", howTo: "sudo apt install mariadb-server"}
+	s := servers[0]
+	if _, err := doctorExecLookPath("mysqld"); err == nil {
+		if _, err := doctorExecLookPath("mariadbd"); err != nil {
+			s = servers[1]
+		}
+	}
+	// An installed unit says it exactly.
+unit:
+	for _, known := range servers {
+		for _, dir := range []string{"/etc/systemd/system/", "/usr/lib/systemd/system/", "/lib/systemd/system/"} {
+			if _, err := doctorOsStat(dir + known.svc + ".service"); err == nil {
+				s = known
+				break unit
+			}
+		}
+	}
+	if autoFix {
+		os.MkdirAll("/run/mysqld", 0755)
+		doctorExecCommand("chown", "mysql:mysql", "/run/mysqld").Run()
+		if err := doctorExecCommand("systemctl", "start", s.svc).Run(); err != nil {
+			return cliCheck{name: s.name, status: "fail", message: "Could not start " + s.svc + ": " + err.Error(), howTo: "sudo systemctl start " + s.svc}
+		}
+		return cliCheck{name: s.name, status: "fixed", message: "Started", fix: "systemctl start " + s.svc}
+	}
+	return cliCheck{name: s.name, status: "fail", message: "Not running", howTo: "sudo systemctl start " + s.svc}
 }
 
 func checkCLI_WebRoot(autoFix bool) cliCheck {

@@ -594,7 +594,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 					path = "/" + path
 				}
 			}
-			targetURL := loc.ProxyPass + path
+			targetURL := proxyhandler.LocationTarget(loc.ProxyPass) + path
 			if r.URL.RawQuery != "" {
 				targetURL += "?" + r.URL.RawQuery
 			}
@@ -605,6 +605,14 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			if err := ssrfCheck(targetURL); err != nil {
 				s.logger.Warn("location proxy SSRF blocked", "match", loc.Match, "target", loc.ProxyPass+path, "error", err)
 				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
+				return
+			}
+			// A handshake needs the connection itself; as an ordinary request it
+			// lost its Upgrade header below (F73391).
+			if proxyhandler.IsWebSocketUpgrade(r) {
+				if !s.proxy.ServeLocationWebSocket(ctx, targetURL, domain.Proxy.InsecureSkipVerify, domain.Proxy.AllowPrivateUpstreams) {
+					s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusBadGateway, domain)
+				}
 				return
 			}
 			// Simple single-backend proxy for location blocks
@@ -662,7 +670,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			} else {
 				proxyReq.Header.Set("X-Forwarded-Proto", "http")
 			}
-			resp, err := locationProxyClient(domain.Proxy.AllowPrivateUpstreams, locationProxyTimeout).Do(proxyReq)
+			resp, err := locationProxyClient(domain.Proxy.AllowPrivateUpstreams, domain.Proxy.InsecureSkipVerify, locationProxyTimeout).Do(proxyReq)
 			if err != nil {
 				// A request_timeout that fired is a gateway timeout, not a bad
 				// gateway: the upstream was reachable, UWAS gave up waiting.
@@ -704,7 +712,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// given names its own address; point it at the client-facing host
 			// (F40302). A base path or strip_prefix remaps paths as well, which
 			// is not undone here, so those locations are left alone.
-			if pu, perr := url.Parse(loc.ProxyPass); perr == nil && !loc.StripPrefix && (pu.Path == "" || pu.Path == "/") {
+			if pu, perr := url.Parse(proxyhandler.LocationTarget(loc.ProxyPass)); perr == nil && !loc.StripPrefix && (pu.Path == "" || pu.Path == "/") {
 				scheme := "http"
 				if ctx.IsHTTPS {
 					scheme = "https"
@@ -784,6 +792,11 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if s.serveContainedFile(ctx, r, domain, loc.Root, filePath) {
+				return
+			}
+			// http.ServeFile answers a missing file in plain text (F73390).
+			if _, err := os.Stat(filePath); errors.Is(err, os.ErrNotExist) {
+				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusNotFound, domain)
 				return
 			}
 			http.ServeFile(ctx.Response, r, filePath)

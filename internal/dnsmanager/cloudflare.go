@@ -273,7 +273,11 @@ func cfRecordBody(rec Record) any {
 			Priority int `json:"priority"`
 		}{rec, rec.Priority}
 	}
-	return rec
+	// An update changes only what it is sent, so "not proxied" has to be said.
+	return struct {
+		Record
+		Proxied bool `json:"proxied"`
+	}{rec, rec.Proxied}
 }
 
 func (c *CloudflareProvider) CreateRecord(zoneID string, rec Record) (*Record, error) {
@@ -301,7 +305,8 @@ func (c *CloudflareProvider) UpdateRecord(zoneID, recordID string, rec Record) (
 	// authorizes the operation against the {domain} path value, not against the
 	// zone the request ultimately reaches, so the escape crosses a tenant
 	// boundary. recordID arrives from r.PathValue("id").
-	data, err := c.do("PUT", fmt.Sprintf("/zones/%s/dns_records/%s", url.PathEscape(zoneID), url.PathEscape(recordID)), cfRecordBody(rec))
+	// PATCH, as PUT overwrites the record and drops its comment and tags (F73410).
+	data, err := c.do("PATCH", fmt.Sprintf("/zones/%s/dns_records/%s", url.PathEscape(zoneID), url.PathEscape(recordID)), cfRecordBody(rec))
 	if err != nil {
 		return nil, err
 	}

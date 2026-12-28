@@ -146,11 +146,23 @@ export default function Setup() {
       setResults(resp.items);
       const taskIds = resp.items.filter(i => i.task_id).map(i => i.task_id!);
       if (taskIds.length === 0) return; // everything skipped
+      let known: Record<string, InstallTask> = {};
       const poll = async () => {
         try {
           const all = await fetchTasks();
           const byId: Record<string, InstallTask> = {};
           for (const t of all ?? []) byId[t.id] = t;
+          // Tasks live in the server's memory: one it no longer lists was
+          // lost in a restart, unless it was already finished (F73431).
+          for (const id of taskIds) {
+            if (byId[id]) continue;
+            const last = known[id];
+            byId[id] = last?.status === 'done' || last?.status === 'error' ? last : {
+              ...last, id, status: 'error',
+              error: 'the server no longer knows this task; it was probably restarted. Check whether the component is installed, then try again',
+            } as InstallTask;
+          }
+          known = byId;
           setTasks(byId);
           const allDone = taskIds.every(id => {
             const st = byId[id]?.status;

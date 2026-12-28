@@ -130,7 +130,7 @@ func New(deps Deps, next http.Handler) http.Handler {
 		if origin := r.Header.Get("Origin"); origin != "" {
 			if IsAllowedOrigin(origin, r) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Session-Token, X-TOTP-Code, X-Pin-Code")
+				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Requested-With, X-Session-Token, X-TOTP-Code, X-Pin-Code")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 				w.Header().Add("Vary", "Origin")
 			}

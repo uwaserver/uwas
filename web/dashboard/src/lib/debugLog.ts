@@ -85,13 +85,12 @@ export function formatDebugDetail(value: unknown): string | undefined {
 
 export function redactDebugText(input: string): string {
   return input
-    .replace(/(authorization"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(x-pin-code"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(x-totp-code"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(git_token"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(password"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(root_pass"\s*:\s*")([^"]+)/gi, '$1***')
-    .replace(/(token"\s*:\s*")([^"]+)/gi, '$1***')
+    // The value ends at the first quote that is not escaped (F73435).
+    .replace(/((?:authorization|x-pin-code|x-totp-code|password|token|secret|api_?key|(?:secret|access|purge)_key|access_key_id)"\s*:\s*")(?:[^"\\]|\\.)+/gi, '$1***')
+    .replace(/((?:["_.-]pass|["_.-]pin|"code)"\s*:\s*")(?:[^"\\]|\\.)+/gi, '$1***')
+    .replace(/(codes"\s*:\s*)\[[^\]]*\]/gi, '$1["***"]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '***')
+    .replace(/otpauth:\/\/[^"\s]+/gi, 'otpauth://***')
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1***')
     .replace(/(gh[pousr]_[A-Za-z0-9_]+)/g, 'gh*_***');
 }

@@ -371,7 +371,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("user creation failed", "domain", req.Domain, "error", err)
-		jsonError(w, "user creation failed", http.StatusInternalServerError)
+		jsonError(w, "user creation failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 

@@ -31,6 +31,9 @@ func f4710stub(t *testing.T, dataDir string) *[]softwareExecCall {
 			script = strings.ReplaceAll(script, "/data", dataDir)
 			return exec.Command("sh", "-c", script)
 		}
+		if args[len(args)-1] == "-q" {
+			return exec.Command("echo", "c1") // the service is running
+		}
 		return exec.Command("true")
 	}
 	t.Cleanup(func() { softwareComposeCommand = orig })

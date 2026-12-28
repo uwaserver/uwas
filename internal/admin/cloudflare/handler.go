@@ -413,7 +413,9 @@ func (h *Handler) CachePurge(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "url or everything is required", http.StatusBadRequest)
 		return
 	}
+	detail := "url: " + req.URL + ", everything: " + fmt.Sprintf("%v", req.Everything)
 	if err := h.deps.PurgeCache(st.Token, req.URL, req.Everything); err != nil {
+		h.deps.RecordAudit(r, "cloudflare.cache.purge", detail, false)
 		code := http.StatusInternalServerError
 		if errors.Is(err, errNoZoneForURL) {
 			code = http.StatusBadRequest
@@ -421,7 +423,7 @@ func (h *Handler) CachePurge(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), code)
 		return
 	}
-	h.deps.RecordAudit(r, "cloudflare.cache.purge", "url: "+req.URL+", everything: "+fmt.Sprintf("%v", req.Everything), true)
+	h.deps.RecordAudit(r, "cloudflare.cache.purge", detail, true)
 	jsonResponse(w, map[string]string{"status": "purged"})
 }
 
@@ -492,6 +494,7 @@ func (h *Handler) TunnelCreate(w http.ResponseWriter, r *http.Request) {
 	// Create tunnel via CF API (adapter handles the actual API calls).
 	tunnel, err := h.deps.CreateTunnelAPI(st.Token, st.AccountID, req.Name, req.Hostname, req.LocalTarget)
 	if err != nil {
+		h.deps.RecordAudit(r, "cloudflare.tunnel.create", req.Name+" → "+req.Hostname, false)
 		jsonError(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -591,6 +594,7 @@ func (h *Handler) TunnelStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.TunnelStart(id, token); err != nil {
+		h.deps.RecordAudit(r, "cloudflare.tunnel.start", "id: "+id, false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -627,6 +631,7 @@ func (h *Handler) TunnelStop(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setStopped(st, id, true)
 	if err := h.deps.TunnelStop(id); err != nil {
+		h.deps.RecordAudit(r, "cloudflare.tunnel.stop", "id: "+id, false)
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

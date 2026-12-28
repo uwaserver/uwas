@@ -275,6 +275,9 @@ export default function IPManagement() {
                           className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
                         >
                           <option value="">Default</option>
+                          {d.ip && !ips.some(ip => ip.ip === d.ip) && (
+                            <option value={d.ip}>{d.ip} (not on this server)</option>
+                          )}
                           {ips.map(ip => (
                             <option key={`${ip.ip}-${ip.interface}`} value={ip.ip}>
                               {ip.ip} (IPv{ip.version} - {ip.interface})

@@ -17,6 +17,7 @@ import (
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
+	"github.com/uwaserver/uwas/internal/middleware"
 	"github.com/uwaserver/uwas/internal/pathsafe"
 	"github.com/uwaserver/uwas/internal/router"
 	"github.com/uwaserver/uwas/pkg/fastcgi"
@@ -242,10 +243,12 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 
 // copyHeaders adds the headers PHP sent to the response. CORS headers replace
 // the ones the domain's cors settings put there, as on a proxied site: browsers
-// refuse a response with two Access-Control-Allow-Origin values (F73064).
+// refuse a response with two Access-Control-Allow-Origin values (F73064). UWAS's
+// default security headers give way too: two different X-Frame-Options make a
+// browser refuse to frame a page whose script allows it (F73396).
 func copyHeaders(dst, src http.Header) {
 	for key, vals := range src {
-		if strings.HasPrefix(http.CanonicalHeaderKey(key), "Access-Control-") {
+		if strings.HasPrefix(http.CanonicalHeaderKey(key), "Access-Control-") || middleware.IsDefaultSecurityHeader(key, dst.Values(key)) {
 			dst.Del(key)
 		}
 		for _, v := range vals {

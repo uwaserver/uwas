@@ -176,8 +176,9 @@ export default function PHPConfig() {
     for (const key of dirtyKeys) {
       const setting = popularSettings.find(s => s.key === key);
       const value = formValues[key] ?? '';
-      if (setting?.validate && value && !setting.validate.test(value)) {
-        showStatus(false, `Invalid value for ${key}: "${value}"`);
+      // An empty value is not PHP's default: PHP reads it as 0 or off (F73438).
+      if (setting?.validate && !setting.validate.test(value)) {
+        showStatus(false, value ? `Invalid value for ${key}: "${value}"` : `${key} cannot be empty: PHP would read it as 0`);
         return;
       }
     }
@@ -355,7 +356,7 @@ export default function PHPConfig() {
           {popularSettings.map(s => {
             const value = formValues[s.key] ?? '';
             const dirty = value !== (savedValues[s.key] ?? '');
-            const invalid = s.validate && value && !s.validate.test(value);
+            const invalid = s.validate && (dirty || value) && !s.validate.test(value);
             return (
               <div key={s.key} className={`flex items-center gap-4 px-5 py-3 ${dirty ? 'bg-blue-500/5' : ''}`}>
                 <div className="flex-1 min-w-0">

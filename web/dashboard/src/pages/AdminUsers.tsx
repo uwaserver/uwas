@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Shield, Lock, Globe } from 'lucide-react';
-import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, setAdminUserDomains, type AdminUser } from '@/lib/api';
+import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, setAdminUserDomains, getAuthMode, setToken, type AdminUser } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
 import { copyText } from '@/lib/clipboard';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
@@ -123,6 +123,9 @@ export default function AdminUsers() {
     setActionLoading('key-' + username);
     try {
       const res = await regenAdminApiKey(username, currentPassword);
+      // The server asks for the password only for your own key. If this session
+      // runs on that key, go on with the new one: the old is dead (F73436).
+      if (currentPassword && getAuthMode() === 'api_key') setToken(res.api_key, 'api_key');
       setRegenResult({ username, api_key: res.api_key });
       setKeyUser(null); setKeyPw('');
       showStatus(`API key regenerated for ${username}. Copy it now — it won't be shown again.`);

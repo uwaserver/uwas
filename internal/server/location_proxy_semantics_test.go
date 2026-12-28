@@ -168,7 +168,7 @@ func TestLocationProxyClientDoesNotCapStreamingTransfer(t *testing.T) {
 		}
 	}))
 	defer up.Close()
-	resp, err := locationProxyClient(true, time.Second).Get(up.URL)
+	resp, err := locationProxyClient(true, false, time.Second).Get(up.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestLocationProxyHeaderTimeoutIs504(t *testing.T) {
 		}
 	}))
 	defer up.Close()
-	c := locationProxyClient(true, 200*time.Millisecond)
+	c := locationProxyClient(true, false, 200*time.Millisecond)
 	_, err := c.Get(up.URL)
 	if err == nil || !isDeadline(err) {
 		t.Errorf("silent upstream: err = %v, want a timeout recognised by isDeadline", err)

@@ -73,7 +73,7 @@ func TestSwapAfterResolutionStillConfined(t *testing.T) {
 		os.Symlink(outside, filepath.Join(root, "d"))
 	}
 	t.Cleanup(func() { afterResolve = func() {} })
-	if err := sess.removeEntry(safe); err == nil {
+	if err := sess.removeEntry(safe, false); err == nil {
 		t.Error("removeEntry followed the directory swapped after the resolution")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "f")); err != nil {

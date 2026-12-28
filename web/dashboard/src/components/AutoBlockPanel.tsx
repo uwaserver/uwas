@@ -209,7 +209,8 @@ export default function AutoBlockPanel() {
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-                placeholder="permanent"
+                placeholder="default"
+                title={'For example 30m or 24h. Empty: the normal block duration from the settings. "permanent": no end.'}
                 className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground"
               />
             </div>

@@ -136,6 +136,12 @@ type r53RRSet struct {
 	Type   string
 	TTL    int
 	Values []string
+	Alias  string // target of an alias set, which has no TTL and no values
+}
+
+// errR53Alias refuses a change to an alias set, which UWAS cannot write back.
+func errR53Alias(set *r53RRSet) error {
+	return fmt.Errorf("%s %s is a Route 53 alias to %s; change it in the AWS console", strings.TrimSuffix(set.Name, "."), set.Type, set.Alias)
 }
 
 // ListRecords flattens each record set into one Record per value. A value's
@@ -149,7 +155,11 @@ func (p *Route53Provider) ListRecords(zoneID string) ([]Record, error) {
 	}
 	var records []Record
 	for _, set := range sets {
-		for _, raw := range set.Values {
+		values := set.Values
+		if set.Alias != "" {
+			values = []string{"ALIAS " + set.Alias} // shown, not editable (F73414)
+		}
+		for _, raw := range values {
 			records = append(records, Record{
 				ID:      r53RecordID(set.Name, set.Type, raw),
 				Type:    set.Type,
@@ -189,6 +199,7 @@ func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 				Recs []struct {
 					Value string `xml:"Value"`
 				} `xml:"ResourceRecords>ResourceRecord"`
+				Alias string `xml:"AliasTarget>DNSName"`
 			} `xml:"ResourceRecordSets>ResourceRecordSet"`
 			IsTruncated    bool   `xml:"IsTruncated"`
 			NextRecordName string `xml:"NextRecordName"`
@@ -198,7 +209,7 @@ func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 			return nil, err
 		}
 		for _, rrs := range resp.ResourceRecordSets {
-			set := r53RRSet{Name: rrs.Name, Type: rrs.Type, TTL: rrs.TTL}
+			set := r53RRSet{Name: rrs.Name, Type: rrs.Type, TTL: rrs.TTL, Alias: strings.TrimSuffix(rrs.Alias, ".")}
 			for _, rr := range rrs.Recs {
 				set.Values = append(set.Values, rr.Value)
 			}
@@ -232,6 +243,9 @@ func (p *Route53Provider) CreateRecord(zoneID string, rec Record) (*Record, erro
 		set := r53FindSet(sets, name, rec.Type)
 		if set == nil {
 			return []r53Change{create}, nil // removed meanwhile
+		}
+		if set.Alias != "" {
+			return nil, errR53Alias(set)
 		}
 		if r53HasValue(set.Values, raw) {
 			return nil, nil
@@ -312,6 +326,9 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 	}
 	err = p.changeSets(zoneID, func(sets []r53RRSet) ([]r53Change, error) {
 		old := r53FindSet(sets, idName, idType)
+		if old != nil && old.Alias != "" {
+			return nil, errR53Alias(old)
+		}
 		if old == nil || !r53HasValue(old.Values, oldRaw) {
 			return nil, fmt.Errorf("record not found: %s", recordID)
 		}
@@ -325,6 +342,9 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 			changes = append(changes, r53Replace(old, ttl, values)...)
 		} else {
 			// Name or type changed: move the value in one atomic batch.
+			if target != nil && target.Alias != "" {
+				return nil, errR53Alias(target)
+			}
 			changes = append(changes, r53RemoveValue(old, oldRaw)...)
 			if target == nil {
 				changes = append(changes, r53Change{"CREATE", name, rec.Type, r53DefaultTTL(rec.TTL), []string{newRaw}})
@@ -350,6 +370,9 @@ func (p *Route53Provider) DeleteRecord(zoneID, recordID string) error {
 	}
 	return p.changeSets(zoneID, func(sets []r53RRSet) ([]r53Change, error) {
 		set := r53FindSet(sets, name, typ)
+		if set != nil && set.Alias != "" {
+			return nil, errR53Alias(set)
+		}
 		if set == nil || (hasValue && !r53HasValue(set.Values, raw)) {
 			return nil, fmt.Errorf("record not found: %s", recordID)
 		}

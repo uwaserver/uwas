@@ -23,7 +23,7 @@ import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 interface TopologyData {
   domains: DomainData[];
-  certs: Record<string, CertInfo>;
+  certs: Record<string, CertInfo> | null; // null: not visible to this account
   phpMap: Record<string, DomainPHP>; // domain → php assignment
 }
 
@@ -107,13 +107,13 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
     const domainId = `domain-${i}`;
     const yPos = startY + i * 80;
     const color = typeColors[d.type] ?? '#64748b';
-    const cert = certs[d.host];
+    const cert = certs?.[d.host];
     const php = phpMap[d.host];
 
     // Build badge line
     const badges: string[] = [];
     if (cert?.status === 'active') badges.push('🔒');
-    else if (d.ssl === 'auto') badges.push('⏳');
+    else if (d.ssl === 'auto' && certs) badges.push('⏳');
     else if (d.ssl === 'off') badges.push('🔓');
     // We don't have WAF/cache from DomainData (list endpoint), so show type
     badges.push(d.type.toUpperCase());
@@ -221,18 +221,22 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
 export default function Topology() {
   const navigate = useNavigate();
   const [domains, setDomains] = useState<DomainData[]>([]);
-  const [certs, setCerts] = useState<Record<string, CertInfo>>({});
+  const [certs, setCerts] = useState<Record<string, CertInfo> | null>({});
   const [phpMap, setPhpMap] = useState<Record<string, DomainPHP>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const loadAll = useCallback(() => {
-    Promise.all([fetchDomains(), fetchCerts(), fetchDomainPHPInstances()])
+    // The certificate list is for admins only; everybody else still gets their
+    // own domains, without a certificate badge (F73440).
+    const certList = fetchCerts().catch((e: unknown) => {
+      if (e instanceof Error && e.message === 'admin required') return null;
+      throw e;
+    });
+    Promise.all([fetchDomains(), certList, fetchDomainPHPInstances()])
       .then(([d, c, p]) => {
         setDomains(d ?? []);
-        const certMap: Record<string, CertInfo> = {};
-        for (const cert of (c ?? [])) certMap[cert.host] = cert;
-        setCerts(certMap);
+        setCerts(c && Object.fromEntries(c.map(cert => [cert.host, cert])));
         const pm: Record<string, DomainPHP> = {};
         for (const inst of (p ?? [])) pm[inst.domain] = inst;
         setPhpMap(pm);

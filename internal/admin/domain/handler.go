@@ -1378,6 +1378,10 @@ func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) UnknownList(w http.ResponseWriter, r *http.Request) {
+	if user, ok := h.deps.UserFromContext(r); ok && user.Role != auth.RoleAdmin {
+		jsonError(w, "forbidden: admin access required", http.StatusForbidden)
+		return
+	}
 	entries := h.deps.UnknownHostList()
 	if entries == nil {
 		entries = []any{}

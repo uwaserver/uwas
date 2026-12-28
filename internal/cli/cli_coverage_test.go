@@ -1568,7 +1568,7 @@ func TestCheckCLI_MySQL_NotRunning(t *testing.T) {
 		return exec.Command("nonexistent-binary-xyz-mysql-test")
 	}
 	doctorExecLookPath = func(file string) (string, error) {
-		if file == "mariadb" {
+		if file == "mariadbd" { // the client alone is no server (F73398)
 			return "/usr/bin/mariadb", nil
 		}
 		return "", fmt.Errorf("not found")
@@ -3439,7 +3439,7 @@ func TestCheckCLI_MySQL_AutoFix(t *testing.T) {
 		return exec.Command("echo", "ok")
 	}
 	doctorExecLookPath = func(file string) (string, error) {
-		if file == "mariadb" {
+		if file == "mariadbd" { // the client alone is no server (F73398)
 			return "/usr/bin/mariadb", nil
 		}
 		return "", fmt.Errorf("not found")

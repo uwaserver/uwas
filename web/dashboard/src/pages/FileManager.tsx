@@ -368,8 +368,14 @@ export default function FileManager() {
     let exists = files.some(f => f.name === file.name && !f.is_dir);
     if (!exists && selectedWorkspaceID) {
       try {
-        const hits = await fetchFiles(selectedWorkspaceID, currentPath, { q: file.name });
-        exists = (hits.items ?? []).some(f => f.name === file.name && !f.is_dir);
+        // q matches part of a name, so the exact one can be on any page (F73439).
+        for (let offset = 0; !exists;) {
+          const hits = await fetchFiles(selectedWorkspaceID, currentPath, { q: file.name, limit: 500, offset });
+          const items = hits.items ?? [];
+          exists = items.some(f => f.name === file.name && !f.is_dir);
+          offset += items.length;
+          if (items.length === 0 || offset >= hits.total) break;
+        }
       } catch {
         // Listing failed — upload anyway; the server accepts overwrites and
         // this dialog is a courtesy warning, not a hard guard.
