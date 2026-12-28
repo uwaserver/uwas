@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audit log: creating and deleting SFTP accounts and adding and removing SSH keys are recorded (F73126).
 - The config export no longer contains app environment variables, canary upstream credentials or php.ini passwords (F73154).
 - Audit log: DNS record changes (F73167), raw domain edits (F73157), and failed logins right after multi-user login is enabled from Settings (F73155) are recorded.
-- Firewall: "Deny from <address>" takes effect. It was added below the allow rules and blocked nothing; it now goes above the first allow that covers the address, your own included. A deny for everyone still goes to the bottom (F73212).
+- Firewall: "Deny from" rule for one address takes effect. It was added below the allow rules and blocked nothing; it now goes above the first allow that covers the address, your own included. A deny for everyone still goes to the bottom (F73212).
 - Firewall and auto-block: IPv6 addresses can be blocked when IPv4 rules exist (F73210). Needs ufw 0.36 or newer.
 - `.htaccess`: the rules after a rewriting `[C]` rule run, so a chain ending in `[F]` blocks again; the file was served (F73230).
 - SFTP accounts: removing an account whose name is a hash, such as those of some apps, really removes it. It was listed under a made-up domain, and deleting that one answered "deleted" while the account kept working (F73250).

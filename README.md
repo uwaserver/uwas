@@ -35,7 +35,7 @@ One binary. Zero hassle.
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
 
 **v0.11.48 highlights (security and reliability release, 243 fixes):**
-- Security: a firewall "Deny from <address>" takes effect (it was added below the allow rules and blocked nothing), and IPv6 addresses can be blocked; cloning a password-protected site keeps the password; `uwas migrate nginx` keeps closed paths closed; the dashboard's debug log and the config export no longer show secrets; a failed deploy no longer resets an outer Git repository; many more actions reach the audit log
+- Security: a firewall "Deny from" rule for one address takes effect (it was added below the allow rules and blocked nothing), and IPv6 addresses can be blocked; cloning a password-protected site keeps the password; `uwas migrate nginx` keeps closed paths closed; the dashboard's debug log and the config export no longer show secrets; a failed deploy no longer resets an outer Git repository; many more actions reach the audit log
 - New: Cloudflare tunnels start with UWAS (switchable per tunnel), domains can be assigned to resellers and users from the panel, `php.max_response` sets the limit on one PHP response
 - Backups: software is stopped while its volumes are copied, S3 archives over 5 GB can be uploaded, interval schedules survive restarts, and a backup or restore says what it left out
 - Sites and proxy: the canary share stays at its `weight`, WebSockets work in `proxy_pass` locations and fail over, static sites with CORS are cached again, a Redis outage no longer slows every request

@@ -11,7 +11,7 @@ Security and reliability release; drop-in binary, no data migration. Behavior ch
 
 **Check after upgrading**
 
-- **Firewall:** existing "Deny from <address>" rules that sit below the allow rules stay where they are. Delete and add them again to make them work. Blocking IPv6 addresses needs ufw 0.36 or newer.
+- **Firewall:** existing "Deny from" rules for one address that sit below the allow rules stay where they are. Delete and add them again to make them work. Blocking IPv6 addresses needs ufw 0.36 or newer.
 - **Cloudflare tunnels:** every tunnel saved by an older version starts with UWAS, also one you had stopped: older versions did not record that. After the upgrade, stop the ones that should be down, or turn off their "Auto-start". From then on, a tunnel stopped by hand stays down.
 - **Canary:** if the domain has a `health_check.path`, the canary backends must answer it too, otherwise they get no visitors. The share now stays at `weight`; visitors already moved to the canary stay there while their cookie lasts. The first response to a new visitor carries `Set-Cookie` and is not cached.
 - **n8n from the Software Library** is installed without a preset login. Its first visitor becomes the owner, so open it right after the install.
