@@ -77,6 +77,8 @@ export default function FileManager() {
   // Editor state
   const [editingFile, setEditingFile] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
+  /** Why the open file cannot be saved here, or empty. */
+  const [editReadOnly, setEditReadOnly] = useState('');
   const [saving, setSaving] = useState(false);
   const [editDirty, setEditDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle');
@@ -278,6 +280,7 @@ export default function FileManager() {
       if (seq !== openSeq.current) return;
       setEditingFile(entry.path);
       setEditContent(result.content);
+      setEditReadOnly(result.read_only ?? '');
       setEditDirty(false);
       setSaveState('idle');
     } catch (e) {
@@ -600,6 +603,7 @@ export default function FileManager() {
             <div className="flex items-center gap-2">
               <File size={16} className="text-blue-400" />
               <span className="font-mono text-sm text-foreground">{editingFile}</span>
+              {editReadOnly && <span className="text-xs text-amber-400">(read-only)</span>}
               {editDirty && <span className="text-xs text-amber-400">(modified)</span>}
               {saveState === 'saved' && !editDirty && <span className="text-xs text-emerald-400">Saved</span>}
               {saveState === 'error' && <span className="text-xs text-red-400">Save failed</span>}
@@ -628,8 +632,12 @@ export default function FileManager() {
               </button>
             </div>
           </div>
+          {editReadOnly && (
+            <p role="note" className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-2 text-xs text-amber-400">{editReadOnly}</p>
+          )}
           <textarea
             value={editContent}
+            readOnly={!!editReadOnly}
             onChange={e => {
               setEditContent(e.target.value);
               setEditDirty(true);

@@ -267,7 +267,7 @@ export default function Analytics() {
                       {bw.blocked ? (
                         <span className="rounded bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-400">Blocked</span>
                       ) : bw.throttled ? (
-                        <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400">Throttled</span>
+                        <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400">Over 80%</span>
                       ) : (
                         <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">OK</span>
                       )}

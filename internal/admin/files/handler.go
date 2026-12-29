@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/uwaserver/uwas/internal/apps"
 	"github.com/uwaserver/uwas/internal/auth"
@@ -397,7 +398,11 @@ func (h *Handler) Read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jsonResponse(w, map[string]string{"content": string(data), "path": path})
+	resp := map[string]string{"content": string(data), "path": path}
+	if !utf8.Valid(data) {
+		resp["read_only"] = "This file is not UTF-8 text (an older encoding such as Windows-1254, or a binary file). Saving it here would damage it; edit it over SFTP, or convert it to UTF-8 first."
+	}
+	jsonResponse(w, resp)
 }
 
 // existedBefore reports whether rel names something under root right now. It
@@ -432,6 +437,14 @@ func (h *Handler) Write(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
+	}
+	// Text with a replacement character for a file that is not UTF-8 is what
+	// Read made of it: the bytes JSON could not carry are lost (F73801).
+	if strings.ContainsRune(req.Content, utf8.RuneError) {
+		if old, err := filemanager.ReadFile(root, req.Path); err == nil && !utf8.Valid(old) {
+			jsonError(w, "not saved: the file is not UTF-8 text and characters would be lost; edit it over SFTP, or convert it to UTF-8 first", http.StatusConflict)
+			return
+		}
 	}
 	replaces := existedBefore(root, req.Path)
 	if err := filemanager.WriteFile(root, req.Path, []byte(req.Content)); err != nil {

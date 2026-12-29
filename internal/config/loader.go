@@ -107,6 +107,7 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("validate config: %w", err)
 	}
 	cfg.Warnings = append(cfg.Warnings, unusableLocationProxies(cfg)...)
+	cfg.Warnings = append(cfg.Warnings, throttleActions(cfg)...)
 
 	return cfg, nil
 }
@@ -121,6 +122,18 @@ func unusableLocationProxies(cfg *Config) []string {
 			if loc.ProxyPass != "" {
 				validateProxyUpstreamAddress(d.Host+": location "+loc.Match+" proxy_pass", loc.ProxyPass, &out)
 			}
+		}
+	}
+	return out
+}
+
+// throttleActions names the sites whose limit promises to slow them down. Such
+// configurations keep loading, but nothing is ever slowed (F73803).
+func throttleActions(cfg *Config) []string {
+	var out []string
+	for _, d := range cfg.Domains {
+		if d.Bandwidth.Enabled && d.Bandwidth.Action == "throttle" {
+			out = append(out, d.Host+`: bandwidth.action "throttle" does not slow the site down, it only sends alerts; use "block" to stop it at the limit, or "alert"`)
 		}
 	}
 	return out

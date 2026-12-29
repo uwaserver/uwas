@@ -1015,13 +1015,14 @@ func alertChannels(cfg config.AlertingConfig) []notify.Channel {
 		if err != nil {
 			host, port = cfg.EmailSMTP, "587"
 		}
-		out = append(out, notify.Channel{
-			Type: "email", Enabled: true,
-			Config: map[string]string{
-				"smtp_host": host, "smtp_port": port,
-				"from": cfg.EmailFrom, "to": cfg.EmailTo,
-			},
-		})
+		conf := map[string]string{
+			"smtp_host": host, "smtp_port": port,
+			"from": cfg.EmailFrom, "to": cfg.EmailTo,
+		}
+		if cfg.EmailUser != "" {
+			conf["smtp_user"], conf["smtp_pass"] = cfg.EmailUser, cfg.EmailPassword
+		}
+		out = append(out, notify.Channel{Type: "email", Enabled: true, Config: conf})
 	}
 	return out
 }

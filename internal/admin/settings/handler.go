@@ -166,7 +166,11 @@ func configuredChannels(cfg config.AlertingConfig) []notify.Channel {
 		if err != nil {
 			host, port = cfg.EmailSMTP, "587"
 		}
-		add("email", map[string]string{"smtp_host": host, "smtp_port": port, "from": cfg.EmailFrom, "to": cfg.EmailTo})
+		conf := map[string]string{"smtp_host": host, "smtp_port": port, "from": cfg.EmailFrom, "to": cfg.EmailTo}
+		if cfg.EmailUser != "" {
+			conf["smtp_user"], conf["smtp_pass"] = cfg.EmailUser, cfg.EmailPassword
+		}
+		add("email", conf)
 	}
 	return out
 }
@@ -310,6 +314,7 @@ func (h *Handler) NotifyPrefsGet(w http.ResponseWriter, r *http.Request) {
 	alerting.WebhookURL = maskSecret(alerting.WebhookURL)
 	alerting.SlackURL = maskSecret(alerting.SlackURL)
 	alerting.TelegramToken = maskSecret(alerting.TelegramToken)
+	alerting.EmailPassword = maskSecret(alerting.EmailPassword)
 	for i := range webhooks {
 		webhooks[i].Secret = maskSecret(webhooks[i].Secret)
 		webhooks[i].Headers = MaskWebhookHeaders(webhooks[i].Headers)
@@ -453,6 +458,9 @@ func (h *Handler) NotifyPrefsPut(w http.ResponseWriter, r *http.Request) {
 		if isMaskedSecretValue(req.Alerting.TelegramToken) {
 			req.Alerting.TelegramToken = g.Alerting.TelegramToken
 		}
+		if isMaskedSecretValue(req.Alerting.EmailPassword) {
+			req.Alerting.EmailPassword = g.Alerting.EmailPassword
+		}
 		g.Alerting = *req.Alerting
 	}
 	if req.Webhooks != nil {
@@ -549,6 +557,7 @@ func (h *Handler) ConfigExport(w http.ResponseWriter, r *http.Request) {
 	export.Global.Alerting.WebhookURL = ""
 	export.Global.Alerting.SlackURL = ""
 	export.Global.Alerting.TelegramToken = ""
+	export.Global.Alerting.EmailPassword = ""
 	export.Global.Backup.S3.AccessKey = ""
 	export.Global.Backup.S3.SecretKey = ""
 	export.Global.Backup.SFTP.Password = ""
@@ -694,7 +703,7 @@ var rawSecretKeys = []string{
 	"token", "access_key", "access_key_id", "webhook_secret",
 	// An incoming-webhook URL carries its credential in the path or query, like
 	// slack_url (F9820).
-	"webhook_url",
+	"webhook_url", "email_password",
 }
 
 func (h *Handler) ConfigRawGet(w http.ResponseWriter, r *http.Request) {
@@ -885,6 +894,8 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.alerting.email_smtp_host":  g.Alerting.EmailSMTP,
 		"global.alerting.email_from":       g.Alerting.EmailFrom,
 		"global.alerting.email_to":         g.Alerting.EmailTo,
+		"global.alerting.email_user":       g.Alerting.EmailUser,
+		"global.alerting.email_password":   maskSecret(g.Alerting.EmailPassword),
 		"global.backup.enabled":            g.Backup.Enabled,
 		"global.backup.provider":           g.Backup.Provider,
 		"global.backup.schedule":           backupScheduleShown(g.Backup),
@@ -1138,6 +1149,10 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 			g.Alerting.EmailFrom = sv
 		case "global.alerting.email_to":
 			g.Alerting.EmailTo = sv
+		case "global.alerting.email_user":
+			g.Alerting.EmailUser = sv
+		case "global.alerting.email_password":
+			g.Alerting.EmailPassword = sv
 
 		case "global.autoblock.enabled":
 			g.AutoBlock.Enabled = sv == "true"
@@ -2148,6 +2163,7 @@ func isSettingsSecretKey(key string) bool {
 		"global.alerting.webhook_url",
 		"global.alerting.slack_url",
 		"global.alerting.telegram_token",
+		"global.alerting.email_password",
 		"global.backup.s3.access_key",
 		"global.backup.s3.secret_key",
 		"global.backup.sftp.password",

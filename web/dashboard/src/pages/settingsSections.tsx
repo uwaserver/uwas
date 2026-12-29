@@ -175,6 +175,8 @@ export const SECTIONS: SectionDef[] = [
       { key: 'global.alerting.telegram_token', label: 'Telegram Bot Token', type: 'secret', placeholder: '123456789:ABCdefGHIjklMNOpqrSTUvwxYZ', help: 'Message @BotFather on Telegram → /newbot' },
       { key: 'global.alerting.telegram_chat_id', label: 'Telegram Chat ID', type: 'text', placeholder: '-1001234567890', help: 'Use @userinfobot or @getidsbot to find your chat ID' },
       { key: 'global.alerting.email_smtp_host', label: 'SMTP Host', type: 'text', placeholder: 'smtp.gmail.com:587' },
+      { key: 'global.alerting.email_user', label: 'SMTP Username', type: 'text', placeholder: 'alerts@example.com', help: 'Most providers need a login. Leave empty for a server that accepts mail without one.' },
+      { key: 'global.alerting.email_password', label: 'SMTP Password', type: 'secret', help: 'Gmail and others need an app password here, not the account password.' },
       { key: 'global.alerting.email_from', label: 'Email From', type: 'text', placeholder: 'alerts@example.com' },
       { key: 'global.alerting.email_to', label: 'Email To', type: 'text', placeholder: 'admin@example.com' },
     ],

@@ -228,7 +228,7 @@ One binary. Zero hassle.
 ### Security & Monitoring
 - **WAF** — SQL injection, XSS, shell, RCE detection
 - **Per-domain Rate Limiting** — Sharded token bucket per domain
-- **Bandwidth Limits** — Monthly/daily caps with throttle or block action
+- **Bandwidth Limits** — Monthly/daily caps that block the site or send alerts
 - **Webhook Events** — 12 event types plus a `test` event, HMAC-SHA256 signed, with retry
 - **Uptime Monitoring** — Per-domain health checks with alerting
 - **Analytics** — Per-domain traffic, referrer tracking, user agent breakdown
@@ -491,7 +491,7 @@ domains:
       enabled: true
       monthly_limit: 100GB
       daily_limit: 5GB
-      action: throttle  # or "block"
+      action: block  # or "alert"
     security:
       rate_limit:
         requests: 100
@@ -551,7 +551,7 @@ Request Flow:
         → Virtual Host Lookup
           → Per-domain (inline in handleRequest, not middleware):
             IP ACL → GeoIP → BasicAuth → CORS → Header Transform → WAF
-              → Bandwidth Check (throttle/block)
+              → Bandwidth Check (block)
               → Rewrite Engine (mod_rewrite compatible)
               → Cache Lookup (L1 memory + L2 disk)
                 → Handler:
@@ -578,7 +578,7 @@ internal/
   apps/                  → Standalone Node/Python/Ruby/Go/custom/Docker app supervision
   auth/                  → Multi-user RBAC (admin/reseller/user) + session + TOTP 2FA
   backup/                → Local/S3/SFTP backup + restore + scheduling
-  bandwidth/             → Per-domain bandwidth limits (throttle/block)
+  bandwidth/             → Per-domain bandwidth limits (block/alert)
   build/                 → Build metadata (version, commit, date) via ldflags
   cache/                 → L1 memory (256-shard LRU) + L2 disk cache + ESI
   cli/                   → CLI framework and commands

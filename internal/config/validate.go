@@ -484,8 +484,8 @@ func validateDomainShape(prefix string, d *Domain, partial bool, errs *[]string)
 		*errs = append(*errs, fmt.Sprintf("%s: php.pool must be \"shared\" or \"dedicated\", got %q", prefix, d.PHP.Pool))
 	}
 
-	// The bandwidth manager enforces only "block" and "throttle" (and treats an
-	// empty action as throttle), so an action spelled any other way, or a
+	// The bandwidth manager enforces only "block"; "throttle" (and an empty
+	// action) only reports, see throttleActions. An action spelled any other way, or a
 	// negative limit, was accepted and never enforced (F7801).
 	if d.Bandwidth.MonthlyLimit < 0 {
 		*errs = append(*errs, fmt.Sprintf("%s: bandwidth.monthly_limit must be >= 0", prefix))
@@ -496,7 +496,7 @@ func validateDomainShape(prefix string, d *Domain, partial bool, errs *[]string)
 	switch d.Bandwidth.Action {
 	case "", "block", "throttle", "alert":
 	default:
-		*errs = append(*errs, fmt.Sprintf("%s: invalid bandwidth.action %q (must be block, throttle or alert)", prefix, d.Bandwidth.Action))
+		*errs = append(*errs, fmt.Sprintf("%s: invalid bandwidth.action %q (must be block or alert)", prefix, d.Bandwidth.Action))
 	}
 
 	// Rewrite rules validation. The rule is judged by the same parser the

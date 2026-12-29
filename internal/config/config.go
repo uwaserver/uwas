@@ -82,6 +82,10 @@ type AlertingConfig struct {
 	EmailSMTP      string `yaml:"email_smtp"`
 	EmailFrom      string `yaml:"email_from"`
 	EmailTo        string `yaml:"email_to"`
+	// EmailUser and EmailPassword sign in to the SMTP server; without a user
+	// name the message is handed over without signing in.
+	EmailUser     string `yaml:"email_user,omitempty"`
+	EmailPassword string `yaml:"email_password,omitempty"`
 }
 
 // WebhookConfig is a single registered outbound webhook subscription.

@@ -305,7 +305,7 @@ type BandwidthConfig struct {
 	Enabled      bool     `yaml:"enabled,omitempty" json:"enabled,omitempty"`
 	MonthlyLimit ByteSize `yaml:"monthly_limit,omitempty" json:"monthly_limit,omitempty"`
 	DailyLimit   ByteSize `yaml:"daily_limit,omitempty" json:"daily_limit,omitempty"`
-	Action       string   `yaml:"action,omitempty" json:"action,omitempty"` // block | throttle | alert
+	Action       string   `yaml:"action,omitempty" json:"action,omitempty"` // block | alert; "throttle" is accepted and only alerts
 }
 
 // MarshalYAML produces clean YAML by omitting zero-value nested structs.
