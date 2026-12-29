@@ -938,7 +938,7 @@ func (s *Server) SetConfigPath(path string) {
 		s.backupMgr.SetDomainPaths(webRoot, domainsDir, roots)
 
 		// Wire Docker DB dump into backup
-		backup.SetDockerDumpFunc(func() (map[string][]byte, error) {
+		backup.SetDockerDumpFunc(func() (map[string]backup.DockerDump, error) {
 			containers, err := database.ListDockerDBs()
 			if err != nil {
 				// No docker binary is the host without containers; a daemon
@@ -948,7 +948,7 @@ func (s *Server) SetConfigPath(path string) {
 				}
 				return nil, err
 			}
-			dumps := make(map[string][]byte)
+			dumps := make(map[string]backup.DockerDump)
 			var failed []error
 			for _, c := range containers {
 				if c.Engine == database.EnginePostgreSQL {
@@ -963,13 +963,9 @@ func (s *Server) SetConfigPath(path string) {
 					continue
 				}
 				shortName := strings.TrimPrefix(c.Name, "uwas-db-")
-				dump, err := database.DockerDBExport(shortName, "--all-databases")
-				if err != nil {
-					s.logger.Warn("backup: docker dump failed", "container", c.Name, "error", err)
-					failed = append(failed, fmt.Errorf("%s: %w", c.Name, err))
-					continue
+				dumps[shortName] = func(w io.Writer) error {
+					return database.DockerDBExportTo(shortName, "--all-databases", w)
 				}
-				dumps[shortName] = []byte(dump)
 			}
 			return dumps, errors.Join(failed...)
 		})
@@ -1126,6 +1122,10 @@ func realIPTrustedFrom(cfg *config.Config) []string {
 	return append(trusted, cfg.Global.Cloudflare.IPRanges...)
 }
 
+// firewallRollbackFile keeps a firewall enable that still awaits the operator's
+// confirmation. Overridden in tests.
+var firewallRollbackFile = "/var/lib/uwas/firewall-rollback"
+
 // Start starts all listeners and blocks until shutdown.
 func (s *Server) Start() error {
 	workers := runtime.NumCPU()
@@ -1140,6 +1140,13 @@ func (s *Server) Start() error {
 		}
 	}
 	runtime.GOMAXPROCS(workers)
+
+	// Before anything that can fail or take long: the operator may be locked
+	// out until this runs (F73590).
+	if found, left := firewall.ResumeRollback(firewallRollbackFile); found {
+		s.logger.Warn("firewall was enabled but never confirmed; it is disabled unless confirmed in time",
+			"seconds_left", int(left.Seconds()))
+	}
 
 	// Apply sane timeout defaults to prevent resource exhaustion
 	s.applyTimeoutDefaults()

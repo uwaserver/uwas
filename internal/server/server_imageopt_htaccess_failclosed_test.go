@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/pkg/htaccess"
 )
 
 // TestImageOptVariantMustStayInDocRoot pins F261: the WebP/AVIF swap opens
@@ -54,7 +55,7 @@ func TestImageOptVariantMustStayInDocRoot(t *testing.T) {
 func TestHtaccessParseFailureFailsClosed(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("<Files \"secret.sql\">\nRequire all denied\n</Files>\n")
-	for i := 0; i < 205; i++ {
+	for i := 0; i < htaccess.MaxDirectives+5; i++ {
 		fmt.Fprintf(&b, "Header set X-Pad-%d \"1\"\n", i)
 	}
 	dir := t.TempDir()

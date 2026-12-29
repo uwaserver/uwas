@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +13,11 @@ import (
 
 // Condition represents a RewriteCond (evaluated before a RewriteRule).
 type Condition struct {
-	Variable   string         // e.g., "%{REQUEST_URI}", "%{HTTP_HOST}"
-	Pattern    *regexp.Regexp // regex pattern (nil for special tests)
-	Negated    bool           // "!" prefix
-	OrNext     bool           // [OR] flag — OR with next condition
-	TestType   string         // "", file test ("-f", "-d", "-l", "-s", "-x"), string ("=", "<", "<=", ">", ">=") or integer ("-eq", "-lt", "-le", "-gt", "-ge") comparison
+	Variable   string          // e.g., "%{REQUEST_URI}", "%{HTTP_HOST}"
+	Pattern    rxguard.Matcher // regex pattern (nil for special tests)
+	Negated    bool            // "!" prefix
+	OrNext     bool            // [OR] flag — OR with next condition
+	TestType   string          // "", file test ("-f", "-d", "-l", "-s", "-x"), string ("=", "<", "<=", ">", ">=") or integer ("-eq", "-lt", "-le", "-gt", "-ge") comparison
 	RawPattern string
 	NoCase     bool   // [NC] flag — case-insensitive pattern / comparison
 	Literal    string // right-hand side of a comparison
@@ -30,7 +29,7 @@ var condFlagNames = map[string]string{"ornext": "OR", "nocase": "NC", "novary": 
 // ParseCondition parses a RewriteCond from variable, pattern, and flags.
 func ParseCondition(variable, pattern, flags string) (*Condition, error) {
 	// Limit pattern length to prevent ReDoS (catastrophic backtracking)
-	if len(pattern) > 1024 {
+	if len(pattern) > maxPatternLength {
 		return nil, ErrPatternTooLong
 	}
 
@@ -107,7 +106,7 @@ func ParseCondition(variable, pattern, flags string) (*Condition, error) {
 	if c.NoCase {
 		pattern = "(?i)" + pattern
 	}
-	re, err := rxguard.Compile(pattern)
+	re, err := rxguard.CompilePCRE(pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +167,10 @@ func (c *Condition) evaluate(vars *Variables, ruleMatches, condMatches []string,
 			if maxValue > 0 && len(testValue) > maxValue {
 				return false, nil, false
 			}
-			matches := c.Pattern.FindStringSubmatch(testValue)
+			matches, decided := rxguard.Find(c.Pattern, testValue)
+			if !decided {
+				return false, nil, false
+			}
 			if matches != nil {
 				matched = true
 				captures = matches
@@ -243,6 +245,21 @@ type Variables struct {
 	TheRequest      string // "GET /path HTTP/1.1"
 	Proto           string // "HTTP/1.1"
 	Header          http.Header
+	Env             map[string]string // set by [E=VAR:VAL], read as %{ENV:VAR}
+}
+
+// setEnv applies one [E=...] flag, already expanded: "VAR:VAL", "VAR" or "!VAR"
+// (F73634).
+func (v *Variables) setEnv(s string) {
+	if name, ok := strings.CutPrefix(s, "!"); ok {
+		delete(v.Env, name)
+		return
+	}
+	name, val, _ := strings.Cut(s, ":")
+	if v.Env == nil {
+		v.Env = map[string]string{}
+	}
+	v.Env[name] = val
 }
 
 // Expand resolves a variable reference like %{REQUEST_URI} to its value.
@@ -257,6 +274,9 @@ func (v *Variables) Expand(s string) string {
 		if n := v.writeVarRef(&b, s, i); n > 0 {
 			i += n - 1
 			continue
+		}
+		if s[i] == '\\' && i+1 < len(s) {
+			i++ // an escaped character stands for itself (F73632)
 		}
 		b.WriteByte(s[i])
 	}
@@ -289,6 +309,9 @@ func (v *Variables) expandTestString(s string, ruleMatches, condMatches []string
 			}
 			i++ // an out-of-range backreference expands to empty
 			continue
+		}
+		if s[i] == '\\' && i+1 < len(s) {
+			i++ // "%{REQUEST_FILENAME}\.php": the dot itself (F73632)
 		}
 		b.WriteByte(s[i])
 	}
@@ -395,6 +418,13 @@ func (v *Variables) lookup(name string) string {
 		// keyed on it never matched (F2891).
 		if name, ok := strings.CutPrefix(strings.ToUpper(name), "HTTP:"); ok && name != "" {
 			return v.header(name)
+		}
+		if len(name) > 4 && strings.EqualFold(name[:4], "ENV:") {
+			val, ok := v.Env[name[4:]]
+			if !ok && name[4:] == "HTTPS" && v.HTTPS == "on" {
+				return "on" // mod_ssl's variable, absent over plain HTTP
+			}
+			return val
 		}
 		return ""
 	}

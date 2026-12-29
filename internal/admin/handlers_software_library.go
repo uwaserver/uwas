@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -626,22 +627,32 @@ func (s *Server) handleSoftwareDomainConnect(w http.ResponseWriter, r *http.Requ
 	fail := func(err error) {
 		s.recordAuditR(r, "software.domain.connect", inst.Name+" -> "+host+": "+err.Error(), false)
 	}
-	if err := s.attachSoftwareDomain(host, inst.HostPort); err != nil {
-		fail(err)
-		jsonError(w, err.Error(), http.StatusBadRequest)
-		return
+	// A domain that already forwards to this software, as one renamed on the
+	// Domains page by an older release does, is taken over as it is (F73611).
+	attached := s.softwareServedBy(host, inst.HostPort)
+	if !attached {
+		if err := s.attachSoftwareDomain(host, inst.HostPort); err != nil {
+			fail(err)
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	undoAttach := func() {
+		if !attached {
+			s.detachSoftwareDomain(host, inst.HostPort)
+		}
 	}
 	inst.Domain = host
 	if err := updateSoftwareComposeDomain(inst); err != nil {
 		fail(err)
-		s.detachSoftwareDomain(host, inst.HostPort)
+		undoAttach()
 		inst.Domain = oldDomain
 		jsonError(w, "update compose domain: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err := saveSoftwareInstance(inst); err != nil {
 		fail(err)
-		s.detachSoftwareDomain(host, inst.HostPort)
+		undoAttach()
 		inst.Domain = oldDomain
 		if rollbackErr := updateSoftwareComposeDomain(inst); rollbackErr != nil {
 			s.logger.Error("software domain connect: save failed and rollback also failed",
@@ -843,6 +854,60 @@ func (s *Server) softwareDomainExists(host string) bool {
 	return false
 }
 
+// softwareServedBy reports whether host is a proxy site whose only upstream is
+// the software listening on hostPort.
+func (s *Server) softwareServedBy(host string, hostPort int) bool {
+	upstream := fmt.Sprintf("http://127.0.0.1:%d", hostPort)
+	s.configMu.RLock()
+	defer s.configMu.RUnlock()
+	for _, d := range s.config.Domains {
+		if strings.EqualFold(d.Host, host) {
+			return d.Type == "proxy" && len(d.Proxy.Upstreams) == 1 && d.Proxy.Upstreams[0].Address == upstream
+		}
+	}
+	return false
+}
+
+// RenameSoftwareDomain follows a domain renamed on the Domains page in the
+// software it belongs to. With the old name kept there, the software could not
+// be reconnected ("already exists"), and disconnecting or deleting it left the
+// domain behind (F73611).
+func (d *domainDeps) RenameSoftwareDomain(from, to string) error {
+	s := d.s
+	softwareDomainMu.Lock()
+	defer softwareDomainMu.Unlock()
+	items, err := listSoftwareInstances()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, inst := range items {
+		if !strings.EqualFold(inst.Domain, from) || !s.softwareServedBy(to, inst.HostPort) {
+			continue
+		}
+		inst.Domain = to
+		if err := updateSoftwareComposeDomain(inst); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", inst.Name, err))
+		}
+		if err := saveSoftwareInstance(inst); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", inst.Name, err))
+			continue
+		}
+		// Not awaited: it can take as long as the container needs to stop.
+		s.logger.SafeGo("software.rename."+inst.Name, func() {
+			// Not while it is being backed up, nor after it was deleted.
+			defer lockSoftware(inst.Name)()
+			if cur, err := loadSoftwareInstance(inst.Name); err != nil || cur.Domain != to {
+				return
+			}
+			if err := recreateForSoftwareDomain(inst); err != nil {
+				s.logger.Error("software keeps its old domain until it is started again", "name", inst.Name, "domain", to, "error", err)
+			}
+		})
+	}
+	return errors.Join(errs...)
+}
+
 func (s *Server) detachSoftwareDomain(host string, hostPort int) {
 	host = normalizeDomainHostname(host)
 	if host == "" || hostPort == 0 {
@@ -850,13 +915,13 @@ func (s *Server) detachSoftwareDomain(host string, hostPort int) {
 	}
 	upstream := fmt.Sprintf("http://127.0.0.1:%d", hostPort)
 	s.configMu.Lock()
-	idx := -1
+	idx, storedHost := -1, ""
 	for i, d := range s.config.Domains {
 		if !strings.EqualFold(d.Host, host) || d.Type != "proxy" || len(d.Proxy.Upstreams) != 1 {
 			continue
 		}
 		if d.Proxy.Upstreams[0].Address == upstream {
-			idx = i
+			idx, storedHost = i, d.Host
 			break
 		}
 	}
@@ -866,5 +931,8 @@ func (s *Server) detachSoftwareDomain(host string, hostPort int) {
 	s.configMu.Unlock()
 	if idx >= 0 {
 		s.notifyDomainChange()
+		// Saving only writes the domains that are left; with its file still
+		// there the domain came back at the next start (F73610).
+		s.removeDomainFile(storedHost)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -14,9 +15,20 @@ import (
 
 var (
 	runtimeGOOS    = runtime.GOOS
-	execCommandFn  = exec.Command
+	execCommandFn  = execUntranslated
 	execLookPathFn = exec.LookPath
 )
+
+// execUntranslated is exec.Command with messages in English. ufw translates its
+// output and a service inherits the system locale: with LANG=tr_TR.UTF-8 and the
+// Turkish language pack an active firewall says "Durum: etkin" and was shown as
+// inactive (F73591).
+// LANGUAGE is cleared because gettext prefers it to LC_ALL.
+func execUntranslated(name string, arg ...string) *exec.Cmd {
+	cmd := exec.Command(name, arg...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=")
+	return cmd
+}
 
 // rulesMu serializes this process's firewall rule changes. MoveRule and
 // DeduplicateRules delete by the rule numbers `ufw status` showed a moment

@@ -88,6 +88,7 @@ type apacheVHost struct {
 	php          bool          // a PHP handler is configured (F41000)
 	phpFPM       string        // FPM address from SetHandler "proxy:...fcgi" (F41000)
 	excluded     []apacheProxy // "ProxyPass /path !"; target holds the line (F72812)
+	websocket    bool          // the whole-site proxy passes WebSockets on (F73637)
 }
 
 type apacheProxy struct {
@@ -332,6 +333,10 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		if strings.HasPrefix(lower, "sslcertificatekeyfile") {
 			current.sslKeyFile = extractApacheValue(line)
 		}
+		// The other usual form: RewriteCond %{HTTP:Upgrade}, RewriteRule ws://… [P].
+		if strings.HasPrefix(lower, "rewriterule ") && (strings.Contains(lower, "ws://") || strings.Contains(lower, "wss://")) {
+			current.websocket = true
+		}
 		if strings.HasPrefix(lower, "proxypass ") && !strings.HasPrefix(lower, "proxypassreverse") {
 			parts := splitApacheArgs(line)
 			// Inside <Location /path> the path is the section's (F73339).
@@ -346,6 +351,11 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 			if len(parts) >= 3 && parts[2] != "!" {
 				p := apacheProxy{path: parts[1], target: parts[2]}
 				if p.path == "/" {
+					// Without it the proxied site's WebSockets were refused (F73637).
+					current.websocket = current.websocket || slices.ContainsFunc(parts[3:], func(o string) bool {
+						name, val, _ := strings.Cut(strings.ToLower(o), "=")
+						return name == "upgrade" && val != "" && val != "none"
+					})
 					current.proxyPass = append(current.proxyPass, p)
 				} else {
 					current.locations = append(current.locations, p)
@@ -408,6 +418,7 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 		m.warnings = append(m.warnings, vh.warnings...)
 		m.notes = append(m.notes, vh.notes...)
 		m.php = m.php || vh.php
+		m.websocket = m.websocket || vh.websocket
 		if m.phpFPM == "" {
 			m.phpFPM = vh.phpFPM
 		}
@@ -664,6 +675,9 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 		// Proxy config
 		if hasProxy {
 			b.WriteString("    proxy:\n")
+			if vh.websocket {
+				b.WriteString("      websocket: true\n")
+			}
 			b.WriteString("      upstreams:\n")
 			for _, p := range vh.proxyPass {
 				b.WriteString(fmt.Sprintf("        - address: %s\n", nginxmigrate.YAMLScalar(p.target)))

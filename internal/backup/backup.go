@@ -400,22 +400,9 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 				incomplete("not all Docker databases are included", dockerErr)
 			}
 			for name, dump := range dockerDumps {
-				if len(dump) == 0 {
-					continue
+				if err := m.addDockerDump(tw, spoolDir, name, dump, incomplete); err != nil {
+					return err
 				}
-				hdr := &tar.Header{
-					Name:    "databases/docker-" + name + ".sql",
-					Size:    int64(len(dump)),
-					Mode:    0644,
-					ModTime: time.Now(),
-				}
-				if err := tw.WriteHeader(hdr); err != nil {
-					return fmt.Errorf("write docker DB dump tar header: %w", err)
-				}
-				if _, err := tw.Write(dump); err != nil {
-					return fmt.Errorf("write docker DB dump to tar: %w", err)
-				}
-				m.logger.Info("backup: docker DB dumped", "container", name, "size", len(dump))
 			}
 		}
 		return nil
@@ -1629,12 +1616,7 @@ func dumpSiteDatabase(container, dbName string, out *os.File) error {
 	if container == "" {
 		return dumpDatabaseFunc(dbName, out)
 	}
-	dump, err := database.DockerDBExport(container, dbName)
-	if err != nil {
-		return err
-	}
-	_, err = out.WriteString(dump)
-	return err
+	return database.DockerDBExportTo(container, dbName, out)
 }
 
 func dumpDatabaseReal(dbName string, out *os.File) error {
@@ -1726,17 +1708,42 @@ func (m *BackupManager) acceptReducedDump(err error, notes *[]string) error {
 	return nil
 }
 
+// addDockerDump archives one container's dump. A dump that fails is reported
+// through incomplete; only a failed write to the archive is an error.
+func (m *BackupManager) addDockerDump(tw *tar.Writer, dir, name string, dump DockerDump, incomplete func(string, error)) error {
+	out, err := newSpool(dir)
+	if err == nil {
+		defer out.discard()
+		err = dump(out.File)
+	}
+	if err != nil {
+		m.logger.Warn("backup: docker dump failed", "container", name, "error", err)
+		incomplete("not all Docker databases are included", fmt.Errorf("%s: %w", name, err))
+		return nil
+	}
+	if err := out.addToTar(tw, "databases/docker-"+name+".sql"); err != nil {
+		return fmt.Errorf("write docker DB dump to tar: %w", err)
+	}
+	m.logger.Info("backup: docker DB dumped", "container", name)
+	return nil
+}
+
 // dumpAllDatabasesFunc is the function used to dump all databases.
 // It can be overridden in tests.
 var dumpAllDatabasesFunc = dumpAllDatabasesReal
 
 // dockerDumpFn dumps all Docker container databases. Set by server.go at init.
-// Returns map[containerName]sqlDump, and a non-nil error when any container
-// could not be listed or dumped (the map then holds the dumps that succeeded).
-var dockerDumpFn func() (map[string][]byte, error)
+// It returns one dump per container name, to be written one at a time, and a
+// non-nil error when a container could not be listed or is not running (the map
+// then holds the others).
+var dockerDumpFn func() (map[string]DockerDump, error)
+
+// DockerDump writes the SQL dump of one container's databases to w. It is not
+// held in memory: a database can outgrow it (F73612).
+type DockerDump func(w io.Writer) error
 
 // SetDockerDumpFunc sets the function that dumps Docker container databases.
-func SetDockerDumpFunc(fn func() (map[string][]byte, error)) {
+func SetDockerDumpFunc(fn func() (map[string]DockerDump, error)) {
 	dockerDumpFn = fn
 }
 

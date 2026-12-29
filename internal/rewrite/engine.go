@@ -95,6 +95,15 @@ func (e *Engine) MightMatch(uri string) bool {
 // Process evaluates all rules against the request URI.
 // Uses a wall-clock timeout to prevent ReDoS from malicious regexes.
 func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
+	return e.ProcessDir("", uri, queryString, vars)
+}
+
+// ProcessDir is Process for the rules of a directory's .htaccess: dir is the URL
+// path of the directory, ending in "/", and uri the path below it. The URI of a
+// Modified result is absolute. Every rule sees what the rules before it made of
+// the path, without dir, as in Apache; the request's own path stays
+// REQUEST_URI (F73635).
+func (e *Engine) ProcessDir(dir, uri, queryString string, vars *Variables) *Result {
 	result := &Result{
 		URI:   uri,
 		Query: queryString,
@@ -121,7 +130,10 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 			// Match the rule pattern against the current URI first, as
 			// Apache does: a condition's TestString may use its $N
 			// captures (F68000).
-			matched, ruleCaptures := rule.Match(result.URI)
+			matched, ruleCaptures, decided := rule.match(strings.TrimPrefix(result.URI, dir))
+			if !decided {
+				return e.overload(result) // over the work allowance of one match (F73526)
+			}
 			if !matched {
 				if rule.Flags.Chain {
 					i = e.skipChain(i)
@@ -140,6 +152,12 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 					i = e.skipChain(i)
 				}
 				continue
+			}
+
+			for _, env := range rule.Flags.EnvVars {
+				if val, _, ok := rule.expand(env, ruleCaptures, condCaptures, vars, maxRewriteString, nil); ok {
+					vars.setEnv(val)
+				}
 			}
 
 			// Apply substitution
@@ -190,12 +208,22 @@ func (e *Engine) Process(uri, queryString string, vars *Variables) *Result {
 				if len(result.Query) > maxRewriteString {
 					return e.overload(result)
 				}
+				// A file-system path below the document root stands for its URL,
+				// as in the usual "%{REQUEST_FILENAME}.webp" (F73633).
+				if root := strings.TrimRight(vars.DocumentRoot, "/"); root != "" && strings.HasPrefix(newURI, root+"/") {
+					newURI = newURI[len(root):]
+				}
+				if dir != "" && !strings.HasPrefix(newURI, "/") && !strings.Contains(newURI, "://") {
+					newURI = dir + newURI
+				}
 				result.URI = newURI
 				changed = true
 				result.Modified = true
 
 				// Update variables for subsequent rules
-				vars.RequestURI = newURI
+				if dir == "" {
+					vars.RequestURI = newURI
+				}
 				vars.QueryString = result.Query
 				// REQUEST_FILENAME names the file the rewritten URI maps to;
 				// left alone, a later "!-f" condition tested the original
@@ -368,7 +396,14 @@ func BuildVariables(r *http.Request, docRoot, resolvedPath string, isHTTPS bool)
 		}
 	}
 
-	theRequest := r.Method + " " + r.URL.RequestURI() + " " + r.Proto
+	// The line the browser sent, whatever a rewrite made of the path since: the
+	// usual rule that takes "/public/" out of an address redirected for ever,
+	// because it saw the path the rules above it had put there (F73636).
+	target := r.URL.RequestURI()
+	if strings.HasPrefix(r.RequestURI, "/") {
+		target = r.RequestURI
+	}
+	theRequest := r.Method + " " + target + " " + r.Proto
 
 	host := r.Host
 	if idx := strings.LastIndex(host, ":"); idx != -1 && !strings.HasSuffix(host, "]") {

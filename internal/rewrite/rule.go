@@ -11,11 +11,16 @@ import (
 )
 
 // ErrPatternTooLong is returned when a rewrite rule pattern exceeds the maximum allowed length.
-var ErrPatternTooLong = errors.New("rewrite pattern exceeds maximum length of 1024 characters")
+var ErrPatternTooLong = errors.New("rewrite pattern exceeds maximum length of 8192 characters")
+
+// maxPatternLength is as long as Apache's config lines. The cost of a pattern is
+// bounded by rxguard; at 1024 the bad-bot lists of the usual firewall rules were
+// refused, and with them, being [F] rules, the whole site (F73631).
+const maxPatternLength = 8192
 
 // Rule represents a URL rewrite rule (analogous to Apache's RewriteRule).
 type Rule struct {
-	Pattern    *regexp.Regexp
+	Pattern    rxguard.Matcher
 	Target     string
 	Flags      Flags
 	Conditions []Condition
@@ -30,25 +35,26 @@ type Rule struct {
 
 // Flags represents parsed RewriteRule flags like [L,R=301,QSA,NC].
 type Flags struct {
-	Last           bool   // [L] — stop processing after match
-	Redirect       int    // [R=301] — redirect with status code (0 = no redirect)
-	QSAppend       bool   // [QSA] — append query string
-	QSDiscard      bool   // [QSD] — discard the incoming query string
-	NoCase         bool   // [NC] — case-insensitive match
-	Forbidden      bool   // [F] — return 403
-	Gone           bool   // [G] — return 410
-	Chain          bool   // [C] — chain with next rule
-	Skip           int    // [S=N] — skip N rules
-	PassThrough    bool   // [PT] — pass through to next handler
-	NoEscape       bool   // [NE] — don't escape special chars
-	EnvironmentVar string // [E=VAR:VAL]
-	Status         int    // [R=404] — error status that ends the request (0 = none)
+	Last           bool     // [L] — stop processing after match
+	Redirect       int      // [R=301] — redirect with status code (0 = no redirect)
+	QSAppend       bool     // [QSA] — append query string
+	QSDiscard      bool     // [QSD] — discard the incoming query string
+	NoCase         bool     // [NC] — case-insensitive match
+	Forbidden      bool     // [F] — return 403
+	Gone           bool     // [G] — return 410
+	Chain          bool     // [C] — chain with next rule
+	Skip           int      // [S=N] — skip N rules
+	PassThrough    bool     // [PT] — pass through to next handler
+	NoEscape       bool     // [NE] — don't escape special chars
+	EnvironmentVar string   // [E=VAR:VAL]
+	EnvVars        []string // every [E=...] of the rule
+	Status         int      // [R=404] — error status that ends the request (0 = none)
 }
 
 // ParseRule parses a rewrite rule from pattern, target, and optional flags string.
 func ParseRule(pattern, target, flagStr string) (*Rule, error) {
 	// Limit pattern length to prevent ReDoS (catastrophic backtracking)
-	if len(pattern) > 1024 {
+	if len(pattern) > maxPatternLength {
 		return nil, ErrPatternTooLong
 	}
 
@@ -62,16 +68,17 @@ func ParseRule(pattern, target, flagStr string) (*Rule, error) {
 		opts = "(?i)"
 	}
 
-	re, err := rxguard.Compile(opts + expr)
+	var re rxguard.Matcher
 	var without, alt *regexp.Regexp
-	if err != nil {
+	if plain, err := rxguard.Compile(opts + expr); err == nil {
+		re = plain
+	} else if rest, w, a, ok := splitLeadingNegLookahead(opts, expr); ok {
 		// A leading negative lookahead is the common PCRE idiom RE2 lacks
 		// ("^(?!index\\.php$).*\\.php$"). A rule that cannot be compiled is
 		// dropped, and a dropped [F] guard serves what it was blocking.
-		var ok bool
-		if re, without, alt, ok = splitLeadingNegLookahead(opts, expr); !ok {
-			return nil, err
-		}
+		re, without, alt = rest, w, a
+	} else if re, err = rxguard.CompilePCRE(opts + expr); err != nil {
+		return nil, err
 	}
 
 	return &Rule{
@@ -259,6 +266,7 @@ func ParseFlags(s string) Flags {
 			}
 		case strings.HasPrefix(upper, "E="):
 			f.EnvironmentVar = part[2:]
+			f.EnvVars = append(f.EnvVars, part[2:])
 		}
 	}
 	return f
@@ -280,27 +288,37 @@ func redirectStatus(code int) int {
 // once read only Pattern and Negated, so a negated rule whose pattern also
 // carries a Without veto was said not to match where Match said it did, and the
 // server then skipped Process, [F] guard and all (F16600).
+// A match that was given up counts as one, for Process to look at (F73526).
 func (r *Rule) matchesURI(uri string) bool {
-	hit := (r.Pattern.MatchString(uri) && (r.Without == nil || !r.Without.MatchString(uri))) ||
-		(r.Alt != nil && r.Alt.MatchString(uri))
-	return hit != r.Negated
+	matched, _, decided := r.match(uri)
+	return matched || !decided
 }
 
 // Match tests if the rule matches the given URI and returns backreferences.
 func (r *Rule) Match(uri string) (bool, []string) {
+	matched, captures, _ := r.match(uri)
+	return matched, captures
+}
+
+// match is Match that also reports whether the pattern came to an answer; it is
+// false when matching uri took more work than allowed (F73526).
+func (r *Rule) match(uri string) (matched bool, captures []string, decided bool) {
+	matches, decided := rxguard.Find(r.Pattern, uri)
+	if !decided {
+		return false, nil, false
+	}
+	hit := matches != nil && (r.Without == nil || !r.Without.MatchString(uri))
+	if !hit && r.Alt != nil {
+		matches = r.Alt.FindStringSubmatch(uri)
+		hit = matches != nil
+	}
 	if r.Negated {
-		return r.matchesURI(uri), nil
+		return !hit, nil, true
 	}
-	matches := r.Pattern.FindStringSubmatch(uri)
-	if matches != nil && (r.Without == nil || !r.Without.MatchString(uri)) {
-		return true, matches
+	if !hit {
+		return false, nil, true
 	}
-	if r.Alt != nil {
-		if altMatches := r.Alt.FindStringSubmatch(uri); altMatches != nil {
-			return true, altMatches
-		}
-	}
-	return false, nil
+	return true, matches, true
 }
 
 // Apply substitutes backreferences ($1.. for the rule, %1.. for conditions) in
@@ -366,6 +384,10 @@ func (r *Rule) expand(target string, ruleMatches, condMatches []string, vars *Va
 			}
 			i++ // consume the digit (an out-of-range backref expands to empty)
 			continue
+		}
+		if c == '\\' && i+1 < len(target) {
+			i++ // Apache: the next character as it is (F73632)
+			c = target[i]
 		}
 		if c == '?' && query < 0 {
 			query = b.Len()

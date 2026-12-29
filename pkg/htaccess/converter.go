@@ -1481,7 +1481,7 @@ func MatchRedirect(rule RedirectRule, urlPath string) (location string, status i
 		status = 302
 	}
 	if rule.IsRegex {
-		re, err := rxguard.Compile(rule.Pattern)
+		re, err := rxguard.CompilePCRE(rule.Pattern)
 		if err != nil {
 			// An uncompilable pattern is operator config to fix; skipping
 			// the rule fails closed without taking the whole site down
@@ -1613,7 +1613,7 @@ func filesBlockMatchesStrict(block FilesMatchBlock, filename string) bool {
 		ok, err := path.Match(block.Pattern, filename)
 		return err == nil && ok
 	}
-	re, err := rxguard.Compile(block.Pattern)
+	re, err := rxguard.CompilePCRE(block.Pattern)
 	return err == nil && re.MatchString(filename)
 }
 
@@ -1673,11 +1673,12 @@ func filesBlockMatches(block FilesMatchBlock, filename string) bool {
 		ok, err := path.Match(block.Pattern, filename)
 		return err == nil && ok
 	}
-	re, err := rxguard.Compile(block.Pattern)
+	re, err := rxguard.CompilePCRE(block.Pattern)
 	if err != nil {
 		return true
 	}
-	return re.MatchString(filename)
+	sub, decided := rxguard.Find(re, filename)
+	return sub != nil || !decided // given up: as one that does not compile (F73526)
 }
 
 // directivesDeny reports whether ds carries a deny directive, descending into

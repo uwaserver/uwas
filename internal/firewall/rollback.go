@@ -1,6 +1,8 @@
 package firewall
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +20,105 @@ var (
 	rbMu       sync.Mutex
 	rbTimer    *time.Timer
 	rbDeadline time.Time
+
+	// rbGen changes with every new, confirmed or cancelled rollback, so one
+	// that is already running notices that it is no longer wanted.
+	rbGen int
+
+	// rbStatePath holds the deadline (unix nanoseconds) of an unconfirmed
+	// enable, so a rollback outlives this process: ufw stays enabled across a
+	// UWAS restart, a crash, a self-update or a reboot, the timer does not
+	// (F73590). Empty, for no file, until ResumeRollback names it.
+	rbStatePath string
+
+	// rbRetryDelay is the wait before a failed `ufw disable` is tried again.
+	rbRetryDelay = 10 * time.Second
 )
+
+// maxRollbackResume bounds the wait taken from a saved deadline: after the
+// clock was set back it would lie arbitrarily far ahead.
+const maxRollbackResume = 10 * time.Minute
+
+// ResumeRollback makes path the place where a pending rollback is kept and
+// picks up the one an earlier process left there: overdue, the firewall is
+// disabled before it returns; otherwise that is scheduled for the time left.
+// It reports whether there was one and how long it still has.
+func ResumeRollback(path string) (found bool, left time.Duration) {
+	rbMu.Lock()
+	rbStatePath = path
+	data, err := os.ReadFile(path)
+	if err != nil {
+		rbMu.Unlock()
+		return false, 0
+	}
+	// An unreadable deadline still means "enabled, never confirmed".
+	if ns, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64); err == nil {
+		left = min(max(time.Until(time.Unix(0, ns)), 0), maxRollbackResume)
+	}
+	rbGen++
+	gen := rbGen
+	if left > 0 {
+		armRollbackLocked(gen, left)
+	}
+	rbMu.Unlock()
+	if left == 0 {
+		rollBack(gen)
+	}
+	return true, left
+}
+
+// armRollbackLocked schedules rollBack(gen). The caller holds rbMu.
+func armRollbackLocked(gen int, after time.Duration) {
+	rbDeadline = time.Now().Add(after)
+	rbTimer = time.AfterFunc(after, func() {
+		rbMu.Lock()
+		if rbGen != gen {
+			rbMu.Unlock()
+			return
+		}
+		rbTimer = nil
+		rbDeadline = time.Time{}
+		rbMu.Unlock()
+		rollBack(gen)
+	})
+}
+
+// rollBack disables the firewall and forgets the saved rollback. When ufw
+// fails (another process holds its lock) it is tried again until it works or
+// the operator confirms or disables the firewall.
+func rollBack(gen int) {
+	err := execCommandFn("ufw", "disable").Run()
+	rbMu.Lock()
+	defer rbMu.Unlock()
+	if rbGen != gen {
+		return
+	}
+	if err != nil {
+		armRollbackLocked(gen, rbRetryDelay)
+		return
+	}
+	saveRollbackLocked(time.Time{})
+}
+
+// saveRollbackLocked records the deadline of the pending rollback; zero means
+// there is none. Best effort: the timer works without it. It is synced because
+// a power cycle is what a locked-out operator tries first.
+func saveRollbackLocked(deadline time.Time) {
+	if rbStatePath == "" {
+		return
+	}
+	if deadline.IsZero() {
+		_ = os.Remove(rbStatePath)
+		return
+	}
+	f, err := os.OpenFile(rbStatePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString(strconv.FormatInt(deadline.UnixNano(), 10))
+	_ = f.Sync()
+	_ = f.Close()
+}
 
 // EnableWithRollback allows allowPorts (best effort — an already-present or
 // invalid rule is not fatal), enables the firewall, then schedules an automatic
@@ -55,7 +155,16 @@ func EnableWithRollback(within time.Duration, allowPorts []string) error {
 	_ = execCommandFn("ufw", "default", "allow", "outgoing").Run()
 	_ = EnsureDefaultDenyAtBottom()
 
+	if within > 0 {
+		// Before ufw starts to deny, so a crash right after it is covered.
+		rbMu.Lock()
+		saveRollbackLocked(time.Now().Add(within))
+		rbMu.Unlock()
+	}
 	if err := Enable(); err != nil {
+		rbMu.Lock()
+		saveRollbackLocked(rbDeadline) // an earlier enable's, if still pending
+		rbMu.Unlock()
 		return err
 	}
 
@@ -66,7 +175,10 @@ func EnableWithRollback(within time.Duration, allowPorts []string) error {
 		if rbTimer != nil {
 			rbTimer.Stop()
 		}
+		rbGen++
+		gen := rbGen
 		rbDeadline = time.Now().Add(within)
+		saveRollbackLocked(rbDeadline)
 		var t *time.Timer
 		t = time.AfterFunc(within, func() {
 			// A fired timer whose callback has not yet taken rbMu may already
@@ -80,7 +192,7 @@ func EnableWithRollback(within time.Duration, allowPorts []string) error {
 			rbTimer = nil
 			rbDeadline = time.Time{}
 			rbMu.Unlock()
-			_ = execCommandFn("ufw", "disable").Run()
+			rollBack(gen)
 		})
 		rbTimer = t
 		rbMu.Unlock()
@@ -102,6 +214,8 @@ func ConfirmEnable() bool {
 	rbTimer.Stop()
 	rbTimer = nil
 	rbDeadline = time.Time{}
+	rbGen++
+	saveRollbackLocked(time.Time{})
 	return true
 }
 
@@ -115,6 +229,8 @@ func cancelRollback() {
 		rbTimer = nil
 	}
 	rbDeadline = time.Time{}
+	rbGen++
+	saveRollbackLocked(time.Time{})
 	rbMu.Unlock()
 }
 

@@ -56,6 +56,9 @@ const runtimeColor: Record<AppRuntime, string> = {
   custom: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
 };
 
+// `starting`: a start is in progress, such as an image being pulled or built.
+type AppCard = AppInstance & { starting?: boolean };
+
 const runtimeOptions: AppRuntime[] = ['node', 'python', 'ruby', 'go', 'docker', 'custom'];
 
 interface CreateForm {
@@ -187,7 +190,7 @@ function formatBytes(n: number): string {
 
 export default function Apps() {
   const { confirmAction } = useConfirm();
-  const [apps, setApps] = useState<AppInstance[]>([]);
+  const [apps, setApps] = useState<AppCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -222,7 +225,12 @@ export default function Apps() {
     webhook_secret: '',
     branch_filter: '',
   });
-  const [deployRunning, setDeployRunning] = useState(false);
+  // The apps being deployed. A deploy goes on when its dialog is closed, and its
+  // log and result belong to that app's dialog only (F73614).
+  const [deployingApps, setDeployingApps] = useState<string[]>([]);
+  const deployRunning = deployFor !== null && deployingApps.includes(deployFor);
+  const deployForRef = useRef<string | null>(null);
+  useEffect(() => { deployForRef.current = deployFor; }, [deployFor]);
   const [deployResult, setDeployResult] = useState<AppDeployResult | null>(null);
   const [deployLiveLog, setDeployLiveLog] = useState('');
   const deployLogRef = useRef<HTMLPreElement | null>(null);
@@ -715,6 +723,8 @@ export default function Apps() {
 
   const runDeploy = async () => {
     if (!deployFor) return;
+    const name = deployFor;
+    const shown = () => deployForRef.current === name;
     if (!deployForm.git_url.trim()) {
       setStatus({ ok: false, message: 'Git URL is required' });
       return;
@@ -722,7 +732,7 @@ export default function Apps() {
     // Emptied means "not the stored value", which needs the form to have been
     // filled from the stored settings (F73207).
     const optional = (v: string) => v.trim() || (deployPrefilled ? '' : undefined);
-    setDeployRunning(true);
+    setDeployingApps(prev => [...prev, name]);
     setDeployResult(null);
     setDeployLiveLog('');
     addDebugLog({
@@ -749,10 +759,12 @@ export default function Apps() {
           ssh_key_path: deployForm.ssh_key_path.trim() || undefined,
           git_token: deployForm.git_token.trim() || undefined,
         },
-        chunk => setDeployLiveLog(prev => prev + chunk),
+        chunk => { if (shown()) setDeployLiveLog(prev => prev + chunk); },
       );
-      setDeployResult(r);
-      if (r.log) setDeployLiveLog(r.log);
+      if (shown()) {
+        setDeployResult(r);
+        if (r.log) setDeployLiveLog(r.log);
+      }
       if (r.ok) {
         addDebugLog({
           level: 'success',
@@ -764,10 +776,12 @@ export default function Apps() {
           ok: true,
           message: `Deployed ${deployFor}${r.commit_sha ? ` @ ${r.commit_sha.slice(0, 7)}` : ''}`,
         });
-        setDeployFor(null);
-        setDeployResult(null);
-        setDeployLiveLog('');
-        setDeployKeyResult(null);
+        if (shown()) {
+          setDeployFor(null);
+          setDeployResult(null);
+          setDeployLiveLog('');
+          setDeployKeyResult(null);
+        }
         await load();
       } else {
         addDebugLog({
@@ -778,7 +792,9 @@ export default function Apps() {
         });
         setStatus({
           ok: false,
-          message: r.error || 'Deploy failed (see log in modal)',
+          message: shown()
+            ? r.error || 'Deploy failed (see log in modal)'
+            : `Deploy of ${name} failed: ${r.error || 'see its log'}`,
         });
       }
     } catch (e) {
@@ -790,7 +806,7 @@ export default function Apps() {
       });
       setStatusErr(e);
     } finally {
-      setDeployRunning(false);
+      setDeployingApps(prev => prev.filter(n => n !== name));
     }
   };
 
@@ -1305,6 +1321,13 @@ export default function Apps() {
                       <span className="text-[10px] inline-flex items-center gap-1 rounded-full bg-green-500/15 border border-green-500/30 px-2 py-0.5 text-green-400">
                         <Circle size={6} className="fill-green-400 stroke-none" /> running
                       </span>
+                    ) : app.starting ? (
+                      <span
+                        className="text-[10px] inline-flex items-center gap-1 rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-blue-400"
+                        title="The app is being started. A Docker app may be pulling or building its image."
+                      >
+                        <RefreshCw size={8} className="animate-spin" /> starting
+                      </span>
                     ) : app.crashloop_gave_up ? (
                       <span
                         className="text-[10px] inline-flex items-center gap-1 rounded-full bg-orange-500/15 border border-orange-500/40 px-2 py-0.5 text-orange-400"
@@ -1383,7 +1406,7 @@ export default function Apps() {
               )}
 
               <div className="flex items-center gap-1 pt-1">
-                {app.running ? (
+                {app.running || app.starting ? (
                   <button
                     onClick={() => doAction(app.name, 'stop')}
                     disabled={busyName === app.name}

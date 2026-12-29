@@ -301,7 +301,9 @@ export default function Users() {
             <p className="text-xs text-muted-foreground mb-2">Quick connect:</p>
             <div className="space-y-1.5">
               {(() => {
-                const host = created.server_ip || 'your-server-ip';
+                const ip = created.server_ip || 'your-server-ip';
+                // Unbracketed, sftp takes an IPv6 address for host:path (F73594).
+                const host = ip.includes(':') ? `[${ip}]` : ip;
                 const cmd = `sftp ${created.port && created.port !== '22' ? `-P ${created.port} ` : ''}${created.username}@${host}`;
                 return (
                   <div className="flex items-center gap-2">

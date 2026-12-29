@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Domain health: a site that used to be an app proxy is no longer reported down when the app is stopped (F73575).
 - Software library: refused and failed domain changes are in the audit log (F73571), and the additional ports of a stopped app are not offered to new software (F73576).
 - Site backup and clone of a WordPress whose database is in a UWAS container use that container; the host's own server was asked, which failed or delivered another site's database of the same name (F73550, F73551). A database on a server UWAS cannot reach answers 422; every address of this machine counts as its own server (F73561).
-- Backup, restore, clone and migration no longer hold a native MySQL/MariaDB dump in memory (F73552), and a dump over 2 GB can be restored (F73553). Dumps of database containers still go through memory.
+- Backup, restore, clone and migration no longer hold a native MySQL/MariaDB dump in memory (F73552), and a dump over 2 GB can be restored (F73553).
 - Backups are built in the local backup directory, and migration, clone and cPanel files in `/var/tmp`, instead of `/tmp`, which is held in memory on several distributions; `TMPDIR` overrides both (F73556).
 - Backups name the symbolic links they leave out of a site (F73557).
 - Restore: the restored configuration is loaded at once; the next change in the panel wrote the old one over it (F73558).
@@ -52,6 +52,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ESI: `&amp;` in the `src` of an include is decoded (F73535).
 - DNS: "Sync" no longer sends an IPv6 address as an A record; a server without a public IPv4 address syncs AAAA (F73533). Route 53 accepts `@` and names such as `www` (F73532).
 - Settings: a DNS provider name is accepted in any case and refused when unknown (F73536), and a text setting sent as `null`, a list or an object answers 400 instead of being saved as text (F73534).
+- Firewall: the automatic rollback of an unconfirmed enable survives a restart, crash or reboot; the firewall stayed on and could lock the operator out (F73590).
+- Firewall: an active ufw is recognised on systems with translated messages (F73591), in Doctor as well (F73527), and enabling it opens the port systemd listens on for SSH, which `uwas user add` and new SFTP accounts show too (F73593, F73527).
+- Autoblock: with `firewall_sync`, blocks reach the kernel while ufw is installed but off, through iptables (F73592).
+- Server address: DNS advice, preview links and SFTP details prefer the IPv4 address (F73595), and the SFTP command shown for an IPv6 server works (F73594).
+- `.htaccess`: the files of Drupal and Nextcloud and the 6G/7G firewall rules no longer answer 500; lookaheads such as `(?!…)`, repeats over 1000 and back-references are understood (F73630), and a request whose match takes too much work is refused where a rule forbids (F73526). The limits are 10000 directives, 8192 characters per pattern and 16384 per line (F73631).
+- Rewrite rules: `[E=VAR:value]` and `%{ENV:VAR}` work (F73634), rules after a rewrite without `[L]` run (F73635), `THE_REQUEST` is the line the browser sent (F73636), and `\.` in a condition (F73632) and a target built from `%{REQUEST_FILENAME}` (F73633) work.
+- `uwas migrate apache` keeps WebSockets of a site that is proxied as a whole (F73637).
+- Software library: a disconnected or deleted domain no longer comes back after a restart (F73610), and software follows when its domain is renamed; n8n is recreated for it, a short interruption (F73611).
+- Backups stream the dumps of database containers to disk instead of holding them in memory (F73612); clone still does.
+- Domain health: a site with several `apps://` upstreams is down only when none of them listens (F73613).
+- Apps page: a running deploy no longer shows up in another app's dialog (F73614), and an app being started says so (F73615).
 
 ## [0.11.48] - 2026-12-28
 

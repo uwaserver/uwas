@@ -43,11 +43,10 @@ func TestParseRuleLeadingNegativeLookahead(t *testing.T) {
 
 func TestParseRuleUnsupportedLookaheadStillErrors(t *testing.T) {
 	for _, p := range []string{
-		`^(?!(a)b)c`,   // capture group inside the lookahead
-		`^(?=a)b`,      // positive lookahead
-		`^a(?!b)`,      // not leading
-		`^(?!a(?!b))c`, // nested lookahead
-		`^(?!a`,        // unterminated
+		`^(?=a)b`,   // positive lookahead
+		`(?<!a)b`,   // lookbehind
+		`^(?!a`,     // unterminated
+		`^(?!a)b++`, // possessive
 	} {
 		if _, err := ParseRule(p, "-", "F"); err == nil {
 			t.Errorf("ParseRule(%q) compiled, want the original error", p)

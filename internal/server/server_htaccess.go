@@ -529,19 +529,19 @@ func (s *Server) applyLevelRewrites(ctx *router.RequestContext, domain *config.D
 			requestFilename = filepath.Join(domain.Root, script)
 		}
 		vars := rewrite.BuildVariables(ctx.Request, domain.Root, requestFilename, ctx.IsHTTPS)
-		result := entry.engine.Process(perDirPath, ctx.Request.URL.RawQuery, vars)
+		if ctx.RewrittenURI != "" {
+			vars.Env = map[string]string{"REDIRECT_STATUS": "200"} // as after Apache's internal redirect
+		}
+		result := entry.engine.ProcessDir(prefix, perDirPath, ctx.Request.URL.RawQuery, vars)
 		// A rule refusing the script by its own name ("^admin\.php$" [F])
 		// does not see the longer path, which runs the same script.
 		if perDirScript, below := strings.CutPrefix(script, prefix); below && !result.Forbidden && !result.Gone {
-			if own := entry.engine.Process(perDirScript, ctx.Request.URL.RawQuery, vars); own.Forbidden || own.Gone {
+			// With variables of its own: the pass above changed its set.
+			vars := rewrite.BuildVariables(ctx.Request, domain.Root, requestFilename, ctx.IsHTTPS)
+			if own := entry.engine.ProcessDir(prefix, perDirScript, ctx.Request.URL.RawQuery, vars); own.Forbidden || own.Gone {
 				result = own
 			}
 		}
-		// Apache adds the directory prefix back to a relative substitution.
-		if result.Modified && !strings.HasPrefix(result.URI, "/") && !strings.Contains(result.URI, "://") {
-			result.URI = prefix + result.URI
-		}
-
 		// Honor access-control results, exactly like applyRewrites. Without
 		// this, .htaccess [F]/[G]/[R] rules (commonly guarding backups,
 		// includes, uploads on migrated Apache sites) were computed and then
@@ -923,15 +923,8 @@ func (s *Server) parseHtaccessFull(root string) *htaccessCacheEntry {
 			if condFailed {
 				continue
 			}
-			// A rule that rewrites ends the pass: the engine does not
-			// re-resolve REQUEST_FILENAME for a second pass. A "-" rule only
-			// sets state or flags ([E=..], [S=N], [C]) and Apache goes on to
-			// the following rules, so it must not end the pass (F6400). Neither
-			// must a [C] rule: the next rule of its chain works on the path it
-			// produced, and may be the one that refuses it (F73230).
-			if rule.Target != "-" && !rule.Flags.Chain {
-				rule.Flags.Last = true
-			}
+			// Only [L] and its like end the pass: the rules after any other work
+			// on the path it produced, as in Apache (F6400, F73230, F73635).
 			entry.compiledRules = append(entry.compiledRules, rule)
 		}
 		// Pre-build the engine once so applyHtaccess doesn't re-construct it

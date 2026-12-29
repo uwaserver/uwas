@@ -3,8 +3,8 @@ package database
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -523,6 +523,17 @@ func DockerDBDropDatabase(containerName, dbName string) error {
 // DockerDBExport exports a database from a Docker container as SQL dump.
 // Use "--all-databases" as dbName to dump everything.
 func DockerDBExport(containerName, dbName string) (string, error) {
+	var out strings.Builder
+	if err := DockerDBExportTo(containerName, dbName, &out); err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+// DockerDBExportTo writes the dump DockerDBExport returns to w as it comes, for
+// databases that may not fit into memory (F73612). After an error, w may hold a
+// part of it.
+func DockerDBExportTo(containerName, dbName string, w io.Writer) error {
 	fullName := containerName
 	if !strings.HasPrefix(fullName, containerPrefix) {
 		fullName = containerPrefix + containerName
@@ -532,7 +543,7 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 	if dbName != dbArg {
 		var err error
 		if dbArg, err = dockerDBNameArg(dbName); err != nil {
-			return "", err
+			return err
 		}
 		// Like a MySQL dump, it replaces what the database holds: without
 		// --clean, importing it into its own database failed at the first
@@ -548,15 +559,15 @@ func DockerDBExport(containerName, dbName string) (string, error) {
 	cmd := dockerExecCommandFn("docker", "exec", fullName, "sh", "-c",
 		fmt.Sprintf(`if command -v pg_dump >/dev/null 2>&1; then exec %s; elif command -v mariadb-dump >/dev/null 2>&1; then exec mariadb-dump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --events --triggers %s; else exec mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --events --triggers %s; fi`,
 			pgDump, dbArg, dbArg))
-	out, err := cmd.Output()
-	if err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
-			return "", fmt.Errorf("docker mysqldump: %w — %s", err, strings.TrimSpace(string(ee.Stderr)))
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = w, &stderr
+	if err := cmd.Run(); err != nil {
+		if reason := strings.TrimSpace(stderr.String()); reason != "" {
+			return fmt.Errorf("docker mysqldump: %w — %s", err, reason)
 		}
-		return "", fmt.Errorf("docker mysqldump: %w", err)
+		return fmt.Errorf("docker mysqldump: %w", err)
 	}
-	return string(out), nil
+	return nil
 }
 
 // DockerDBImport imports SQL into a database inside a Docker container.

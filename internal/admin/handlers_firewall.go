@@ -44,6 +44,9 @@ const firewallRollbackWindow = 60 * time.Second
 // sshdConfigFile is read to learn where sshd listens; tests point it elsewhere.
 var sshdConfigFile = "/etc/ssh/sshd_config"
 
+// sshSocketPorts tells where systemd listens on sshd's behalf (F73593).
+var sshSocketPorts = siteuser.SSHSocketPorts
+
 // extraSSHPorts returns the ports besides 22 on which sshd is configured to
 // listen. Enabling the firewall opened 22 only: with sshd on another port no
 // new SSH session got in, and the rollback did not help, because the panel's
@@ -52,7 +55,9 @@ var sshdConfigFile = "/etc/ssh/sshd_config"
 // widened.
 func extraSSHPorts(rules []firewall.Rule) []string {
 	var ports []string
-	for _, p := range siteuser.SSHPorts(sshdConfigFile) {
+	listening := append(siteuser.SSHPorts(sshdConfigFile), sshSocketPorts()...)
+	slices.Sort(listening)
+	for _, p := range slices.Compact(listening) {
 		if p != 22 && !slices.ContainsFunc(rules, func(r firewall.Rule) bool { return ruleNamesPort(r, p) }) {
 			ports = append(ports, strconv.Itoa(p))
 		}

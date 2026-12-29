@@ -34,15 +34,15 @@ func TestPruneSkippedWhenDockerDumpFails(t *testing.T) {
 		return len(items)
 	}
 
-	SetDockerDumpFunc(func() (map[string][]byte, error) {
-		return map[string][]byte{"shop": []byte("-- shop"), "blog": []byte("-- blog")}, nil
+	SetDockerDumpFunc(func() (map[string]DockerDump, error) {
+		return map[string]DockerDump{"shop": testDockerDump("-- shop"), "blog": testDockerDump("-- blog")}, nil
 	})
 	if _, err := m.CreateBackup("mem"); err != nil {
 		t.Fatal(err)
 	}
 
-	SetDockerDumpFunc(func() (map[string][]byte, error) {
-		return map[string][]byte{"shop": []byte("-- shop")}, errors.New("uwas-db-blog: exit status 2")
+	SetDockerDumpFunc(func() (map[string]DockerDump, error) {
+		return map[string]DockerDump{"shop": testDockerDump("-- shop")}, errors.New("uwas-db-blog: exit status 2")
 	})
 	partial, err := m.CreateBackup("mem")
 	if err != nil {
@@ -62,8 +62,8 @@ func TestPruneSkippedWhenDockerDumpFails(t *testing.T) {
 	}
 
 	// Control: every container dumped -> retention applies again.
-	SetDockerDumpFunc(func() (map[string][]byte, error) {
-		return map[string][]byte{"shop": []byte("-- shop"), "blog": []byte("-- blog")}, nil
+	SetDockerDumpFunc(func() (map[string]DockerDump, error) {
+		return map[string]DockerDump{"shop": testDockerDump("-- shop"), "blog": testDockerDump("-- blog")}, nil
 	})
 	if _, err := m.CreateBackup("mem"); err != nil {
 		t.Fatal(err)

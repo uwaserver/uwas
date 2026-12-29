@@ -324,7 +324,10 @@ func (s *Server) nameSiteUserTargets(users []siteuser.User) {
 // sftpPort is the port to show for a new account: 22 unless sshd is configured
 // to listen only elsewhere (F73252).
 func sftpPort() string {
-	ports := siteuser.SSHPorts(sshdConfigFile)
+	ports := sshSocketPorts()
+	if len(ports) == 0 {
+		ports = siteuser.SSHPorts(sshdConfigFile)
+	}
 	if len(ports) == 0 || slices.Contains(ports, 22) {
 		return "22"
 	}

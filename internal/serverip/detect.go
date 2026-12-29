@@ -118,8 +118,11 @@ func PrimaryIPv4() string {
 	return first
 }
 
-// PublicIP tries to detect the public IP via an external service.
+// PublicIP tries to detect the public IP via an external service. An IPv4
+// address wins: callers name it in A records and connection details, and a
+// dual-stack host reaches some of the services over IPv6 (F73595).
 func PublicIP() string {
+	v6 := ""
 	client := &http.Client{Timeout: 5 * time.Second}
 
 	for _, url := range publicIPURLs {
@@ -135,8 +138,13 @@ func PublicIP() string {
 			continue
 		}
 		ip := strings.TrimSpace(string(body))
-		if isPublicAddr(net.ParseIP(ip)) {
-			return ip
+		if parsed := net.ParseIP(ip); isPublicAddr(parsed) {
+			if parsed.To4() != nil {
+				return ip
+			}
+			if v6 == "" {
+				v6 = ip
+			}
 		}
 	}
 
@@ -148,7 +156,7 @@ func PublicIP() string {
 			return info.IP
 		}
 	}
-	return ""
+	return v6
 }
 
 // cgnatNet is the RFC 6598 shared address space, which net.IP.IsPrivate omits.

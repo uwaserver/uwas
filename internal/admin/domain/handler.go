@@ -1127,6 +1127,12 @@ func (h *Handler) moveHostLabels(oldHost, newHost string) {
 			h.deps.LogWarn("user assignments not moved to renamed domain", "from", oldHost, "to", newHost, "error", err)
 		}
 	}
+	// So does the software the site belongs to (F73611).
+	if sw, ok := h.deps.(interface{ RenameSoftwareDomain(from, to string) error }); ok {
+		if err := sw.RenameSoftwareDomain(oldHost, newHost); err != nil {
+			h.deps.LogWarn("software not moved to renamed domain", "from", oldHost, "to", newHost, "error", err)
+		}
+	}
 }
 
 // followRawEdit does for a domain saved in the raw editor what Update does after

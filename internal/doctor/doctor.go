@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -516,11 +517,16 @@ func checkSSLCerts(configPath string) Check {
 // sshdConfigFile is where the SSH ports are read from. Overridden in tests.
 var sshdConfigFile = "/etc/ssh/sshd_config"
 
+var sshSocketPorts = siteuser.SSHSocketPorts
+
 // allowSSHPorts returns the ufw commands, ending in " && ", that keep SSH
 // reachable: ufw denies everything else once enabled, and following the advice
 // over SSH locked the operator out (F73268).
 func allowSSHPorts() string {
-	ports := siteuser.SSHPorts(sshdConfigFile)
+	// Where systemd listens on sshd's behalf counts as well (F73527).
+	ports := append(siteuser.SSHPorts(sshdConfigFile), sshSocketPorts()...)
+	slices.Sort(ports)
+	ports = slices.Compact(ports)
 	if len(ports) == 0 {
 		ports = []int{22}
 	}
@@ -532,7 +538,13 @@ func allowSSHPorts() string {
 }
 
 func checkFirewall() Check {
-	out, err := execCommandFn("ufw", "status").Output()
+	cmd := execCommandFn("ufw", "status")
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	// ufw translates its output, which is read below (F73527).
+	cmd.Env = append(cmd.Env, "LC_ALL=C.UTF-8", "LANGUAGE=")
+	out, err := cmd.Output()
 	if err != nil {
 		return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw not available"}
 	}

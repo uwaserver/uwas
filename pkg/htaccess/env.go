@@ -151,12 +151,17 @@ func (st *envState) matchAndAssign(nocase bool, attr, pattern string, vars []str
 	if nocase {
 		pattern = "(?i)" + pattern
 	}
-	re, err := rxguard.Compile(pattern)
+	re, err := rxguard.CompilePCRE(pattern)
 	if err != nil {
 		st.assign(vars, false, true) // PCRE-only syntax: cannot decide
 		return
 	}
-	if !present || !re.MatchString(val) {
+	matched, decided := rxguard.Find(re, val)
+	if present && !decided {
+		st.assign(vars, false, true) // too much work: cannot decide (F73526)
+		return
+	}
+	if !present || matched == nil {
 		if opaque {
 			st.assign(vars, false, true)
 		}

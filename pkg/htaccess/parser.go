@@ -11,16 +11,21 @@ import (
 // Limits for .htaccess parsing — prevent ReDoS and resource exhaustion.
 const (
 	// MaxDirectives is the maximum number of directives allowed in an .htaccess file.
-	// Prevents ReDoS by limiting rule count.
-	MaxDirectives = 200
+	// Apache has no such limit, and a file over it refuses the whole site: 200
+	// were too few for the firewall and caching rules of an ordinary WordPress,
+	// or for a list of blocked addresses (F73631).
+	MaxDirectives = 10000
+	// MaxRegexDirectives bounds those among them whose pattern is matched on
+	// every request.
+	MaxRegexDirectives = 400
 	// MaxLineLength is the maximum length of a single line in .htaccess.
-	MaxLineLength = 4096
+	MaxLineLength = 16384
 	// MaxPatternLength is the maximum length of a regex pattern.
-	MaxPatternLength = 1024
+	MaxPatternLength = 8192
 )
 
 // ErrTooManyDirectives is returned when .htaccess has more than MaxDirectives.
-var ErrTooManyDirectives = errors.New("too many directives, maximum is 200")
+var ErrTooManyDirectives = errors.New("too many directives, maximum is 10000, 400 of them with a pattern matched on every request")
 
 // Directive represents a parsed .htaccess directive.
 type Directive struct {
@@ -42,7 +47,7 @@ func Parse(reader io.Reader) ([]Directive, error) {
 	var directives []Directive
 	var blockStack []*Directive
 	lineNum := 0
-	directiveCount := 0
+	directiveCount, regexCount := 0, 0
 
 	for scanner.Scan() {
 		lineNum++
@@ -88,6 +93,11 @@ func Parse(reader io.Reader) ([]Directive, error) {
 		directiveCount++
 		if directiveCount > MaxDirectives {
 			return nil, ErrTooManyDirectives
+		}
+		if matchedPerRequest(line) {
+			if regexCount++; regexCount > MaxRegexDirectives {
+				return nil, ErrTooManyDirectives
+			}
 		}
 
 		// Block open: <IfModule mod_rewrite.c>
@@ -136,6 +146,15 @@ func Parse(reader io.Reader) ([]Directive, error) {
 	}
 
 	return directives, nil
+}
+
+func matchedPerRequest(line string) bool {
+	name := strings.Fields(strings.TrimPrefix(line, "<") + " -")[0]
+	switch strings.ToLower(name) {
+	case "setenvif", "setenvifnocase", "browsermatch", "browsermatchnocase", "redirectmatch", "files", "filesmatch":
+		return true
+	}
+	return false
 }
 
 // parseBlockOpen parses "<IfModule mod_rewrite.c>" into name and args.

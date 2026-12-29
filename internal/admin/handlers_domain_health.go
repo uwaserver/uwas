@@ -342,9 +342,17 @@ func (s *Server) appDomainHealthURL(dom config.Domain) (string, string) {
 	if s.appsMgr == nil || config.DomainType(dom.Type) != config.DomainTypeProxy || len(dom.Proxy.Upstreams) == 0 {
 		return "", ""
 	}
+	// The proxy serves the site from any upstream that is up, so one app that is
+	// not listening does not make it down (F73613).
+	var down []string
+	otherUpstream := false
 	for _, upstream := range dom.Proxy.Upstreams {
 		addr := strings.TrimSpace(upstream.Address)
-		if addr == "" || !strings.HasPrefix(strings.ToLower(addr), "apps://") {
+		if addr == "" {
+			continue
+		}
+		if !strings.HasPrefix(strings.ToLower(addr), "apps://") {
+			otherUpstream = true
 			continue
 		}
 		ref := addr[len("apps://"):]
@@ -369,9 +377,12 @@ func (s *Server) appDomainHealthURL(dom config.Domain) (string, string) {
 		if listen != "" {
 			return "http://" + listen + "/", ""
 		}
-		return "", fmt.Sprintf("app upstream %q is not listening", ref)
+		down = append(down, ref)
 	}
-	return "", ""
+	if len(down) == 0 || otherUpstream {
+		return "", "" // probed through the site itself
+	}
+	return "", fmt.Sprintf("app upstream %q is not listening", strings.Join(down, ", "))
 }
 
 func (s *Server) handleServerIPs(w http.ResponseWriter, r *http.Request) {

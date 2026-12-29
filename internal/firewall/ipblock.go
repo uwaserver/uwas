@@ -51,6 +51,14 @@ func backend() string {
 	return "none"
 }
 
+// ufwOff reports that ufw says it is inactive. A deny added then is only staged
+// for the next enable, so nothing reached the kernel, although the block was
+// recorded as pushed. Ubuntu ships ufw installed and off (F73592).
+func ufwOff() bool {
+	out, err := execCommandFn("ufw", "status").Output()
+	return err == nil && strings.Contains(string(out), "Status: inactive")
+}
+
 // BlockIP drops all traffic from a source address at the kernel.
 //
 // The rule is inserted at position 1 rather than appended: ufw evaluates in
@@ -67,7 +75,13 @@ func BlockIP(ip, comment string) error {
 		comment = autoblockComment
 	}
 
-	switch backend() {
+	tool := backend()
+	if tool == "ufw" {
+		if _, err := execLookPathFn("iptables"); err == nil && ufwOff() {
+			tool = "iptables"
+		}
+	}
+	switch tool {
 	case "ufw":
 		first := []string{"insert", "1"}
 		if a.Is6() {
@@ -107,18 +121,22 @@ func UnblockIP(ip string) error {
 		return err
 	}
 
+	bin := "iptables"
+	if a.Is6() {
+		bin = "ip6tables"
+	}
 	switch backend() {
 	case "ufw":
 		out, err := execCommandFn("ufw", "--force", "delete", "deny", "from", a.String()).CombinedOutput()
 		if err != nil && !strings.Contains(string(out), "Could not delete") {
 			return fmt.Errorf("ufw delete deny %s: %w: %s", a, err, strings.TrimSpace(string(out)))
 		}
-		return nil
-	case "iptables":
-		bin := "iptables"
-		if a.Is6() {
-			bin = "ip6tables"
+		// The block may date from a time when ufw was off (F73592).
+		if _, err := execLookPathFn(bin); err != nil {
+			return nil
 		}
+		return iptablesDeleteAll(bin, "-D", "INPUT", "-s", a.String(), "-j", "DROP")
+	case "iptables":
 		return iptablesDeleteAll(bin, "-D", "INPUT", "-s", a.String(), "-j", "DROP")
 	default:
 		return fmt.Errorf("no firewall backend available (ufw or iptables required)")
