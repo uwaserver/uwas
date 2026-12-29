@@ -25,6 +25,9 @@ func streamingFakes(t *testing.T) (tmp string) {
 		"docker":       "case \"$1 $2\" in inspect*) echo mariadb:11;; 'exec -i') " + load + ";; *) " + dump + ";; esac\n",
 		"mariadb-dump": dump,
 		"mariadb":      load,
+		// Tried after the two above: a host with the real ones would answer.
+		"mysqldump": dump,
+		"mysql":     load,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 			t.Fatal(err)
