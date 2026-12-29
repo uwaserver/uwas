@@ -108,3 +108,29 @@ func TestRebuildProxyPoolsKeepsOpenCircuitBreaker(t *testing.T) {
 		t.Error("breaker for a changed upstream should start closed")
 	}
 }
+
+// F73785
+func TestDisableHealthChecksResetsFailedBackend(t *testing.T) {
+	d := config.Domain{Host: "hc.test", Type: "proxy", SSL: config.SSLConfig{Mode: "off"}, Proxy: config.ProxyConfig{
+		AllowPrivateUpstreams: true, Upstreams: []config.Upstream{{Address: "http://127.0.0.1:1", Weight: 1}, {Address: "http://127.0.0.1:2", Weight: 1}},
+		HealthCheck: config.HealthCheckConfig{Path: "/health", Interval: config.Duration{Duration: time.Hour}},
+	}}
+	s := newDispatchTestServer(t, []config.Domain{d})
+	rebuild := func() { s.rebuildProxyPools([]config.Domain{d}) }
+	pool := func() *proxyhandler.UpstreamPool { return s.proxyPools[d.Host] }
+	pool().All()[0].SetState(proxyhandler.StateUnhealthy)
+	pool().All()[1].SetState(proxyhandler.StateDraining)
+	rebuild()
+	if s.proxyHealthChks[d.Host] == nil || len(pool().Healthy()) != 0 {
+		t.Fatal("unchanged probes lost backend state")
+	}
+	d.Proxy.HealthCheck.Path = ""
+	rebuild()
+	if s.proxyHealthChks[d.Host] != nil || pool().All()[1].GetState() != proxyhandler.StateDraining {
+		t.Fatal("checker still present or drain lost")
+	}
+	got := len(pool().Healthy())
+	if got != 1 {
+		t.Fatalf("healthy after disabling checks = %d, want 1", got)
+	}
+}

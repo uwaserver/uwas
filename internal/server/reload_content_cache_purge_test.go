@@ -105,3 +105,38 @@ func TestReloadPurgesCacheWhenContentSourceChanges(t *testing.T) {
 		t.Errorf("unchanged k.test lost its entry after a no-op reload: X-Cache=%q", kx)
 	}
 }
+
+// F73784
+func TestReloadMovesCachedAlias(t *testing.T) {
+	site := func(host, body string) config.Domain {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "page.txt"), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return config.Domain{Host: host, Type: "static", Root: root, SSL: config.SSLConfig{Mode: "off"}, Cache: config.DomainCache{Enabled: true, TTL: 3600}}
+	}
+	a, b := site("a.test", "A"), site("b.test", "B")
+	a.Aliases = []string{"alias.test"}
+	s := auditServer(t, a, true)
+	apply := func() {
+		domains := []config.Domain{a, b}
+		s.vhosts.Update(domains)
+		s.pruneDomainStats(domains)
+	}
+	get := func() (string, string) {
+		r := auditDo(s, "GET", "alias.test", "/page.txt")
+		return r.Body.String(), r.Header().Get("X-Cache")
+	}
+	apply()
+	get()
+	apply()
+	if body, hit := get(); body != "A" || hit != "HIT" {
+		t.Fatalf("warm alias = %q/%q", body, hit)
+	}
+	a.Aliases, b.Aliases = nil, a.Aliases
+	apply()
+	body, hit := get()
+	if body != "B" {
+		t.Fatalf("moved alias = %q/%q, want B", body, hit)
+	}
+}

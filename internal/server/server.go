@@ -2387,6 +2387,7 @@ func (s *Server) pruneDomainStats(domains []config.Domain) {
 func domainContentSig(d config.Domain) string {
 	b, err := json.Marshal(struct {
 		Type, Root       string
+		Aliases          []string // A moved alias can still hit its previous owner's cached pages.
 		PHP              config.PHPConfig
 		App              config.AppConfig
 		Cache            config.DomainCache
@@ -2402,7 +2403,7 @@ func domainContentSig(d config.Domain) string {
 		DirectoryListing bool
 		ImageOpt         config.ImageOptimizationConfig
 		Locations        []config.LocationConfig
-	}{d.Type, d.Root, d.PHP, d.App, d.Cache, d.Rewrites, d.Htaccess, d.Headers, d.ErrorPages,
+	}{d.Type, d.Root, d.Aliases, d.PHP, d.App, d.Cache, d.Rewrites, d.Htaccess, d.Headers, d.ErrorPages,
 		d.Proxy.Upstreams, d.Redirect, d.TryFiles, d.SPAMode, d.IndexFiles, d.DirectoryListing,
 		d.ImageOptimization, d.Locations})
 	if err != nil {

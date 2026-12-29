@@ -112,6 +112,7 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 	// came back healthy until the next health probe (F10800).
 	s.routeMu.RLock()
 	oldPools := s.proxyPools
+	oldCheckers := s.proxyHealthChks
 	oldBreakers := s.proxyBreakers
 	oldCanaries := s.proxyCanaries
 	s.routeMu.RUnlock()
@@ -128,7 +129,8 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 			})
 		}
 		newPools[d.Host] = proxyhandler.NewUpstreamPool(ups)
-		carryBackendState(oldPools[d.Host], newPools[d.Host])
+		checksDisabled := oldCheckers[d.Host] != nil && d.Proxy.HealthCheck.Path == ""
+		carryBackendState(oldPools[d.Host], newPools[d.Host], checksDisabled)
 		newBalancers[d.Host] = proxyhandler.NewBalancerFor(d.Proxy, s.logger)
 
 		if d.Proxy.HealthCheck.Path != "" {
@@ -176,7 +178,7 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 			}
 			canary := proxyhandler.NewCanaryRouter(cfg, d.Proxy.Algorithm, s.logger)
 			if old := oldCanaries[d.Host]; old != nil && d.Proxy.HealthCheck.Path != "" {
-				carryBackendState(old.CanaryPool(), canary.CanaryPool())
+				carryBackendState(old.CanaryPool(), canary.CanaryPool(), false)
 			}
 			newCanaries[d.Host] = canary
 			if hc := s.startCanaryHealth(d.Proxy, canary); hc != nil {
@@ -255,13 +257,19 @@ func (s *Server) portSiteOf(host string) string {
 
 // carryBackendState copies the health/drain state of backends that survive a
 // pool rebuild (same upstream URL) from the old pool to the new one.
-func carryBackendState(old, fresh *proxyhandler.UpstreamPool) {
+func carryBackendState(old, fresh *proxyhandler.UpstreamPool, checksDisabled bool) {
 	if old == nil || fresh == nil {
 		return
 	}
 	prev := make(map[string]proxyhandler.BackendState)
 	for _, b := range old.All() {
-		prev[b.URL.String()] = b.GetState()
+		state := b.GetState()
+		// Once probing stops, no future success can clear a failed probe.
+		// An explicit drain remains in effect independently of health checks.
+		if checksDisabled && state == proxyhandler.StateUnhealthy {
+			continue
+		}
+		prev[b.URL.String()] = state
 	}
 	for _, b := range fresh.All() {
 		if st, ok := prev[b.URL.String()]; ok {

@@ -76,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reverse proxy: a retry follows the configured load balancing instead of taking the first server left (F73777), WebSocket connections survive interim answers such as 103 Early Hints (F73776), and a bare `?` at the end of an address is passed on (F73773).
 - Precompressed files are served to clients that send `Accept-Encoding` in several lines (F73774).
 - Dashboard: after the live connection drops, an older answer no longer replaces the current health state (F73775, F73778).
+- Cache: an alias moved to another site no longer shows the former site's cached pages (F73784).
+- Reverse proxy: switching health checks off brings back servers the last check had marked as down; they stayed out of use (F73785).
 
 ## [0.11.49] - 2026-12-29
 
