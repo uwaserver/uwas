@@ -179,6 +179,14 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("X-ESI-Subrequest")
 	}
 
+	// Rewrites change the URL in place. asked keeps the visitor's own for the
+	// logs and statistics written after the answer, the access log middleware
+	// around this handler included (F73650).
+	asked := r
+	r = r.WithContext(r.Context())
+	reqURL := *asked.URL
+	r.URL = &reqURL
+
 	ctx := router.AcquireContext(w, r)
 	defer router.ReleaseContext(ctx)
 
@@ -231,7 +239,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				Time:       start,
 				Host:       r.Host,
 				Method:     r.Method,
-				Path:       r.URL.Path,
+				Path:       asked.URL.Path,
 				Status:     ctx.Response.StatusCode(),
 				Bytes:      sent,
 				DurationMS: float64(elapsed.Microseconds()) / 1000.0,
@@ -258,7 +266,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 
 		// Record analytics
 		if s.analytics != nil && statsHost != "" {
-			s.analytics.RecordFull(statsHost, r.URL.Path, r.RemoteAddr,
+			s.analytics.RecordFull(statsHost, asked.URL.Path, r.RemoteAddr,
 				r.Referer(), r.UserAgent(),
 				ctx.Response.StatusCode(), sent)
 		}
@@ -274,7 +282,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			s.logger.Warn("slow request",
 				"host", r.Host,
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", asked.URL.Path,
 				"status", ctx.Response.StatusCode(),
 				"duration", elapsed.String(),
 				"bytes", sent,
@@ -302,7 +310,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			s.domainLogs.Write(
 				r.Host, domain.AccessLog,
-				r.Method, middleware.SanitizeURI(r),
+				r.Method, middleware.SanitizeURI(asked),
 				r.RemoteAddr, r.UserAgent(),
 				ctx.Response.StatusCode(), int(sentBytes(r, ctx.Response)),
 				time.Since(start),
@@ -326,6 +334,8 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 		if !s.enforceDomainRateLimit(ctx, r, s.guardsFor(domain.Host)) {
 			return
 		}
+		// The preload list wants HSTS on this redirect itself (F73657).
+		domain.SecurityHeaders.SetHeaders(ctx.Response.Header())
 		ctx.Response.Header().Set("Location", loc)
 		ctx.Response.WriteHeader(http.StatusMovedPermanently)
 		return
@@ -462,6 +472,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 
 		// Apply headers + cache-control
 		for k, v := range loc.Headers {
+			if strings.EqualFold(k, "Cache-Control") {
+				stampCacheControl(ctx, v) // not on errors (F73656)
+				continue
+			}
 			ctx.Response.Header().Set(k, v)
 		}
 		if loc.CacheControl != "" {
@@ -589,7 +603,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if loc.StripPrefix && !strings.HasPrefix(loc.Match, "~") {
-				path = strings.TrimPrefix(path, strings.TrimSuffix(loc.Match, "/"))
+				path = stripMatchedPrefix(path, strings.TrimSuffix(loc.Match, "/"))
 				if !strings.HasPrefix(path, "/") {
 					path = "/" + path
 				}
@@ -750,7 +764,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 
 		// Location-level static root (e.g. /docs/ → /var/www/docs)
 		if loc.Root != "" {
-			path := r.URL.Path
+			path := canonPath // the form the location was matched on
 			if !strings.HasPrefix(loc.Match, "~") {
 				path = strings.TrimPrefix(path, strings.TrimSuffix(loc.Match, "/"))
 			}
@@ -771,12 +785,18 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
 				return
 			}
-			if !domain.DirectoryListing {
-				if info, err := os.Stat(filePath); err == nil && info.IsDir() {
-					if _, err := os.Stat(filepath.Join(filePath, "index.html")); err != nil {
+			listDir := false
+			if info, err := os.Stat(filePath); err == nil && info.IsDir() {
+				index := filepath.Join(filePath, "index.html")
+				if fi, err := os.Stat(index); err != nil {
+					if !domain.DirectoryListing || domain.Root != "" && pathsafe.IsWithinBase(domain.Root, filePath) &&
+						!s.htaccessListing(domain.Root, filePath, true) {
 						s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusNotFound, domain)
 						return
 					}
+					listDir = strings.HasSuffix(r.URL.Path, "/")
+				} else if fi.Mode().IsRegular() && strings.HasSuffix(r.URL.Path, "/") {
+					filePath = index
 				}
 			}
 			// A location root inside the doc root is still under its .htaccess
@@ -798,6 +818,22 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if s.serveContainedFile(ctx, r, domain, loc.Root, filePath) {
+				return
+			}
+			// http.ServeFile's own listing names the hidden files and script
+			// copies refused above (F73654).
+			if listDir {
+				dir, err := os.Open(filePath)
+				if err != nil {
+					s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusNotFound, domain)
+					return
+				}
+				defer dir.Close()
+				if !pathsafe.OpenedWithin(loc.Root, filePath, dir) {
+					s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusNotFound, domain)
+					return
+				}
+				static.ServeOpenDirListing(ctx, dir, r.URL.Path)
 				return
 			}
 			// http.ServeFile answers a missing file in plain text (F73390).
@@ -846,6 +882,12 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			strings.HasPrefix(p, "/wp-includes") ||
 			strings.HasPrefix(p, "/wp-content") ||
 			hasPHPExt(p)
+		// Nothing is resolved when no such file exists: WordPress' rules for a
+		// subdirectory network map /site1/wp-login.php to the real one (F73651).
+		if skipRewrite {
+			_, err := os.Stat(filepath.Join(domain.Root, filepath.FromSlash(pathmatch.Clean(p))))
+			skipRewrite = err == nil
+		}
 		if s.applyHtaccess(ctx, domain, !skipRewrite) {
 			return
 		}
@@ -1898,6 +1940,18 @@ func (s *Server) serveContainedFile(ctx *router.RequestContext, r *http.Request,
 	if err != nil {
 		return false
 	}
+	// The type and the browser lifetime are those the same file has below the
+	// domain's own root; ServeContent alone guesses an unknown type from the
+	// content, so an upload with markup in it ran as a page (F73652, F73653).
+	h := ctx.Response.Header()
+	if _, ok := h["Content-Type"]; !ok {
+		h.Set("Content-Type", s.static.ContentType(filePath))
+	}
+	if h.Get("Cache-Control") == "" {
+		if cc := static.BrowserCacheFor(domain.BrowserCache, r.URL.Path, filePath); cc != "" {
+			h.Set("Cache-Control", cc)
+		}
+	}
 	http.ServeContent(ctx.Response, r, fi.Name(), fi.ModTime(), f)
 	return true
 }
@@ -2064,6 +2118,36 @@ func cleanProxyPassPath(escaped string) (string, bool) {
 		res += "/"
 	}
 	return res, true
+}
+
+// stripMatchedPrefix removes prefix, written as in the config, from the front of
+// an escaped path. The location was matched on the decoded path with repeated
+// slashes collapsed, so the two are compared in that form; compared as text, a
+// prefix with a space or "ü" was matched and then left in place (F73655). A path
+// that does not start with prefix is returned as it is.
+func stripMatchedPrefix(escaped, prefix string) string {
+	i := 0
+	for j := 0; j < len(prefix); {
+		if i >= len(escaped) {
+			return escaped
+		}
+		c, size := escaped[i], 1
+		if c == '%' && i+3 <= len(escaped) {
+			dec, err := url.PathUnescape(escaped[i : i+3])
+			if err != nil {
+				return escaped
+			}
+			c, size = dec[0], 3
+		}
+		switch {
+		case c == prefix[j]:
+			j++
+		case c != '/' || j == 0 || prefix[j-1] != '/':
+			return escaped
+		}
+		i += size
+	}
+	return escaped[i:]
 }
 
 // staticFileOnDisk reports whether urlPath names an existing regular file under

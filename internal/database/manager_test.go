@@ -930,6 +930,9 @@ func TestConfigureRemoteAccess_Success(t *testing.T) {
 	}
 	osMkdirAllFn = noopMkdirAll
 	runMySQLFn = func(sql string) (string, error) {
+		if strings.Contains(sql, "information_schema.SCHEMATA") {
+			return "appdb\n", nil
+		}
 		capturedSQL = sql
 		return "", nil
 	}

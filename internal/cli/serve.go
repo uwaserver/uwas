@@ -157,7 +157,7 @@ func (s *ServeCommand) Run(args []string) error {
 			fmt.Fprintf(os.Stderr, "    HTTPS:     %s\n", cfg.Global.HTTPSListen)
 		}
 		if cfg.Global.Admin.Enabled {
-			fmt.Fprintf(os.Stderr, "    Dashboard: http://%s/_uwas/dashboard/\n", cfg.Global.Admin.Listen)
+			fmt.Fprintf(os.Stderr, "    Dashboard: %s://%s/_uwas/dashboard/\n", adminScheme(cfg), cfg.Global.Admin.Listen)
 		}
 		fmt.Fprintf(os.Stderr, "    Domains:   %d configured\n", len(cfg.Domains))
 		fmt.Fprintln(os.Stderr)

@@ -572,6 +572,12 @@ func DockerDBExportTo(containerName, dbName string, w io.Writer) error {
 
 // DockerDBImport imports SQL into a database inside a Docker container.
 func DockerDBImport(containerName, dbName string, sql []byte) error {
+	return DockerDBImportFrom(containerName, dbName, bytes.NewReader(sql)) // the upload as is, no string copies (F72302)
+}
+
+// DockerDBImportFrom is DockerDBImport for a dump that is not in memory, such as
+// an open file (F73670).
+func DockerDBImportFrom(containerName, dbName string, dump io.ReadSeeker) error {
 	fullName := containerName
 	if !strings.HasPrefix(fullName, containerPrefix) {
 		fullName = containerPrefix + containerName
@@ -585,13 +591,13 @@ func DockerDBImport(containerName, dbName string, sql []byte) error {
 	if err == nil && strings.Contains(image, "postgres") {
 		// A PostgreSQL container has no MySQL client, only its own (F73241).
 		// Without ON_ERROR_STOP psql exits 0 after a failed statement.
-		if err := checkPGDumpTarget(dbName, sql); err != nil {
+		if err := checkDump(dbName, dump, pgDumpTargetError); err != nil {
 			return err
 		}
 		cmd = dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
 			"exec psql -X -q -U postgres -v ON_ERROR_STOP=1 -d "+dbArg)
 	} else {
-		if err := CheckDumpTarget(dbName, sql); err != nil {
+		if err := checkDump(dbName, dump, dumpTargetError); err != nil {
 			return err
 		}
 		// Probe for the client and exec exactly one (same pattern as
@@ -604,7 +610,7 @@ func DockerDBImport(containerName, dbName string, sql []byte) error {
 			fmt.Sprintf(`if command -v mariadb >/dev/null 2>&1; then exec mariadb --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; else exec mysql --binary-mode -u root -p"$MYSQL_ROOT_PASSWORD" %s; fi`,
 				dbArg, dbArg))
 	}
-	cmd.Stdin = bytes.NewReader(sql) // the upload as is, no string copies (F72302)
+	cmd.Stdin = dump
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("docker import: %w — %s", err, strings.TrimSpace(string(out)))
@@ -616,10 +622,10 @@ func DockerDBImport(containerName, dbName string, sql []byte) error {
 // pg_dump --create and pg_dumpall write it.
 var pgConnectRE = regexp.MustCompile(`(?m)^[ \t]*\\c(?:onnect)?[ \t]+([^\r\n]+)`)
 
-// checkPGDumpTarget is CheckDumpTarget for PostgreSQL, where CREATE SCHEMA is
+// pgDumpTargetError is dumpTargetError for PostgreSQL, where CREATE SCHEMA is
 // a part of the database and only \connect leaves it.
-func checkPGDumpTarget(name string, sqlData []byte) error {
-	for _, m := range pgConnectRE.FindAllSubmatch(sqlData, -1) {
+func pgDumpTargetError(name string, line []byte) error {
+	if m := pgConnectRE.FindSubmatch(line); m != nil {
 		if other := strings.TrimSpace(string(m[1])); strings.Trim(other, `"`) != name {
 			return invalidInputf("this dump targets another database (\\connect %s); remove that line, or import a dump of %q alone", other, name)
 		}

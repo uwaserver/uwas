@@ -165,11 +165,9 @@ func CompressWith(minSize int, policyFor func(*http.Request) CompressionPolicy) 
 			if r.Header.Get("Upgrade") == "" {
 				w.Header().Add("Vary", "Accept-Encoding")
 			}
-			// Skip compression for conditional requests (let ServeContent handle 304)
-			if r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Modified-Since") != "" {
-				next.ServeHTTP(w, r)
-				return
-			}
+			// A conditional request goes through the wrapper too: its 304 is
+			// passed on as it is, and a changed file is worth compressing for
+			// a returning visitor as for a new one (F73664).
 
 			// Range requests produce 206 responses whose Content-Range
 			// describes uncompressed bytes; compressing the partial body

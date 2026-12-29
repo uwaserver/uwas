@@ -225,46 +225,48 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Build a temporary config for validation.
-	validationDef := *def
-	if req.GitURL != "" {
-		validationDef.Deploy.GitURL = req.GitURL
+	// merge applies the request to the app's stored settings and validates.
+	merge := func(def *apps.App) (apps.App, error) {
+		validationDef := *def
+		if req.GitURL != "" {
+			validationDef.Deploy.GitURL = req.GitURL
+		}
+		// The dashboard and the app's stored deploy config name the field
+		// "git_branch"; reading only the older "branch" deployed the stored or
+		// default branch instead of the one requested (F64700).
+		//
+		// Branch, build command and health path are optional: sent empty they mean
+		// "none, use the default", as the deploy form says; only a field left out
+		// keeps the stored value (F73207).
+		if req.Branch != "" && (req.GitBranch == nil || *req.GitBranch == "") {
+			req.GitBranch = &req.Branch
+		}
+		if req.GitBranch != nil {
+			validationDef.Deploy.GitBranch = *req.GitBranch
+		}
+		if req.BuildCmd != nil {
+			validationDef.Deploy.BuildCmd = *req.BuildCmd
+		}
+		if req.SSHKey != "" {
+			validationDef.Deploy.SSHKeyPath = req.SSHKey
+		}
+		if req.GitToken != "" {
+			validationDef.Deploy.GitToken = req.GitToken
+		}
+		// The deploy modal sends health_path with the other one-off overrides; it
+		// was dropped and the stored path (or none) gated the deploy (F66001).
+		if req.Health != nil {
+			validationDef.Deploy.HealthPath = *req.Health
+		}
+		if req.Env != nil {
+			validationDef.Env = apps.EnvFromMap(req.Env)
+		}
+		if err := h.deps.ValidateDeployConfig(&validationDef); err != nil {
+			return validationDef, err
+		}
+		return validationDef, validateDockerGitDeploy(&validationDef)
 	}
-	// The dashboard and the app's stored deploy config name the field
-	// "git_branch"; reading only the older "branch" deployed the stored or
-	// default branch instead of the one requested (F64700).
-	//
-	// Branch, build command and health path are optional: sent empty they mean
-	// "none, use the default", as the deploy form says; only a field left out
-	// keeps the stored value (F73207).
-	if req.Branch != "" && (req.GitBranch == nil || *req.GitBranch == "") {
-		req.GitBranch = &req.Branch
-	}
-	if req.GitBranch != nil {
-		validationDef.Deploy.GitBranch = *req.GitBranch
-	}
-	if req.BuildCmd != nil {
-		validationDef.Deploy.BuildCmd = *req.BuildCmd
-	}
-	if req.SSHKey != "" {
-		validationDef.Deploy.SSHKeyPath = req.SSHKey
-	}
-	if req.GitToken != "" {
-		validationDef.Deploy.GitToken = req.GitToken
-	}
-	// The deploy modal sends health_path with the other one-off overrides; it
-	// was dropped and the stored path (or none) gated the deploy (F66001).
-	if req.Health != nil {
-		validationDef.Deploy.HealthPath = *req.Health
-	}
-	if req.Env != nil {
-		validationDef.Env = apps.EnvFromMap(req.Env)
-	}
-	if err := h.deps.ValidateDeployConfig(&validationDef); err != nil {
-		jsonError(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := validateDockerGitDeploy(&validationDef); err != nil {
+	if _, err := merge(def); err != nil {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -279,6 +281,23 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 	// start one: repeated clicks would each run a full fetch, build and restart.
 	if r.Context().Err() != nil {
 		jsonError(w, "deploy not started: client disconnected while waiting", http.StatusServiceUnavailable)
+		return
+	}
+
+	// The app as stored now, like the webhook path: while this request waited
+	// for another deploy it may have been edited, or deleted, in which case the
+	// repository was fetched and built once more for nothing (F73701).
+	if def, err = appsMgr.Store().Get(name); err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if def == nil {
+		jsonError(w, "app not found: "+name, http.StatusNotFound)
+		return
+	}
+	validationDef, err := merge(def)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 

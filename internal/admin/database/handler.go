@@ -18,8 +18,10 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	dbpkg "github.com/uwaserver/uwas/internal/database"
+	"github.com/uwaserver/uwas/internal/migrate"
 	"github.com/uwaserver/uwas/internal/respond"
 )
 
@@ -354,6 +356,15 @@ func (h *Handler) RemoteAccess(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "user is required", http.StatusBadRequest)
 		return
 	}
+	// As in Create: a remote account with every right on the grant tables is a
+	// second root (F73686).
+	for _, n := range []string{strings.TrimSpace(req.Database), strings.TrimSpace(req.User)} {
+		if msg := systemDBTarget(n); msg != "" {
+			h.deps.RecordAudit(r, "database.remote_access", "error: "+msg, false)
+			jsonError(w, msg, http.StatusBadRequest)
+			return
+		}
+	}
 	result, err := dbpkg.ConfigureRemoteAccess(req.User, req.Host, req.Password, req.Database)
 	if err != nil {
 		h.deps.RecordAudit(r, "database.remote_access", "error: "+err.Error(), false)
@@ -373,14 +384,54 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	data, err := dbpkg.ExportDatabase(name)
+	f, done, err := tempDump()
 	if err != nil {
+		h.deps.LogError("database export failed", "name", name, "error", err)
+		jsonError(w, "database export failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer done()
+	allowSlowExport(w)
+	if err := dbpkg.ExportDatabaseTo(name, f); err != nil {
 		h.deps.LogError("database export failed", "name", name, "error", err)
 		if errors.Is(err, dbpkg.ErrInvalidInput) {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		jsonError(w, "database export failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	sendDump(w, name, f)
+}
+
+// tempDump creates a file for a dump on its way between the client and the
+// database, which may be larger than the free memory (F73670). done removes it.
+func tempDump() (f *os.File, done func(), err error) {
+	f, err = os.CreateTemp(migrate.LargeTempDir(), "uwas-db-*.sql")
+	if err != nil {
+		return nil, nil, err
+	}
+	return f, func() {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}, nil
+}
+
+// allowSlowExport lifts the admin server's WriteTimeout, which counts from the
+// start of the request, the time of the dump included: the export of a large
+// database or over a slow line broke off after five minutes (F73671).
+func allowSlowExport(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+}
+
+// sendDump answers with the dump in f as a download named after name.
+func sendDump(w http.ResponseWriter, name string, f *os.File) {
+	size, err := f.Seek(0, io.SeekEnd)
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		jsonError(w, "read dump: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/sql")
@@ -391,7 +442,8 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return '_'
 	}, name)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.sql"`, safeName))
-	w.Write(data)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	_, _ = io.Copy(w, f)
 }
 
 // Largest SQL dump the import endpoints accept (vars so tests can lower them).
@@ -400,24 +452,29 @@ var (
 	dockerImportMaxBytes int64 = 100 << 20
 )
 
-// readImportBody reads the dump from a body already wrapped in MaxBytesReader.
+// readImportBody stores the dump from a body already wrapped in MaxBytesReader
+// in a temporary file, which done removes.
 // A dump over the limit is refused (413) rather than cut at the limit: an
 // io.LimitReader of the same size would stop with a clean EOF before
 // MaxBytesReader saw the excess, and the truncated SQL would be executed. On
 // error the response has been written.
-func readImportBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+func readImportBody(w http.ResponseWriter, r *http.Request) (f *os.File, done func(), err error) {
 	respond.AllowSlowUpload(w, r)
-	data, err := io.ReadAll(r.Body)
-	if err == nil {
-		return data, nil
+	if f, done, err = tempDump(); err != nil {
+		jsonError(w, "store dump: "+err.Error(), http.StatusInternalServerError)
+		return nil, nil, err
 	}
+	if _, err = io.Copy(f, r.Body); err == nil {
+		return f, done, nil
+	}
+	done()
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
 		jsonError(w, fmt.Sprintf("dump larger than %d bytes", tooBig.Limit), http.StatusRequestEntityTooLarge)
 	} else {
 		jsonError(w, "read body: "+err.Error(), http.StatusBadRequest)
 	}
-	return nil, err
+	return nil, nil, err
 }
 
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
@@ -432,11 +489,12 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, importMaxBytes)
-	data, err := readImportBody(w, r)
+	f, done, err := readImportBody(w, r)
 	if err != nil {
 		return
 	}
-	if err := dbpkg.ImportDatabase(name, data); err != nil {
+	defer done()
+	if err := dbpkg.ImportDatabaseFrom(name, f); err != nil {
 		h.deps.RecordAudit(r, "database.import", "db: "+name+": "+err.Error(), false)
 		h.deps.LogError("database import failed", "name", name, "error", err)
 		if errors.Is(err, dbpkg.ErrInvalidInput) {
@@ -758,20 +816,18 @@ func (h *Handler) DockerExport(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.PathValue("name")
 	db := r.PathValue("db")
-	dump, err := dbpkg.DockerDBExport(name, db)
+	f, done, err := tempDump()
 	if err != nil {
+		jsonError(w, "database export failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer done()
+	allowSlowExport(w)
+	if err := dbpkg.DockerDBExportTo(name, db, f); err != nil {
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return
 	}
-	w.Header().Set("Content-Type", "application/sql")
-	safeName := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
-			return r
-		}
-		return '_'
-	}, name+"_"+db)
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.sql"`, safeName))
-	w.Write([]byte(dump))
+	sendDump(w, name+"_"+db, f)
 }
 
 func (h *Handler) DockerImport(w http.ResponseWriter, r *http.Request) {
@@ -787,11 +843,12 @@ func (h *Handler) DockerImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, dockerImportMaxBytes)
-	data, err := readImportBody(w, r)
+	f, done, err := readImportBody(w, r)
 	if err != nil {
 		return
 	}
-	if err := dbpkg.DockerDBImport(name, db, data); err != nil {
+	defer done()
+	if err := dbpkg.DockerDBImportFrom(name, db, f); err != nil {
 		h.deps.RecordAudit(r, "docker_db.import", name+"/"+db+": "+err.Error(), false)
 		jsonError(w, err.Error(), dbErrStatus(err))
 		return

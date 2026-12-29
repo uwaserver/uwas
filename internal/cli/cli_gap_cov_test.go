@@ -186,7 +186,7 @@ func TestAdminURLFromConfigNotFound(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestMigrateInlineDomainsEmptyInput(t *testing.T) {
-	n := migrateInlineDomains([]byte(""), t.TempDir())
+	n := migrateInlineDomains([]byte(""), t.TempDir(), map[string]bool{})
 	if n != 0 {
 		t.Errorf("expected 0, got %d", n)
 	}

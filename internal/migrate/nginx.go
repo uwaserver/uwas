@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -36,6 +37,60 @@ type NginxConfig struct {
 	// upstreams holds the "upstream NAME { … }" groups defined in the file, so
 	// a "proxy_pass http://NAME" resolves to the group's servers (F40601).
 	upstreams map[string]nginxUpstreamGroup
+	vars      nginxVars // from "set" (F73679)
+}
+
+// nginxVars holds the variables a block sets. One set to two values is "".
+type nginxVars map[string]string
+
+func (v *nginxVars) set(line string) {
+	f := unquoteAll(strings.Fields(extractDirective(line, "set")))
+	if len(f) != 2 || !strings.HasPrefix(f[0], "$") {
+		return
+	}
+	if *v == nil {
+		*v = nginxVars{}
+	}
+	if old, found := (*v)[f[0]]; found && old != f[1] {
+		f[1] = ""
+	}
+	(*v)[f[0]] = f[1]
+}
+
+var nginxVarRe = regexp.MustCompile(`\$(?:\{\w+\}|\w+)`)
+
+// expand replaces the variables in s that have one known value.
+func (v nginxVars) expand(s string) string {
+	return nginxVarRe.ReplaceAllStringFunc(s, func(name string) string {
+		if val := v["$"+strings.Trim(name, "${}")]; val != "" {
+			return val
+		}
+		return name
+	})
+}
+
+// resolveNginxVars puts the values of "set" variables into the backend
+// addresses: written as they are, "http://$app" was the address the converted
+// site connected to (F73679). "$request_uri" after the backend is what a
+// proxy_pass without a path sends.
+func resolveNginxVars(cfg *NginxConfig) {
+	expand := func(s string, vars ...nginxVars) string {
+		for range 3 { // a value may name another variable
+			for _, v := range vars {
+				s = v.expand(s)
+			}
+		}
+		if base, ok := strings.CutSuffix(s, "$request_uri"); ok && !proxyPassHasURI(base) {
+			return base
+		}
+		return s
+	}
+	cfg.ProxyPass = expand(cfg.ProxyPass, cfg.vars)
+	for i := range cfg.Locations {
+		loc := &cfg.Locations[i]
+		loc.ProxyPass = expand(loc.ProxyPass, loc.vars, cfg.vars)
+		loc.FastCGI = expand(loc.FastCGI, loc.vars, cfg.vars)
+	}
 }
 
 // nginxUpstreamGroup is one parsed "upstream" block: the servers that take
@@ -67,6 +122,8 @@ type NginxLocation struct {
 	Alias     string // alias inside the location (F42004)
 	Index     []string
 	Warnings  []string
+
+	vars nginxVars
 }
 
 // ParseNginx reads Nginx config from a reader and returns parsed server blocks.
@@ -102,6 +159,9 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 	inLocation := false
 	braceDepth := 0
 	ifDepth := 0 // >0 while inside an `if (...) { … }` block
+
+	var httpWarnings []string // access rules that hold for every server (F73675)
+	otherDepth := 0           // >0 while inside a block like map or events
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(stripNginxComment(scanner.Text()))
@@ -140,7 +200,14 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		}
 
 		if !inServer {
-			// Outside any server block — skip
+			// Outside any server block: only what restricts access matters.
+			if otherDepth > 0 || (openBraces > closeBraces && !strings.HasPrefix(line, "http")) {
+				otherDepth = max(otherDepth+openBraces-closeBraces, 0)
+			} else if w := untranslatedAccessDirective(line); w != "" {
+				httpWarnings = append(httpWarnings, "http "+w)
+			} else if nginxUnquote(extractDirective(line, "deny")) == "all" {
+				httpWarnings = append(httpWarnings, "http deny all")
+			}
 			continue
 		}
 
@@ -300,10 +367,12 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		return nil, fmt.Errorf("reading nginx config: %w", err)
 	}
 
-	if len(groups) > 0 {
-		for i := range configs {
+	for i := range configs {
+		if len(groups) > 0 {
 			configs[i].upstreams = groups
 		}
+		configs[i].Warnings = append(configs[i].Warnings, httpWarnings...)
+		resolveNginxVars(&configs[i])
 	}
 	return configs, nil
 }
@@ -426,6 +495,13 @@ func scopeNestedLocation(loc, outer *NginxLocation) {
 
 // ConvertToUWAS converts parsed NginxConfig blocks to UWAS Domain configs.
 func ConvertToUWAS(configs []NginxConfig) []config.Domain {
+	domains, _ := convertNginx(configs)
+	return domains
+}
+
+// convertNginx is ConvertToUWAS plus what was left out because another server
+// has the same name.
+func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 	domains := make([]config.Domain, 0, len(configs))
 	placeholders := 0
 
@@ -830,7 +906,11 @@ func locationProxyTarget(nc NginxConfig, raw string) (target string, strip bool)
 // a name and its www form, which are one domain with canonical_host (F73182).
 // A server without any content goes the same way: certbot rewrites the port 80
 // server into redirects inside if blocks and a final "return 404" (F73293).
-func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
+//
+// Two servers with content and one name, the usual port 80 and 443 pair, are one
+// domain, the one with TLS (F73678). warnings names a server lost that way whose
+// settings differ.
+func dropShadowedHTTPSRedirects(domains []config.Domain) (_ []config.Domain, warnings []string) {
 	empty := func(d config.Domain) bool {
 		return d.Type == "static" && d.Root == "" && len(d.Locations) == 0
 	}
@@ -840,6 +920,8 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
 		switch {
 		case empty(d):
 			return -1
+		case d.Type != "redirect" && d.SSL.Mode != "":
+			return 3
 		case d.Type != "redirect":
 			return 2
 		case d.SSL.Mode != "":
@@ -865,6 +947,20 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
 			continue
 		}
 		if d.Type != "redirect" {
+			var left []string
+			for _, n := range names(d) {
+				j := owner[domainutil.CanonicalDomainHostname(n)]
+				if j == i {
+					left = append(left, n)
+				} else if w := n + ": another server of this name has other settings; only one was migrated"; !sameNginxSite(d, domains[j]) && !slices.Contains(warnings, w) {
+					warnings = append(warnings, w)
+				}
+			}
+			if len(left) == 0 {
+				drop[i] = true
+			} else {
+				domains[i].Host, domains[i].Aliases = left[0], left[1:]
+			}
 			continue
 		}
 		scheme, target, _ := strings.Cut(strings.ToLower(d.Redirect.Target), "://")
@@ -899,7 +995,15 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) []config.Domain {
 			out = append(out, d)
 		}
 	}
-	return out
+	return out, warnings
+}
+
+// sameNginxSite reports whether two domains differ in name and TLS only.
+func sameNginxSite(a, b config.Domain) bool {
+	for _, d := range []*config.Domain{&a, &b} {
+		d.Host, d.Aliases, d.CanonicalHost, d.SSL = "", nil, "", config.SSLConfig{}
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 // nginxPlaceholderHost is the host given to the n-th server that has no usable
@@ -954,7 +1058,18 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 		if proxiesToUnixSocket(nc, nc.ProxyPass) {
 			warnings = append(warnings, name+": proxy_pass "+nc.ProxyPass+" "+unixSocketNote)
 		}
+		if nginxVarRe.MatchString(nc.ProxyPass) {
+			warnings = append(warnings, name+": proxy_pass "+nc.ProxyPass+" "+proxyVariableNote)
+		}
+		if w := loopbackListen(nc.ListenPorts); w != "" {
+			warnings = append(warnings, name+": "+w)
+		}
 		for _, loc := range nc.Locations {
+			for _, target := range []string{loc.ProxyPass, loc.FastCGI} {
+				if nginxVarRe.MatchString(target) {
+					warnings = append(warnings, name+": location "+loc.Path+": "+target+" "+proxyVariableNote)
+				}
+			}
 			if proxiesToUnixSocket(nc, loc.ProxyPass) {
 				warnings = append(warnings, name+": location "+loc.Path+": proxy_pass "+loc.ProxyPass+" "+unixSocketNote)
 			}
@@ -980,8 +1095,31 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 			warnings = append(warnings, name+": no usable server_name; the host was set to the placeholder "+nginxPlaceholderHost(placeholders)+", edit it")
 		}
 	}
-	domains := ConvertToUWAS(configs)
-	return domainsToYAML(domains), warnings, nil
+	domains, lost := convertNginx(configs)
+	return domainsToYAML(domains), append(warnings, lost...), nil
+}
+
+const proxyVariableNote = "uses a variable, which cannot be carried over; edit the address"
+
+// loopbackListen reports a server only this machine could reach, for example
+// behind another proxy. UWAS serves every domain on its public ports (F73676).
+func loopbackListen(listens []string) string {
+	for _, l := range listens {
+		addr := nginxUnquote(append(strings.Fields(l), "")[0])
+		if !LoopbackAddress(addr) {
+			return ""
+		}
+	}
+	if len(listens) == 0 {
+		return ""
+	}
+	return "listen " + strings.Join(listens, ", listen ") + ": only this machine could reach the site"
+}
+
+// LoopbackAddress reports a listen address other machines cannot reach.
+func LoopbackAddress(addr string) bool {
+	return strings.HasPrefix(addr, "127.") || strings.HasPrefix(addr, "[::1]") || strings.HasPrefix(addr, "unix:") ||
+		addr == "localhost" || strings.HasPrefix(addr, "localhost:")
 }
 
 const unixSocketNote = "goes to a unix socket, which UWAS cannot connect to; let the application listen on a TCP port and edit the address"
@@ -1283,6 +1421,7 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 		cfg.ProxyPass = nginxUnquote(val)
 	}
 	cfg.WebSocket = cfg.WebSocket || passesUpgrade(line)
+	cfg.vars.set(line)
 	if val := extractDirective(line, "return"); val != "" {
 		cfg.Return = val
 	}
@@ -1308,6 +1447,13 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 		loc.ProxyPass = nginxUnquote(val)
 	}
 	loc.WebSocket = loc.WebSocket || passesUpgrade(line)
+	loc.vars.set(line)
+	// Without a word, the application's files were served as they are (F73677).
+	for _, d := range []string{"uwsgi_pass", "scgi_pass", "grpc_pass", "memcached_pass"} {
+		if val := extractDirective(line, d); val != "" {
+			loc.Warnings = append(loc.Warnings, d+" "+val+" (UWAS has no such backend; the files in root are served instead)")
+		}
+	}
 	if val := extractDirective(line, "fastcgi_pass"); val != "" {
 		loc.FastCGI = nginxUnquote(val)
 	}
@@ -1413,6 +1559,10 @@ func untranslatedAccessDirective(line string) string {
 	if val := extractDirective(line, "deny"); val != "" && val != "all" {
 		return "deny " + val
 	}
+	// Client certificates (F73674).
+	if val := extractDirective(line, "ssl_verify_client"); val != "" && val != "off" {
+		return "ssl_verify_client " + val
+	}
 	if strings.TrimSuffix(line, ";") == "internal" {
 		return "internal"
 	}
@@ -1474,12 +1624,23 @@ func extractDirective(line, directive string) string {
 	return strings.TrimSpace(val)
 }
 
-var locationRegexp = regexp.MustCompile(`^location\s+(?:(~\*?|=|\^~)\s+)?(\S+)\s*\{`)
+var locationRegexp = regexp.MustCompile(`^location\s+(?:(~\*?|=|\^~)\s+)?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+)\s*\{`)
 
 func extractLocationModifierAndPath(line string) (modifier, path string) {
 	m := locationRegexp.FindStringSubmatch(line)
 	if len(m) >= 3 {
-		return m[1], m[2]
+		// nginx takes the path in quotes (F73673), and the modifier without a
+		// space: "location ~/\.ht" was read as a path, and what it closed was
+		// open without a warning (F73672).
+		modifier, path = m[1], nginxUnquote(m[2])
+		if modifier == "" {
+			for _, mod := range []string{"~*", "~", "=", "^~"} {
+				if rest, ok := strings.CutPrefix(path, mod); ok {
+					return mod, rest
+				}
+			}
+		}
+		return modifier, path
 	}
 	return "", "/"
 }

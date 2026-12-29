@@ -150,6 +150,8 @@ export default function DomainDetail() {
         setBasicAuthUsers(Object.entries(d.basic_auth?.users || {}).map(([username, password]) => ({ username, password })));
         setNewBasicAuthUser('');
         setNewBasicAuthPass('');
+        setNewBlockedPath('');
+        setNewBlacklistIP('');
       }
       setSecurityBaseline(securitySnapshot({
         waf: d.security?.waf?.enabled ?? false,
@@ -231,12 +233,17 @@ export default function DomainDetail() {
     finally { setActionLoading(''); }
   };
 
-  const currentSecuritySnapshot = securitySnapshot({
+  const currentSecurityForm = {
     waf: wafEnabled, cloudflareOnly, hotlink: hotlinkEnabled, rateLimitReqs, rateLimitWindow, rateLimitBy,
     blockedPaths, ipBlacklist, geoBlock, geoAllow, cpuPercent, memoryMB, pidMax,
     basicAuthEnabled, basicAuthRealm, basicAuthUsers,
-  });
-  const securityDirty = securityBaseline !== '' && currentSecuritySnapshot !== securityBaseline;
+  };
+  const currentSecuritySnapshot = securitySnapshot(currentSecurityForm);
+  // Typed into an "add" field but not added yet: Save stores it too. It was
+  // dropped, and the page said "saved" (F73690).
+  const typedSecurity = Boolean(newBlockedPath.trim() || newBlacklistIP.trim()
+    || (basicAuthEnabled && (newBasicAuthUser.trim() || newBasicAuthPass)));
+  const securityDirty = securityBaseline !== '' && (typedSecurity || currentSecuritySnapshot !== securityBaseline);
   useEffect(() => {
     unsavedSecurityHostRef.current = securityDirty ? detail?.host ?? '' : '';
   }, [securityDirty, detail?.host]);
@@ -246,9 +253,20 @@ export default function DomainDetail() {
     setSaving(true);
     setMsg(null);
     try {
-      const cleanedBasicAuthUsers = basicAuthUsers
-        .map(u => ({ username: u.username.trim(), password: u.password }))
-        .filter(u => u.username && u.password);
+      const withTyped = (list: string[], typed: string) => (typed.trim() && !list.includes(typed.trim()) ? [...list, typed.trim()] : list);
+      const savedPaths = withTyped(blockedPaths, newBlockedPath);
+      const savedBlacklist = withTyped(ipBlacklist, newBlacklistIP);
+      const addsUser = basicAuthEnabled && Boolean(newBasicAuthUser.trim() || newBasicAuthPass);
+      const allBasicAuthUsers = (addsUser ? [...basicAuthUsers, { username: newBasicAuthUser, password: newBasicAuthPass }] : basicAuthUsers)
+        .map(u => ({ username: u.username.trim(), password: u.password }));
+      // Half an account was left out, which removed an existing one (F73690).
+      const half = basicAuthEnabled ? allBasicAuthUsers.find(u => Boolean(u.username) !== Boolean(u.password)) : undefined;
+      if (half) {
+        setMsg({ ok: false, text: half.username ? `Basic Auth user ${half.username} needs a password.` : 'A Basic Auth password has no username.' });
+        setSaving(false);
+        return;
+      }
+      const cleanedBasicAuthUsers = allBasicAuthUsers.filter(u => u.username && u.password);
       const seenBasicAuthUsers = new Set<string>();
       for (const u of cleanedBasicAuthUsers) {
         if (seenBasicAuthUsers.has(u.username)) {
@@ -272,9 +290,9 @@ export default function DomainDetail() {
         waf: { ...(currentSecurity.waf ?? {}), enabled: wafEnabled },
         cloudflare_only: cloudflareOnly,
         rate_limit: { ...(currentSecurity.rate_limit ?? {}), requests: rateLimitReqs, window: rateLimitWindow, by: rateLimitBy.trim() || 'ip' },
-        blocked_paths: blockedPaths,
+        blocked_paths: savedPaths,
         ip_whitelist: currentSecurity.ip_whitelist ?? [],
-        ip_blacklist: ipBlacklist,
+        ip_blacklist: savedBlacklist,
         hotlink_protection: { ...(currentSecurity.hotlink_protection as HotlinkProtection), enabled: hotlinkEnabled },
         geo_block_countries: geoBlockList,
         geo_allow_countries: geoAllowList,
@@ -301,7 +319,22 @@ export default function DomainDetail() {
       // The Cloudflare Only switch rebuilds the security block from detail; the
       // copy from before this save would undo it (F73051).
       setDetail(prev => (prev && prev.host === detail?.host ? { ...prev, security } : prev));
-      setSecurityBaseline(currentSecuritySnapshot);
+      // Only what was typed moves into the lists: the form may have been edited
+      // while the request was running.
+      const savedUser = { username: newBasicAuthUser.trim(), password: newBasicAuthPass };
+      setBlockedPaths(cur => withTyped(cur, newBlockedPath));
+      setNewBlockedPath(cur => (cur === newBlockedPath ? '' : cur));
+      setIpBlacklist(cur => withTyped(cur, newBlacklistIP));
+      setNewBlacklistIP(cur => (cur === newBlacklistIP ? '' : cur));
+      if (addsUser) {
+        setBasicAuthUsers(cur => [...cur, savedUser]);
+        setNewBasicAuthUser(cur => (cur === newBasicAuthUser ? '' : cur));
+        setNewBasicAuthPass(cur => (cur === newBasicAuthPass ? '' : cur));
+      }
+      setSecurityBaseline(securitySnapshot({
+        ...currentSecurityForm, blockedPaths: savedPaths, ipBlacklist: savedBlacklist,
+        basicAuthUsers: addsUser ? [...basicAuthUsers, savedUser] : basicAuthUsers,
+      }));
       setMsg({ ok: true, text: 'Security & resource settings saved' });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     finally { setSaving(false); }

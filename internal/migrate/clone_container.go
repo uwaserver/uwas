@@ -11,8 +11,8 @@ import (
 var (
 	containerDBs    = database.DockerDBListDatabases
 	containerCreate = database.DockerDBCreateDatabase
-	containerExport = database.DockerDBExport
-	containerImport = database.DockerDBImport
+	containerExport = database.DockerDBExportTo
+	containerImport = database.DockerDBImportFrom
 	containerDrop   = database.DockerDBDropDatabase
 	containerSQL    = database.DockerDBExecSQL
 )
@@ -39,15 +39,20 @@ func deriveContainerDBName(container, domain string) string {
 // cloneDBInContainer copies srcDB to the new database dstDB with an account of
 // its own, inside one UWAS database container (F73551).
 func cloneDBInContainer(container, srcDB, dstDB, user, pass string, log *strings.Builder) error {
-	dump, err := containerExport(container, srcDB)
+	// On disk, as in cloneDBReal: in memory it could end UWAS (F73670).
+	dump, err := newDumpFile(srcDB)
 	if err != nil {
 		return fmt.Errorf("dump %s: %w", srcDB, err)
 	}
-	fmt.Fprintf(log, "Dump: %d bytes\n", len(dump))
+	defer dump.discard()
+	if err := containerExport(container, srcDB, dump.File); err != nil {
+		return fmt.Errorf("dump %s: %w", srcDB, err)
+	}
+	fmt.Fprintf(log, "Dump: %d bytes\n", dump.size())
 	if _, err := containerCreate(container, dstDB, user, pass); err != nil {
 		return err
 	}
-	if err := containerImport(container, dstDB, []byte(dump)); err != nil {
+	if err := containerImport(container, dstDB, dump.File); err != nil {
 		// Half-filled, it would be in the way of every retry (F73103).
 		if derr := containerDrop(container, dstDB); derr != nil {
 			fmt.Fprintf(log, "WARNING: cleanup after the failed import: %s\n", derr)

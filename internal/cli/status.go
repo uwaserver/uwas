@@ -112,7 +112,10 @@ func (r *ReloadCommand) Run(args []string) error {
 		*apiURL = adminURLFromConfig()
 	}
 
-	body, err := apiRequest("POST", *apiURL+"/api/v1/reload", *apiKey, nil)
+	// The server answers once the reload is done, which waits up to 15 seconds
+	// for a slow app: as long as the general deadline, so the reload that
+	// succeeded was reported as failed (F73694).
+	body, err := apiRequestTimeout("POST", *apiURL+"/api/v1/reload", *apiKey, adminPinFromEnv(), nil, apiLongTimeout)
 	if err != nil {
 		return fmt.Errorf("reload failed: %w", err)
 	}

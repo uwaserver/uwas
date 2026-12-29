@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
 	"github.com/uwaserver/uwas/internal/pathmatch"
 )
@@ -29,8 +30,9 @@ func isAllowedReferer(refLower, allowed string) bool {
 // example.com matches: "example.com", "sub.example.com"
 // example.com does NOT match: "example.com.evil.com", "notexample.com"
 func domainSuffixMatch(refHost, allowed string) bool {
-	refHost = strings.TrimPrefix(strings.ToLower(stripPort(refHost)), "www.")
-	allowed = strings.TrimPrefix(strings.ToLower(stripPort(allowed)), "www.")
+	// A browser names an internationalized site in punycode (F73665).
+	refHost = strings.TrimPrefix(config.CanonicalHost(stripPort(refHost)), "www.")
+	allowed = strings.TrimPrefix(config.CanonicalHost(stripPort(allowed)), "www.")
 	if refHost == allowed {
 		return true
 	}

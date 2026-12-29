@@ -206,7 +206,9 @@ export default function DBExplorer() {
   };
 
   const executeQuery = async () => {
-    if (!selectedDB || !query.trim()) return;
+    // Ctrl+Enter gets here while the button is disabled: a second press ran an
+    // INSERT twice (F73698).
+    if (!selectedDB || !query.trim() || loading) return;
     if (mode === 'write') return executeWrite();
 
     const seq = ++querySeqRef.current;
@@ -244,6 +246,11 @@ export default function DBExplorer() {
 
   const selectTableForQuery = (tableName: string) => {
     setSelectedTable(tableName);
+    // The previous table's rows, which also hide the structure panel (F73699).
+    setQueryResult(null);
+    setWriteResult(null);
+    setSuccess('');
+    setError('');
     if (selectedDB) loadColumns(selectedDB, tableName);
     setQuery(`SELECT * FROM ${quoteIdent(tableName)} LIMIT 100`);
   };

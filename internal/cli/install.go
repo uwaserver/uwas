@@ -246,7 +246,27 @@ WantedBy=multi-user.target
 	}
 	fmt.Println("  ✓ Service enabled (starts on boot)")
 
-	// 5b. Stop any old running instance before we (re)start. Critical on
+	// 5b. Start now? Default yes; interactive prompt only when stdin is a TTY
+	// AND --yes wasn't passed. Non-interactive runs (curl|sh, CI) auto-start.
+	doStart := !*noStart
+	state, _ := installExecCommand("systemctl", "is-active", "uwas").Output()
+	running := strings.TrimSpace(string(state)) == "active"
+	if doStart && !*yes && installIsTTY() {
+		fmt.Println()
+		if running {
+			fmt.Print("UWAS is running. Restart it now with the installed binary? [Y/n] ")
+		} else {
+			fmt.Print("Start UWAS now? [Y/n] ")
+		}
+		reader := bufio.NewReader(installStdin())
+		line, _ := reader.ReadString('\n')
+		resp := strings.ToLower(strings.TrimSpace(line))
+		if resp != "" && resp != "y" && resp != "yes" {
+			doStart = false
+		}
+	}
+
+	// 5c. Stop any old running instance before we (re)start. Critical on
 	// upgrades: install.sh replaced the binary on disk while the old uwas
 	// was still running. If we just `systemctl start` now, the new binary's
 	// already-instance check would fire, ExecStart would error, and the
@@ -257,25 +277,29 @@ WantedBy=multi-user.target
 	// we forcibly kill any lingering uwas process by PID file so the
 	// subsequent start has a clean slate. Best-effort throughout — a system
 	// without prior uwas just no-ops these.
-	_ = installExecCommand("systemctl", "stop", "uwas").Run()
-	for i := 0; i < 10; i++ {
-		out, _ := installExecCommand("systemctl", "is-active", "uwas").CombinedOutput()
-		if strings.TrimSpace(string(out)) != "active" {
-			break
+	//
+	// Only then: --no-start took a running server down and left it down (F73691).
+	if doStart {
+		_ = installExecCommand("systemctl", "stop", "uwas").Run()
+		for i := 0; i < 10; i++ {
+			out, _ := installExecCommand("systemctl", "is-active", "uwas").CombinedOutput()
+			if strings.TrimSpace(string(out)) != "active" {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
 		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	// Force-kill any lingering uwas process that survived systemctl stop
-	// (orphaned daemon, stuck on its own PID file, etc.) so the upcoming
-	// start doesn't trip on the already-running guard.
-	// Only signal a PID that still belongs to a uwas process: a stale PID
-	// file (crash/OOM-kill skipped its removal) may name a recycled PID owned
-	// by an unrelated process, which we must not SIGKILL as root.
-	if pidData, err := installOsReadFile("/var/run/uwas.pid"); err == nil {
-		if pid, perr := strconv.Atoi(strings.TrimSpace(string(pidData))); perr == nil && pid > 1 && pid != os.Getpid() && installPIDIsUWAS(pid) {
-			_ = installExecCommand("kill", "-TERM", strconv.Itoa(pid)).Run()
-			time.Sleep(500 * time.Millisecond)
-			_ = installExecCommand("kill", "-KILL", strconv.Itoa(pid)).Run()
+		// Force-kill any lingering uwas process that survived systemctl stop
+		// (orphaned daemon, stuck on its own PID file, etc.) so the upcoming
+		// start doesn't trip on the already-running guard.
+		// Only signal a PID that still belongs to a uwas process: a stale PID
+		// file (crash/OOM-kill skipped its removal) may name a recycled PID owned
+		// by an unrelated process, which we must not SIGKILL as root.
+		if pidData, err := installOsReadFile("/var/run/uwas.pid"); err == nil {
+			if pid, perr := strconv.Atoi(strings.TrimSpace(string(pidData))); perr == nil && pid > 1 && pid != os.Getpid() && installPIDIsUWAS(pid) {
+				_ = installExecCommand("kill", "-TERM", strconv.Itoa(pid)).Run()
+				time.Sleep(500 * time.Millisecond)
+				_ = installExecCommand("kill", "-KILL", strconv.Itoa(pid)).Run()
+			}
 		}
 	}
 
@@ -290,20 +314,7 @@ WantedBy=multi-user.target
 		return fmt.Errorf("stat /usr/bin/uwas: %w", err)
 	}
 
-	// 7. Start now? Default yes; interactive prompt only when stdin is a TTY
-	// AND --yes wasn't passed. Non-interactive runs (curl|sh, CI) auto-start.
-	doStart := !*noStart
-	if doStart && !*yes && installIsTTY() {
-		fmt.Println()
-		fmt.Print("Start UWAS now? [Y/n] ")
-		reader := bufio.NewReader(installStdin())
-		line, _ := reader.ReadString('\n')
-		resp := strings.ToLower(strings.TrimSpace(line))
-		if resp != "" && resp != "y" && resp != "yes" {
-			doStart = false
-		}
-	}
-
+	// 7. Start.
 	if doStart {
 		// systemctl start can return success even if the service immediately
 		// crashes (Type=simple). We verify post-start that the unit is
@@ -360,7 +371,7 @@ WantedBy=multi-user.target
 	fmt.Printf("             sudo nano %s   # edit\n", cfgPath)
 	fmt.Printf("             sudo systemctl reload uwas    # apply changes (no downtime)\n")
 	fmt.Println()
-	fmt.Printf("  Dashboard: http://%s:%s/_uwas/dashboard/\n", dashHost, dashPort)
+	fmt.Printf("  Dashboard: %s://%s:%s/_uwas/dashboard/\n", creds.scheme, dashHost, dashPort)
 	if creds.apiKey != "" {
 		fmt.Printf("  API Key:   %s\n", creds.apiKey)
 	}
@@ -369,7 +380,9 @@ WantedBy=multi-user.target
 	}
 	fmt.Println()
 	fmt.Println("  Service:")
-	if !doStart {
+	if !doStart && running {
+		fmt.Println("    sudo systemctl restart uwas    # still running the previous binary")
+	} else if !doStart {
 		fmt.Println("    sudo systemctl start uwas      # start now (autostarts on boot)")
 	}
 	fmt.Println("    sudo systemctl status uwas")
@@ -390,59 +403,42 @@ type configCreds struct {
 	pinCode   string
 	adminHost string // listen host (e.g. 127.0.0.1)
 	adminPort string // listen port (e.g. 9443)
+	scheme    string // https when the panel has its own certificate
 }
 
-// extractCredsFromConfig does a minimal line-scan of /etc/uwas/uwas.yaml to
-// surface the dashboard URL + api_key + pin_code for the post-install
-// summary. Deliberately avoids pulling in the full config package so that
-// installs against a future config shape don't break — fields not found
-// stay empty and the summary degrades gracefully.
+// extractCredsFromConfig reads the dashboard URL, api_key and pin_code for the
+// post-install summary. It decodes just these keys, not the full config, so
+// that installs against a future config shape don't break; what is missing or
+// cannot be read stays empty and the summary degrades gracefully. A line scan
+// did this before and printed comments and ${VAR} as part of the key (F73695).
 func extractCredsFromConfig(path string) configCreds {
-	var c configCreds
+	c := configCreds{scheme: "http"}
 	data, err := installOsReadFile(path)
 	if err != nil {
 		return c
 	}
-	inAdmin := false
-	scan := bufio.NewScanner(strings.NewReader(string(data)))
-	for scan.Scan() {
-		raw := scan.Text()
-		line := strings.TrimRight(raw, " \t\r")
-		trimmed := strings.TrimLeft(line, " \t")
-		indent := len(line) - len(trimmed)
-		// Top-level "admin:" inside global:
-		if indent == 2 && trimmed == "admin:" {
-			inAdmin = true
-			continue
-		}
-		// Leaving the admin: block (a new top-level or sibling key at indent ≤ 2).
-		if inAdmin && indent <= 2 && trimmed != "" && !strings.HasPrefix(trimmed, "#") && trimmed != "admin:" {
-			inAdmin = false
-		}
-		if !inAdmin {
-			continue
-		}
-		// Parse key: value (strip optional surrounding quotes from value).
-		colon := strings.Index(trimmed, ":")
-		if colon == -1 {
-			continue
-		}
-		key := strings.TrimSpace(trimmed[:colon])
-		val := strings.TrimSpace(trimmed[colon+1:])
-		val = strings.TrimPrefix(strings.TrimSuffix(val, `"`), `"`)
-		val = strings.TrimPrefix(strings.TrimSuffix(val, `'`), `'`)
-		switch key {
-		case "api_key":
-			c.apiKey = val
-		case "pin_code":
-			c.pinCode = val
-		case "listen":
-			// "host:port" or ":port"
-			if idx := strings.LastIndex(val, ":"); idx != -1 {
-				c.adminHost = val[:idx]
-				c.adminPort = val[idx+1:]
-			}
-		}
+	var doc struct {
+		Global struct {
+			Admin struct {
+				Listen  string `yaml:"listen"`
+				APIKey  string `yaml:"api_key"`
+				PinCode string `yaml:"pin_code"`
+				TLSCert string `yaml:"tls_cert"`
+				TLSKey  string `yaml:"tls_key"`
+			} `yaml:"admin"`
+		} `yaml:"global"`
+	}
+	if err := yaml.Unmarshal([]byte(expandConfigEnv(string(data))), &doc); err != nil {
+		return c
+	}
+	a := doc.Global.Admin
+	c.apiKey, c.pinCode = a.APIKey, a.PinCode
+	// "host:port" or ":port"
+	if idx := strings.LastIndex(a.Listen, ":"); idx != -1 {
+		c.adminHost, c.adminPort = a.Listen[:idx], a.Listen[idx+1:]
+	}
+	if a.TLSCert != "" && a.TLSKey != "" {
+		c.scheme = "https"
 	}
 	return c
 }
@@ -475,7 +471,7 @@ func (c *UninstallCmd) Run(args []string) error {
 
 	var reply string
 	fmt.Scanln(&reply)
-	if reply != "y" && reply != "Y" {
+	if !strings.EqualFold(reply, "y") && !strings.EqualFold(reply, "yes") { // F73696
 		fmt.Println("Cancelled.")
 		return nil
 	}
@@ -815,11 +811,13 @@ func checkCLI_Disk() cliCheck {
 
 func checkCLI_DNS() cliCheck {
 	out, err := doctorExecCommand("dig", "+short", "acme-v02.api.letsencrypt.org").Output()
-	if err != nil {
+	// dig exits 9 when no DNS server answered: it is there, DNS is not (F73693).
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
 		return cliCheck{name: "DNS", status: "warn", message: "dig not available"}
 	}
 	// dig exits 0 for a name it could not resolve and prints nothing.
-	if strings.TrimSpace(string(out)) == "" {
+	if err != nil || strings.TrimSpace(string(out)) == "" {
 		return cliCheck{name: "DNS", status: "fail", message: "Cannot resolve Let's Encrypt API — SSL certificates will fail", howTo: "Check /etc/resolv.conf and DNS settings"}
 	}
 	return cliCheck{name: "DNS", status: "ok", message: "Working"}
@@ -927,6 +925,10 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 		legacyPaths = append(legacyPaths, filepath.Join(home, ".config", "uwas"))
 	}
 
+	// The loader refuses a host defined twice and a file it cannot parse, and
+	// the server then does not start: neither may be brought in (F73692).
+	known := configuredHosts(destDomainsDir, destCfgPath)
+
 	migrated := 0
 	for _, legacyDir := range legacyPaths {
 		info, err := installOsStat(legacyDir)
@@ -954,6 +956,15 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 				if _, err := installOsStat(dst); err == nil {
 					continue // already exists at destination — don't clobber
 				}
+				domains, perr := config.LoadDomainFile(src)
+				if perr != nil {
+					fmt.Printf("  ! Not migrated: %s (%v)\n", src, perr)
+					continue
+				}
+				if i := slices.IndexFunc(domains, func(d config.Domain) bool { return known[config.CanonicalHost(d.Host)] }); i >= 0 {
+					fmt.Printf("  ! Not migrated: %s (%s is already configured)\n", src, domains[i].Host)
+					continue
+				}
 				data, rerr := installOsReadFile(src)
 				if rerr != nil {
 					continue
@@ -961,6 +972,9 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 				if werr := installOsWriteFile(dst, data, 0600); werr == nil {
 					_ = os.Rename(src, src+".migrated")
 					migrated++
+					for _, d := range domains {
+						known[config.CanonicalHost(d.Host)] = true
+					}
 				}
 			}
 		}
@@ -971,7 +985,7 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 		// comments inside the inline form are handled correctly.
 		legacyCfg := filepath.Join(legacyDir, "uwas.yaml")
 		if data, rerr := installOsReadFile(legacyCfg); rerr == nil {
-			if n := migrateInlineDomains(data, destDomainsDir); n > 0 {
+			if n := migrateInlineDomains(data, destDomainsDir, known); n > 0 {
 				migrated += n
 				_ = os.Rename(legacyCfg, legacyCfg+".migrated")
 			}
@@ -983,12 +997,30 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 	}
 }
 
+// configuredHosts returns the hosts the installed configuration defines, in the
+// main file or in any domain file it loads.
+func configuredHosts(domainsDir, cfgPath string) map[string]bool {
+	files := append(domainConfigFiles(cfgPath), cfgPath)
+	for _, pattern := range []string{"*.yaml", "*.yml"} {
+		found, _ := filepath.Glob(filepath.Join(domainsDir, pattern))
+		files = append(files, found...)
+	}
+	hosts := map[string]bool{}
+	for _, f := range files {
+		domains, _ := config.LoadDomainFile(f)
+		for _, d := range domains {
+			hosts[config.CanonicalHost(d.Host)] = true
+		}
+	}
+	return hosts
+}
+
 // migrateInlineDomains parses the "domains:" array out of a legacy uwas.yaml
 // blob and writes each entry to destDomainsDir/<host>.yaml. Returns the
-// number of files actually written (skipping any host whose target file
-// already exists). The parse uses a loose schema — we only need the host
+// number of files actually written (skipping any host in known, which it adds
+// to, and any whose target file already exists). The parse uses a loose schema — we only need the host
 // field to name the file; the rest is round-tripped opaquely.
-func migrateInlineDomains(data []byte, destDomainsDir string) int {
+func migrateInlineDomains(data []byte, destDomainsDir string, known map[string]bool) int {
 	type loose struct {
 		Domains []map[string]any `yaml:"domains"`
 	}
@@ -1006,6 +1038,10 @@ func migrateInlineDomains(data []byte, destDomainsDir string) int {
 		if host == "" {
 			continue
 		}
+		if known[config.CanonicalHost(host)] {
+			fmt.Printf("  ! Not migrated: %s is already configured\n", host)
+			continue
+		}
 		clean := strings.ReplaceAll(host, ":", "_")
 		clean = filepath.Base(clean)
 		dst := filepath.Join(destDomainsDir, clean+".yaml")
@@ -1018,6 +1054,7 @@ func migrateInlineDomains(data []byte, destDomainsDir string) int {
 		}
 		if werr := installOsWriteFile(dst, body, 0600); werr == nil {
 			written++
+			known[config.CanonicalHost(host)] = true
 		}
 	}
 	return written

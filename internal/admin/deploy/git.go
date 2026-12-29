@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -374,6 +375,9 @@ func ensureGitOrigin(ctx context.Context, workDir, gitURL string, logBuf LogSink
 func defaultGitEnv() []string {
 	env := os.Environ()
 	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh:git")
+	// One entry only: the last duplicate wins, so with a GIT_ASKPASS inherited
+	// from UWAS's own environment the token helper lost to the no-op (F73700).
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_ASKPASS=") })
 
 	// A no-op askpass keeps git from popping a GUI credential prompt when the
 	// environment has SSH_ASKPASS set; GIT_TERMINAL_PROMPT=0 only covers the

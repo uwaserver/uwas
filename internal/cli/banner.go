@@ -80,7 +80,7 @@ func PrintBanner(cfg *config.Config, configPath string) {
 
 	// Dashboard URL
 	if cfg.Global.Admin.Enabled {
-		scheme := "http"
+		scheme := adminScheme(cfg)
 		addr := cfg.Global.Admin.Listen
 		if strings.HasPrefix(addr, ":") {
 			addr = "localhost" + addr
@@ -92,6 +92,14 @@ func PrintBanner(cfg *config.Config, configPath string) {
 	fmt.Printf("  %s Press Ctrl+C to stop\n\n", colorize("*", "yellow"))
 	fmt.Println(strings.Repeat("-", 50))
 	fmt.Println()
+}
+
+// adminScheme is the scheme the admin panel is served with (F73695).
+func adminScheme(cfg *config.Config) string {
+	if cfg.Global.Admin.TLSCert != "" && cfg.Global.Admin.TLSKey != "" {
+		return "https"
+	}
+	return "http"
 }
 
 func colorize(s, color string) string {

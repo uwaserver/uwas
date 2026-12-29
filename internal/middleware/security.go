@@ -151,17 +151,23 @@ var wafURLPatterns = []wafRule{
 	{WAFPathTraversal, regexp.MustCompile(`\.\./`)},
 	{WAFPathTraversal, regexp.MustCompile(`\.\.\\`)},
 	// Shell injection
-	{WAFShellInjection, regexp.MustCompile("(?i)(;|\\||`|\\$\\(|\\$\\{)\\s*(cat|ls|rm|wget|curl|nc|bash|sh|python|perl|ruby|php)")},
+	// The command is a whole word, a version number aside: "a|category", "|shoes"
+	// and the ";category=5" of an "&amp;" escaped twice are not commands (F73659).
+	{WAFShellInjection, regexp.MustCompile("(?i)(;|\\||`|\\$\\(|\\$\\{)\\s*(cat|ls|rm|wget|curl|nc|bash|sh|python|perl|ruby|php|rmdir|lsof|lsblk|lsb_release|shred|shutdown)[\\d.]*([^\\w=-]|$)")},
 	{WAFShellInjection, regexp.MustCompile(`(?i)/etc/(passwd|shadow|hosts)`)},
 	{WAFShellInjection, regexp.MustCompile(`(?i)/proc/self/`)},
 	// PHP specific
-	{WAFPHP, regexp.MustCompile(`(?i)(eval|assert|system|exec|passthru|shell_exec|popen)\s*\(`)},
+	// PHP allows a space before the parenthesis, and so does prose: "operating
+	// system (linux)". Then an argument that looks like code decides (F73660).
+	{WAFPHP, regexp.MustCompile("(?i)(eval|assert|system|exec|passthru|shell_exec|popen)(\\(|\\s+\\(\\s*(['\"`$@(/\\\\\\[~!]|\\w+\\s*(\\(|\\.\\s*['\"$])))")},
 	{WAFPHP, regexp.MustCompile(`(?i)php://(input|filter|data)`)},
 	// Secret/backup file probes: scanners guess names, they do not inject.
 	{WAFFileProbe, regexp.MustCompile(`(?i)(^|/)(phpinfo\.php(/[^?]*)?|secrets?\.json|credentials?\.json|config\.(ya?ml|ini)|dump\.sql|backup\.sql|database\.sql|id_rsa(\.pub)?)(\?|$)`)},
 	{WAFFileProbe, regexp.MustCompile(`(?i)\.(bak|orig|old|save|swp|swo|php\.txt)(\?|$)`)},
 	{WAFFileProbe, regexp.MustCompile(`(?i)(~|%7e)(\?|$)`)},
-	{WAFFileProbe, regexp.MustCompile(`(?i)(%20| )copy\.[^/?]+`)},
+	// Copies of code, configuration and dumps; "photo copy.jpg" is what macOS
+	// calls a duplicated upload (F73662).
+	{WAFFileProbe, regexp.MustCompile(`(?i)(%20| )copy\.([^/?]*\.)?(php\d?|phps|phtml|pht|inc|ini|conf|config|cnf|cfg|env|sql|sqlite3?|db|ya?ml|json|xml|toml|properties|txt|log|bak|old|orig|save|swp|zip|tar|tgz|gz|bz2|xz|7z|rar|key|pem|py|rb|pl|sh|cgi|aspx?|jsp|java|go|[jt]sx?|html?|css|htaccess|htpasswd)([^a-z0-9]|$)`)},
 }
 
 // wafBodyPatterns are checked against POST body only.
@@ -170,8 +176,9 @@ var wafURLPatterns = []wafRule{
 //   - No sleep()/benchmark(); code playgrounds and JS snippets are legitimate.
 //   - Only patterns that are almost certainly attacks in form data.
 var wafBodyPatterns = []wafRule{
-	// XSS protocol execution is never legitimate in form data.
-	{WAFXSS, regexp.MustCompile(`(?i)(javascript|vbscript)\s*:\s*[a-z]`)},
+	// XSS protocol execution is never legitimate in form data. After a space it
+	// has to look like code: "JavaScript: The Good Parts" is a title (F73661).
+	{WAFXSS, regexp.MustCompile("(?i)(javascript|vbscript)\\s*:([a-z]|\\s+[a-z](\\S*[(=`\\[]|[\\w.]*\\s*[(=`\\[;]))")},
 	// SQL injection multi-word patterns have very low false positive rate.
 	{WAFSQLInjection, regexp.MustCompile(`(?i)(` + sqlUnion + `|drop` + sqlSep + `table|alter` + sqlSep + `table)`)},
 	// PHP stream wrappers are never legitimate in form submissions.
@@ -500,12 +507,11 @@ func isAPContentType(ct string) bool {
 		"application/soap+xml",
 		"application/x-protobuf",
 		"application/octet-stream",
-		"application/grpc",
-		"application/grpc-web",
 		"application/graphql+json":
 		return true
 	}
-	return strings.HasSuffix(ct, "+xml")
+	// "application/grpc+proto", "application/grpc-web-text" (F73663).
+	return strings.HasPrefix(ct, "application/grpc") || strings.HasSuffix(ct, "+xml")
 }
 
 // opensAsJSON reports whether b starts, after whitespace, with a JSON object or

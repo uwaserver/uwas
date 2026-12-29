@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -89,6 +90,114 @@ type apacheVHost struct {
 	phpFPM       string        // FPM address from SetHandler "proxy:...fcgi" (F41000)
 	excluded     []apacheProxy // "ProxyPass /path !"; target holds the line (F72812)
 	websocket    bool          // the whole-site proxy passes WebSockets on (F73637)
+	loopback     bool          // only this machine could reach it (F73676)
+	dirs         []apacheDirSetting
+	htaccess     bool     // AllowOverride lets .htaccess files work (F73682)
+	indexFiles   []string // DirectoryIndex (F73683)
+}
+
+// apacheDirSetting is one AllowOverride or DirectoryIndex and the <Directory> it
+// stands in ("" outside of one).
+type apacheDirSetting struct {
+	dir        string
+	override   string
+	indexFiles []string
+}
+
+// applyApacheDirSettings takes for every vhost the settings that hold for its
+// document root: the ones of the closest directory above it. Of files that are
+// not in the document root itself nothing is known here.
+func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
+	for i := range vhosts {
+		vh := &vhosts[i]
+		if vh.documentRoot == "" {
+			continue
+		}
+		root := filepath.Clean(vh.documentRoot)
+		overrideAt, indexAt := -1, -1
+		for _, s := range append(slices.Clip(global), vh.dirs...) {
+			depth := 0
+			if s.dir != "" {
+				dir := filepath.Clean(s.dir)
+				if dir != root && !strings.HasPrefix(root, strings.TrimSuffix(dir, "/")+"/") {
+					continue
+				}
+				depth = len(dir)
+			}
+			if s.override != "" && depth >= overrideAt {
+				overrideAt, vh.htaccess = depth, !strings.EqualFold(s.override, "none")
+			}
+			if s.indexFiles != nil && depth >= indexAt {
+				indexAt, vh.indexFiles = depth, s.indexFiles
+			}
+		}
+		// As in the nginx conversion, a PHP index file makes it a PHP site.
+		vh.php = vh.php || slices.ContainsFunc(vh.indexFiles, func(f string) bool { return strings.HasSuffix(f, ".php") })
+	}
+}
+
+// parseApacheDirSetting reads an AllowOverride or DirectoryIndex line.
+func parseApacheDirSetting(line, dir string) (s apacheDirSetting, ok bool) {
+	args := splitApacheArgs(line)
+	if len(args) < 2 {
+		return s, false
+	}
+	s.dir = dir
+	switch strings.ToLower(args[0]) {
+	case "allowoverride":
+		s.override = args[1]
+	case "directoryindex":
+		s.indexFiles = []string{}
+		for _, f := range args[1:] {
+			// "disabled" and a fallback URL ("/index.php") name no index file.
+			if !strings.EqualFold(f, "disabled") && !strings.HasPrefix(f, "/") {
+				s.indexFiles = append(s.indexFiles, f)
+			}
+		}
+	default:
+		return s, false
+	}
+	return s, true
+}
+
+// dropUnusableApacheProxies moves proxies to a backend UWAS cannot connect to
+// into the notes. Written to the file, one for the whole site made it unloadable
+// and one for a path answered 502, without a word about it (F73681).
+func dropUnusableApacheProxies(vhosts []apacheVHost) {
+	usable := func(vh *apacheVHost, list []apacheProxy) []apacheProxy {
+		return slices.DeleteFunc(list, func(p apacheProxy) bool {
+			scheme, _, _ := strings.Cut(strings.ToLower(p.target), "://")
+			switch scheme {
+			case "http", "https", "ws", "wss":
+				if !strings.Contains(p.target, "${") {
+					return false
+				}
+			}
+			vh.notes = append(vh.notes, "ProxyPass "+p.path+" "+p.target+" (UWAS connects to http and https backends on a TCP port only)")
+			return true
+		})
+	}
+	for i := range vhosts {
+		vh := &vhosts[i]
+		vh.proxyPass = usable(vh, vh.proxyPass)
+		vh.locations = usable(vh, vh.locations)
+	}
+}
+
+// apacheMemberIdle reports a BalancerMember status that gets no traffic while
+// the others work: disabled, stopped, draining, hot standby or spare (F73685).
+func apacheMemberIdle(status string) bool {
+	on := true
+	idle := false
+	for _, c := range strings.ToLower(status) {
+		switch c {
+		case '+', '-':
+			on = c == '+'
+		case 'd', 's', 'n', 'h', 'r':
+			idle = idle || on
+		}
+	}
+	return idle
 }
 
 type apacheProxy struct {
@@ -201,6 +310,8 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 	balancers := map[string][]apacheMember{}
 	curBalancer := ""
 	curLocation := "" // path of the <Location /path> section being read
+	curDir := ""      // path of the <Directory /path> section being read
+	var globalDirs []apacheDirSetting
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -237,12 +348,19 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 				parts := splitApacheArgs(line)
 				if len(parts) >= 2 {
 					mem := apacheMember{address: parts[1]}
+					idle := false
 					for _, kv := range parts[2:] {
 						if v, ok := strings.CutPrefix(strings.ToLower(kv), "loadfactor="); ok {
 							if w, err := strconv.Atoi(v); err == nil && w > 0 {
 								mem.weight = w
 							}
 						}
+						if v, ok := strings.CutPrefix(strings.ToLower(kv), "status="); ok {
+							idle = apacheMemberIdle(v)
+						}
+					}
+					if idle {
+						continue
 					}
 					balancers[curBalancer] = append(balancers[curBalancer], mem)
 				}
@@ -253,17 +371,18 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// Apache directive and section names are case-insensitive (F41002).
 		if hasPrefixFold(line, "<virtualhost") {
 			inVHost = true
-			curLocation = ""
+			curLocation, curDir = "", ""
 			current = apacheVHost{}
 			// Extract listen address from <VirtualHost *:443>
 			if addr := extractApacheVHostAddr(line); addr != "" {
 				current.listen = addr
+				current.loopback = !slices.ContainsFunc(strings.Fields(addr), func(a string) bool { return !nginxmigrate.LoopbackAddress(a) })
 			}
 			continue
 		}
 
 		if hasPrefixFold(line, "</virtualhost") {
-			inVHost = false
+			inVHost, curDir = false, ""
 			// An excluded path matters only below a proxied one: without the
 			// exclusion it goes to the backend after migration (F72812).
 			for _, ex := range current.excluded {
@@ -281,6 +400,22 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 			continue
 		}
 
+		if hasPrefixFold(line, "<directory") {
+			curDir = "~" // a pattern: covers no known directory
+			if args := splitApacheArgs(strings.TrimSuffix(line, ">")); hasPrefixFold(line, "<directory ") && len(args) == 2 {
+				curDir = args[1]
+			}
+		} else if hasPrefixFold(line, "</directory") {
+			curDir = ""
+		}
+		if s, ok := parseApacheDirSetting(line, curDir); ok && curLocation == "" {
+			if inVHost {
+				current.dirs = append(current.dirs, s)
+			} else {
+				globalDirs = append(globalDirs, s)
+			}
+		}
+
 		if !inVHost {
 			if apacheUnmigratedDirective(strings.ToLower(line)) {
 				global = append(global, "[outside any VirtualHost] "+line)
@@ -294,10 +429,11 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		if apacheAccessDirective(lower) {
 			current.warnings = append(current.warnings, line)
 		}
-		if apacheUnmigratedDirective(lower) {
+		isPHP, fpm := apachePHPHandler(line, lower)
+		if apacheUnmigratedDirective(lower) && !isPHP {
 			current.notes = append(current.notes, line)
 		}
-		if isPHP, fpm := apachePHPHandler(line, lower); isPHP {
+		if isPHP {
 			current.php = true
 			if fpm != "" && current.phpFPM == "" {
 				current.phpFPM = fpm
@@ -368,6 +504,8 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		return nil, fmt.Errorf("scan Apache config: %w", err)
 	}
 	expandApacheBalancers(vhosts, balancers)
+	dropUnusableApacheProxies(vhosts)
+	applyApacheDirSettings(vhosts, globalDirs)
 	return vhosts, nil
 }
 
@@ -419,6 +557,11 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 		m.notes = append(m.notes, vh.notes...)
 		m.php = m.php || vh.php
 		m.websocket = m.websocket || vh.websocket
+		m.loopback = m.loopback && vh.loopback
+		m.htaccess = m.htaccess || vh.htaccess
+		if len(m.indexFiles) == 0 {
+			m.indexFiles = vh.indexFiles
+		}
 		if m.phpFPM == "" {
 			m.phpFPM = vh.phpFPM
 		}
@@ -443,6 +586,10 @@ func addApacheProxies(list, more []apacheProxy) []apacheProxy {
 // migration than before, so it is reported instead of dropped (F8901). lower is
 // the lower-cased, trimmed line.
 func apacheAccessDirective(lower string) bool {
+	// Client certificates (F73674).
+	if val, ok := strings.CutPrefix(lower, "sslverifyclient "); ok {
+		return strings.TrimSpace(val) != "none"
+	}
 	for _, p := range []string{
 		"<directory", "<location", "<files", "<limit",
 		"require ", "<requireall", "<requireany", "<requirenone",
@@ -469,6 +616,8 @@ func apacheUnmigratedDirective(lower string) bool {
 	for _, p := range []string{
 		"proxypassmatch", "alias ", "aliasmatch", "scriptalias",
 		"include ", "includeoptional ", "sslcertificatechainfile",
+		// Applications the site runs; its files were served instead (F73684).
+		"wsgiscriptalias", "passengerapproot", "jkmount",
 	} {
 		if strings.HasPrefix(lower, p) {
 			return true
@@ -485,6 +634,12 @@ func apachePHPHandler(line, lower string) (bool, string) {
 	case strings.HasPrefix(lower, "php_value ") || strings.HasPrefix(lower, "php_admin_value ") ||
 		strings.HasPrefix(lower, "php_flag ") || strings.HasPrefix(lower, "php_admin_flag "):
 		return true, ""
+	case strings.HasPrefix(lower, "proxypassmatch "):
+		// "ProxyPassMatch ^/(.*\.php)$ fcgi://…": PHP by another name. As a
+		// static site it refused every .php file (F73680).
+		if args := splitApacheArgs(line); len(args) >= 3 && strings.Contains(args[1], "php") && strings.Contains(strings.ToLower(args[2]), "fcgi://") {
+			return true, apacheFPMAddress(args[2])
+		}
 	case strings.HasPrefix(lower, "sethandler "):
 		val := strings.ToLower(extractApacheValue(line))
 		if strings.HasPrefix(val, "proxy:") && strings.Contains(val, "fcgi") {
@@ -613,6 +768,9 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 		if vh.serverName == "" {
 			b.WriteString("# WARNING: not migrated, edit the host: " + host + ": the VirtualHost has no ServerName\n")
 		}
+		if vh.loopback {
+			b.WriteString("# WARNING: not migrated, the site is NOT protected by it: " + host + ": <VirtualHost " + vh.listen + ">: only this machine could reach the site\n")
+		}
 		for _, w := range vh.warnings {
 			b.WriteString("# WARNING: not migrated, the site is NOT protected by it: " + host + ": " + w + "\n")
 		}
@@ -648,6 +806,15 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 
 		if vh.documentRoot != "" {
 			b.WriteString(fmt.Sprintf("    root: %s\n", nginxmigrate.YAMLScalar(vh.documentRoot)))
+		}
+		if len(vh.indexFiles) > 0 {
+			b.WriteString("    index_files:\n")
+			for _, f := range vh.indexFiles {
+				b.WriteString(fmt.Sprintf("      - %s\n", nginxmigrate.YAMLScalar(f)))
+			}
+		}
+		if vh.htaccess && !hasProxy {
+			b.WriteString("    htaccess:\n      mode: import\n")
 		}
 
 		// SSL

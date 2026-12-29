@@ -167,7 +167,11 @@ export default function AutoBlockPanel() {
 
       {loading ? (
         <div className="px-5 py-10 text-center text-sm text-muted-foreground">Loading…</div>
-      ) : !data?.enabled ? (
+      ) : !data ? (
+        <div className="px-5 py-10 text-center text-sm text-muted-foreground">
+          The state of auto-block could not be loaded; the reason is above.
+        </div>
+      ) : !data.enabled ? (
         <div className="px-5 py-10 text-center text-sm text-muted-foreground">
           <ShieldOff size={28} className="mx-auto mb-3 opacity-40" />
           Auto-block is disabled. Enable it under{' '}

@@ -34,6 +34,9 @@ func remoteAccessHooks(t *testing.T, sqlFn func(string) (string, error)) (*[]str
 	}
 	osMkdirAllFn = noopMkdirAll
 	runMySQLFn = func(sql string) (string, error) {
+		if strings.Contains(sql, "information_schema.SCHEMATA") {
+			return "appdb\n", nil
+		}
 		sqls = append(sqls, sql)
 		return sqlFn(sql)
 	}

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/uwaserver/uwas/internal/config"
 )
 
 // CORSConfig configures CORS behavior.
@@ -32,7 +34,11 @@ func CORSGuard(cfg CORSConfig) func(w http.ResponseWriter, r *http.Request) bool
 	methods := strings.Join(cfg.AllowedMethods, ", ")
 	headers := strings.Join(cfg.AllowedHeaders, ", ")
 	isWildcard := false
-	for _, a := range cfg.AllowedOrigins {
+	origins := make([]string, len(cfg.AllowedOrigins))
+	for i, a := range cfg.AllowedOrigins {
+		origins[i] = wireOrigin(a)
+	}
+	for _, a := range origins {
 		if a == "*" {
 			isWildcard = true
 			break
@@ -44,7 +50,7 @@ func CORSGuard(cfg CORSConfig) func(w http.ResponseWriter, r *http.Request) bool
 		if origin == "" {
 			return true
 		}
-		if !isOriginAllowed(origin, cfg.AllowedOrigins) {
+		if !isOriginAllowed(origin, origins) {
 			return true
 		}
 		h := w.Header()
@@ -61,6 +67,24 @@ func CORSGuard(cfg CORSConfig) func(w http.ResponseWriter, r *http.Request) bool
 		}
 		return true
 	}
+}
+
+// wireOrigin is a configured origin the way a browser sends it: without a
+// trailing slash or the scheme's default port, and with an internationalized
+// name in punycode. Written as in the address bar it never matched (F73665).
+func wireOrigin(entry string) string {
+	entry = strings.TrimSpace(entry)
+	scheme, host, ok := strings.Cut(strings.ToLower(strings.TrimRight(entry, "/")), "://")
+	if !ok {
+		return entry
+	}
+	switch scheme {
+	case "https":
+		host = strings.TrimSuffix(host, ":443")
+	case "http":
+		host = strings.TrimSuffix(host, ":80")
+	}
+	return scheme + "://" + config.CanonicalHost(host)
 }
 
 func isOriginAllowed(origin string, allowed []string) bool {

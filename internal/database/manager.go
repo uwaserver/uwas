@@ -2,11 +2,13 @@
 package database
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -912,6 +914,16 @@ func ConfigureRemoteAccess(user, host, password, databaseName string) (*RemoteAc
 		return nil, fmt.Errorf("create remote user %q@%q: %w", user, host, ErrUserExists)
 	}
 
+	// A grant on a name no database has yet would open whatever database is
+	// created under it later (F73686).
+	if databaseName != "" {
+		if exists, err := DatabaseExists(databaseName); err != nil {
+			return nil, fmt.Errorf("look up database %q: %w", databaseName, err)
+		} else if !exists {
+			return nil, invalidInputf("database %q does not exist", databaseName)
+		}
+	}
+
 	sql := fmt.Sprintf("CREATE USER IF NOT EXISTS '%s'@'%s' IDENTIFIED BY '%s';\n", escapeSQL(user), escapeSQL(host), escapeSQL(password))
 	if databaseName != "" {
 		sql += fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO '%s'@'%s';\n", grantDBIdent(databaseName), escapeSQL(user), escapeSQL(host))
@@ -950,7 +962,10 @@ func ListUsers() ([]DBUser, error) {
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		parts := strings.Fields(line)
 		if len(parts) >= 2 {
-			users = append(users, DBUser{User: parts[0], Host: parts[1]})
+			// MySQL has more accounts of its own than the query names (F73687).
+			if _, system := protectedMySQLUsers[parts[0]]; !system {
+				users = append(users, DBUser{User: parts[0], Host: parts[1]})
+			}
 		}
 	}
 	return users, nil
@@ -1047,8 +1062,48 @@ type DBUser struct {
 
 // ExportDatabase exports a database to SQL using mysqldump.
 func ExportDatabase(name string) ([]byte, error) {
+	var out []byte
+	err := exportDatabase(name, func(cmd *exec.Cmd) (err error) {
+		out, err = cmd.Output()
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExportDatabaseTo writes the dump ExportDatabase returns into f, for databases
+// that may not fit into memory (F73670), and rewinds it. After an error, f may
+// hold a part of it.
+func ExportDatabaseTo(name string, f *os.File) error {
+	err := exportDatabase(name, func(cmd *exec.Cmd) error {
+		// The attempt before this one may have written something.
+		if err := f.Truncate(0); err != nil {
+			return err
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		var stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = f, &stderr
+		err := cmd.Run()
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+			ee.Stderr = stderr.Bytes()
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	_, err = f.Seek(0, io.SeekStart)
+	return err
+}
+
+// exportDatabase lets run execute the dump commands until one succeeds.
+func exportDatabase(name string, run func(*exec.Cmd) error) error {
 	if !validDBIdentifier(name) {
-		return nil, invalidInputf("invalid database name: %s", name)
+		return invalidInputf("invalid database name: %s", name)
 	}
 	reason := ""
 	// Try mariadb-dump first, then mysqldump
@@ -1057,29 +1112,34 @@ func ExportDatabase(name string) ([]byte, error) {
 		if err != nil {
 			continue
 		}
-		out, err := execCommandFn(path, "-u", "root", "--single-transaction", "--routines", "--events", "--triggers", name).Output()
-		if err == nil {
-			return out, nil
+		if run(execCommandFn(path, "-u", "root", "--single-transaction", "--routines", "--events", "--triggers", name)) == nil {
+			return nil
 		}
 		// Try without -u root (let socket auth auto-detect user)
-		out, err = execCommandFn(path, "--single-transaction", "--routines", "--events", "--triggers", name).Output()
+		err = run(execCommandFn(path, "--single-transaction", "--routines", "--events", "--triggers", name))
 		if err == nil {
-			return out, nil
+			return nil
 		}
 		reason = ": " + err.Error()
 		if ee, ok := errors.AsType[*exec.ExitError](err); ok && len(ee.Stderr) > 0 {
 			reason += " — " + strings.TrimSpace(string(ee.Stderr))
 		}
 	}
-	return nil, fmt.Errorf("mysqldump/mariadb-dump not found or failed%s", reason)
+	return fmt.Errorf("mysqldump/mariadb-dump not found or failed%s", reason)
 }
 
 // ImportDatabase imports SQL data into a database.
 func ImportDatabase(name string, sqlData []byte) error {
+	return ImportDatabaseFrom(name, bytes.NewReader(sqlData)) // no string(sqlData) copy (F2410)
+}
+
+// ImportDatabaseFrom is ImportDatabase for a dump that is not in memory, such as
+// an open file (F73670).
+func ImportDatabaseFrom(name string, dump io.ReadSeeker) error {
 	if !validDBIdentifier(name) {
 		return invalidInputf("invalid database name: %s", name)
 	}
-	if err := CheckDumpTarget(name, sqlData); err != nil {
+	if err := checkDump(name, dump, dumpTargetError); err != nil {
 		return err
 	}
 	reason := ""
@@ -1092,7 +1152,10 @@ func ImportDatabase(name string, sqlData []byte) error {
 		// otherwise run its own commands in it ("\! cmd", "system cmd") as
 		// root. DELIMITER still works, so dumps with routines import as before.
 		cmd := execCommandFn(bin, "--binary-mode", "-u", "root", name)
-		cmd.Stdin = bytes.NewReader(sqlData) // no string(sqlData) copy (F2410)
+		if _, err := dump.Seek(0, io.SeekStart); err != nil {
+			return fmt.Errorf("read dump: %w", err)
+		}
+		cmd.Stdin = dump
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			return nil
@@ -1105,7 +1168,10 @@ func ImportDatabase(name string, sqlData []byte) error {
 		}
 		// Try without -u root (let socket auth auto-detect user)
 		cmd = execCommandFn(bin, "--binary-mode", name)
-		cmd.Stdin = bytes.NewReader(sqlData) // no string(sqlData) copy (F2410)
+		if _, err := dump.Seek(0, io.SeekStart); err != nil {
+			return fmt.Errorf("read dump: %w", err)
+		}
+		cmd.Stdin = dump
 		out, err = cmd.CombinedOutput()
 		if err == nil {
 			return nil
@@ -1131,7 +1197,43 @@ var dumpTargetRE = regexp.MustCompile("(?im)^[ \t]*(?:CREATE[ \t]+(?:DATABASE|SC
 // a side effect) while the panel reported an import into name, which stayed
 // empty (#153).
 func CheckDumpTarget(name string, sqlData []byte) error {
-	for _, m := range dumpTargetRE.FindAllSubmatch(sqlData, -1) {
+	return checkDump(name, bytes.NewReader(sqlData), dumpTargetError)
+}
+
+// checkDump calls check with every line of dump, from its start, until check
+// returns an error, and rewinds dump. Of a line longer than the buffer (the data of a table) it sees
+// the start; the statements looked for stand there.
+func checkDump(name string, dump io.ReadSeeker, check func(name string, line []byte) error) error {
+	if _, err := dump.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("read dump: %w", err)
+	}
+	br := bufio.NewReaderSize(dump, 64<<10)
+	for {
+		line, err := br.ReadSlice('\n')
+		// Only CREATE, USE and \connect are looked for; a dump has millions of
+		// other lines.
+		if start := bytes.TrimLeft(line, " \t"); len(start) > 0 && strings.IndexByte(`cCuU\`, start[0]) >= 0 {
+			if cerr := check(name, line); cerr != nil {
+				return cerr
+			}
+		}
+		for errors.Is(err, bufio.ErrBufferFull) {
+			_, err = br.ReadSlice('\n')
+		}
+		if errors.Is(err, io.EOF) {
+			_, err = dump.Seek(0, io.SeekStart)
+			if err == nil {
+				return nil
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("read dump: %w", err)
+		}
+	}
+}
+
+func dumpTargetError(name string, line []byte) error {
+	if m := dumpTargetRE.FindSubmatch(line); m != nil {
 		other := string(m[2])
 		if m[1] != nil {
 			other = strings.ReplaceAll(string(m[1]), "``", "`")

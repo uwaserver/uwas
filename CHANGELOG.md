@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `uwas migrate nginx`: a closed location written without a space (`location ~/\.ht`, F73672) or in quotes (F73673) stays closed; it was open, without a warning.
+- `uwas migrate nginx` and `apache`: required client certificates (F73674), access rules in nginx's `http` block (F73675) and sites only this machine could reach (F73676) are reported, as UWAS does not carry them over.
+- `uwas migrate apache`: with `AllowOverride` on for the document root, the site uses its `.htaccess` files (F73682).
+- Databases: remote access is refused for the system schemas, for `root` and for a database that does not exist; the last one opened whatever database got that name later (F73686).
+- Locations with their own `root`: files of an unknown type are sent as downloads; one with markup in it was shown as a page (F73653). The directory listing no longer names hidden files and script backups, and follows `Options -Indexes` (F73654).
+
+### Fixed
+
+- Access logs and statistics show the address the visitor asked for, not the one a rewrite led to (F73650).
+- `.htaccess`: rewrites apply to `.php` and `/wp-…` addresses without a file; logins of WordPress subdirectory networks opened the wrong page (F73651).
+- Locations with their own `root` follow `browser_cache` (F73652), `strip_prefix` works for prefixes with spaces or letters such as "ü" (F73655), and a `Cache-Control` under `headers` is no longer sent with errors (F73656).
+- The redirect between a domain and its `www` name carries the security headers, HSTS included (F73657).
+- Bot guard: the Python library `httpx` is no longer taken for the scanner of that name (F73658).
+- WAF: fewer false alarms, for links with `|shoes` or a doubly escaped `&amp;` (F73659), texts such as "operating system (linux)" (F73660) and "JavaScript: The …" (F73661), and files named "photo copy.jpg" (F73662). gRPC streams are no longer held back (F73663).
+- Returning visitors get changed files compressed too (F73664).
+- `cors.allowed_origins` accepts a trailing slash and the default port, and it and `allowed_referers` accept internationalized names (F73665).
+- More file types are known, among them subtitles, HLS and DASH video, EPUB and APK (F73666).
+- Databases: exports, imports and the clone of a container database go through a temporary file instead of memory (F73670), and an export may take longer than five minutes (F73671). MySQL 8's own accounts are not listed as users (F73687).
+- `uwas migrate nginx`: a site with separate port 80 and 443 servers becomes one domain; UWAS refused the converted file (F73678). Variables from `set` in `proxy_pass` are replaced (F73679), and `uwsgi_pass`, `grpc_pass` and similar backends are reported (F73677).
+- `uwas migrate apache`: PHP through `ProxyPassMatch … fcgi://` stays a PHP site (F73680), `DirectoryIndex` is kept (F73683), and disabled or standby balancer members get no visitors (F73685). Backends UWAS cannot use (F73681) and WSGI, Passenger and Tomcat applications (F73684) are reported.
+- Domain page, Security tab: Save also stores a path, IP address or user typed but not added; it was dropped (F73690).
+- `uwas install --no-start` no longer stops the running server (F73691), and domain files of an old installation that are already configured or cannot be read are left out; the server did not start with them (F73692).
+- `uwas reload` waits for a slow app instead of reporting a failure (F73694), `uwas doctor` reports DNS servers that do not answer (F73693), and `uwas uninstall` accepts "yes" (F73696).
+- The dashboard address is shown with `https://` when the panel has a certificate, and the key in the install summary without comments (F73695).
+- Dashboard, databases: a second Ctrl+Enter or Enter no longer runs a statement twice (F73698), the password of a new container database is shown under its own container only (F73697), and picking a table after a query shows its structure (F73699).
+- Deploy: Git tokens work when UWAS was started with `GIT_ASKPASS` set (F73700), and a deploy that waited for another one uses the app's current settings; a deleted app is not built again (F73701).
+- Dashboard: auto-block is no longer called disabled when its state could not be loaded (F73702), and the hint about `NODE_ENV` in builds is correct (F73703).
+
 ## [0.11.49] - 2026-12-29
 
 ### Added

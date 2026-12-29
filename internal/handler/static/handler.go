@@ -182,6 +182,10 @@ func (h *Handler) contentType(path string) string {
 	return ct
 }
 
+// ContentType is the type a file is served with, for callers that send files
+// without going through Serve.
+func (h *Handler) ContentType(path string) string { return h.contentType(path) }
+
 // openedWithinRoot confirms that the file just opened is the doc root's own
 // file. ResolveRequest's containment verdict rests on a resolution that
 // pathsafe caches for a few seconds, and Serve opens the path again later: a

@@ -1100,7 +1100,7 @@ export default function Apps() {
                           className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
                         />
                         <span className="block text-[11px] text-blue-200/70">
-                          Runs with NODE_ENV=production, so npm skips devDependencies: use npm install --include=dev (or npm ci --include=dev) when the build needs them.
+                          Runs with the app&apos;s environment variables. With NODE_ENV=production among them npm skips devDependencies: use npm install --include=dev (or npm ci --include=dev) when the build needs them.
                         </span>
                       </label>
                     )}

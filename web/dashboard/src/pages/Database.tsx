@@ -277,7 +277,8 @@ export default function Database() {
     }
   };
   const [newDockerDBName, setNewDockerDBName] = useState('');
-  const [dockerDBResult, setDockerDBResult] = useState<DBCreateResult | null>(null);
+  // With its container: the password belongs under that one only (F73697).
+  const [dockerDBResult, setDockerDBResult] = useState<(DBCreateResult & { container: string }) | null>(null);
 
   // Generic confirm modal (for docker container remove, docker db drop, uninstall)
   const [confirmAction, setConfirmAction] = useState<{
@@ -446,7 +447,7 @@ export default function Database() {
   };
 
   const handleCreate = async () => {
-    if (!newDbName.trim()) return;
+    if (!newDbName.trim() || creating) return; // Enter passes the disabled button (F73698)
     setCreating(true);
     setStatus(null);
     setCredentials(null);
@@ -1260,7 +1261,11 @@ export default function Database() {
                                 label: 'Remove',
                                 action: async () => {
                                   setDockerAction('rm-' + shortName);
-                                  try { await removeDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
+                                  try {
+                                    await removeDockerDB(shortName);
+                                    setDockerDBResult(r => (r?.container === shortName ? null : r));
+                                    await load();
+                                  } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                   finally { setDockerAction(''); }
                                 },
                               });
@@ -1283,7 +1288,7 @@ export default function Database() {
                                   <button disabled={!newDockerDBName.trim()} onClick={async () => {
                                     try {
                                       const r = await createDockerDBDatabase(shortName, newDockerDBName.trim());
-                                      setDockerDBResult(r);
+                                      setDockerDBResult({ ...r, container: shortName });
                                       setNewDockerDBName('');
                                       await loadContainerDBs(shortName);
                                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
@@ -1292,7 +1297,7 @@ export default function Database() {
                                   </button>
                                 </div>
                               </div>
-                              {dockerDBResult && (
+                              {dockerDBResult?.container === shortName && (
                                 <div className="rounded bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
                                   Created: {dockerDBResult.name} — User: {dockerDBResult.user} — Pass: <span className="font-mono">{dockerDBResult.password}</span>
                                   <button onClick={() => setDockerDBResult(null)} className="ml-2 text-muted-foreground hover:text-foreground">x</button>

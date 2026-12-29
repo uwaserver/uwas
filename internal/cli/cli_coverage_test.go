@@ -869,7 +869,7 @@ domains:
       runtime: node
       port: 3001
 `)
-	n := migrateInlineDomains(yamlBlob, dst)
+	n := migrateInlineDomains(yamlBlob, dst, map[string]bool{})
 	if n != 2 {
 		t.Fatalf("expected 2 files migrated, got %d", n)
 	}
@@ -895,7 +895,7 @@ domains:
     type: static
     root: /should/not/overwrite
 `)
-	n := migrateInlineDomains(yamlBlob, dst)
+	n := migrateInlineDomains(yamlBlob, dst, map[string]bool{})
 	if n != 0 {
 		t.Fatalf("expected 0 written (existing file should be preserved), got %d", n)
 	}

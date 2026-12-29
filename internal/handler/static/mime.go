@@ -21,6 +21,9 @@ var defaultMIMETypes = map[string]string{
 	".yml":  "text/yaml; charset=utf-8",
 	".toml": "application/toml; charset=utf-8",
 	".ics":  "text/calendar; charset=utf-8",
+	".cjs":  "application/javascript; charset=utf-8",
+	".vcf":  "text/vcard; charset=utf-8",
+	".vtt":  "text/vtt; charset=utf-8",
 
 	// Images
 	".png":  "image/png",
@@ -37,6 +40,8 @@ var defaultMIMETypes = map[string]string{
 	".heic": "image/heic",
 	".heif": "image/heif",
 	".jxl":  "image/jxl",
+	".jfif": "image/jpeg",
+	".cur":  "image/x-icon",
 
 	// Fonts
 	".woff":  "font/woff",
@@ -53,6 +58,8 @@ var defaultMIMETypes = map[string]string{
 	".aac":  "audio/aac",
 	".m4a":  "audio/mp4",
 	".opus": "audio/opus",
+	".oga":  "audio/ogg",
+	".weba": "audio/webm",
 
 	// Video
 	".mp4":  "video/mp4",
@@ -62,6 +69,12 @@ var defaultMIMETypes = map[string]string{
 	".mov":  "video/quicktime",
 	".mkv":  "video/x-matroska",
 	".m4v":  "video/mp4",
+	".mpg":  "video/mpeg",
+	".mpeg": "video/mpeg",
+	".3gp":  "video/3gpp",
+	".ts":   "video/mp2t",
+	".m3u8": "application/vnd.apple.mpegurl",
+	".mpd":  "application/dash+xml",
 
 	// Documents
 	".pdf":  "application/pdf",
@@ -73,10 +86,15 @@ var defaultMIMETypes = map[string]string{
 	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 	".odt":  "application/vnd.oasis.opendocument.text",
 	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
+	".odp":  "application/vnd.oasis.opendocument.presentation",
+	".rtf":  "application/rtf",
+	".epub": "application/epub+zip",
 
 	// Archives
 	".zip": "application/zip",
 	".gz":  "application/gzip",
+	".tgz": "application/gzip",
+	".apk": "application/vnd.android.package-archive",
 	".tar": "application/x-tar",
 	".bz2": "application/x-bzip2",
 	".7z":  "application/x-7z-compressed",
@@ -93,6 +111,14 @@ var defaultMIMETypes = map[string]string{
 	".appcache":    "text/cache-manifest",
 
 	// Misc
+	".xhtml":   "application/xhtml+xml",
+	".jsonld":  "application/ld+json",
+	".geojson": "application/geo+json",
+	".kml":     "application/vnd.google-earth.kml+xml",
+	".kmz":     "application/vnd.google-earth.kmz",
+	".glb":     "model/gltf-binary",
+	".gltf":    "model/gltf+json",
+
 	".atom": "application/atom+xml",
 	".rss":  "application/rss+xml",
 	".wsdl": "application/wsdl+xml",

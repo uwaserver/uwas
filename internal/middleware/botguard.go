@@ -20,7 +20,7 @@ import (
 var maliciousBots = []string{
 	"sqlmap", "nikto", "nmap", "masscan", "zgrab",
 	"dirbuster", "gobuster", "wfuzz", "ffuf",
-	"nuclei", "httpx", "subfinder",
+	"nuclei", "projectdiscovery/httpx", "subfinder", // the scanner, not "python-httpx" (F73658)
 	"scrapy", "ahrefsbot", "semrushbot", "dotbot",
 	"mj12bot", "blexbot", "seekport",
 	"censys", "shodan", "internetmeasurement",

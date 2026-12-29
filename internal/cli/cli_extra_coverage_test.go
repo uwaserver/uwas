@@ -384,7 +384,7 @@ func TestMigrateInlineDomains_EdgeCases(t *testing.T) {
   - host: good.com
     root: /c
 `)
-	n := migrateInlineDomains(data, dest)
+	n := migrateInlineDomains(data, dest, map[string]bool{})
 	if n != 2 {
 		t.Errorf("expected 2 files written, got %d", n)
 	}
@@ -398,7 +398,7 @@ func TestMigrateInlineDomains_EdgeCases(t *testing.T) {
 
 func TestMigrateInlineDomains_BadYAML(t *testing.T) {
 	dest := t.TempDir()
-	if n := migrateInlineDomains([]byte(": : not yaml : :"), dest); n != 0 {
+	if n := migrateInlineDomains([]byte(": : not yaml : :"), dest, map[string]bool{}); n != 0 {
 		t.Errorf("malformed yaml should yield 0, got %d", n)
 	}
 }

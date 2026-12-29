@@ -441,14 +441,14 @@ global:
 // ---------------------------------------------------------------------------
 
 func TestMigrateInlineDomainsInvalidYAML(t *testing.T) {
-	n := migrateInlineDomains([]byte("{ invalid yaml }"), t.TempDir())
+	n := migrateInlineDomains([]byte("{ invalid yaml }"), t.TempDir(), map[string]bool{})
 	if n != 0 {
 		t.Errorf("expected 0 for invalid YAML, got %d", n)
 	}
 }
 
 func TestMigrateInlineDomainsNoHost(t *testing.T) {
-	n := migrateInlineDomains([]byte("domains:\n  - root: /tmp\n"), t.TempDir())
+	n := migrateInlineDomains([]byte("domains:\n  - root: /tmp\n"), t.TempDir(), map[string]bool{})
 	if n != 0 {
 		t.Errorf("expected 0 for domain without host, got %d", n)
 	}
