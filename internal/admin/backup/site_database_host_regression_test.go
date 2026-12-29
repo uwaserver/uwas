@@ -17,6 +17,7 @@ import (
 // container asked this machine's server for the database: it failed, or put
 // another site's database of the same name into the archive.
 func TestDomainBackupTakesDatabaseFromItsServer(t *testing.T) {
+	t.Setenv("UWAS_DB_HOST", "") // set, as on CI, it turns the check below off
 	bin := t.TempDir()
 	for name, script := range map[string]string{
 		"mysqldump": "#!/bin/sh\necho '-- the own server'\n",
