@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -37,12 +38,28 @@ type scheduledRun struct {
 	err  error
 }
 
-func collectRuns(m *BackupManager) chan scheduledRun {
-	ch := make(chan scheduledRun, 256)
+// collectRuns also ends the running schedule before the test's directory is
+// removed: Stop does not wait for a backup that is under way, which then wrote
+// into the directory being deleted. Its goroutine ends in the callback, after a
+// finished backup.
+func collectRuns(t *testing.T, m *BackupManager) chan scheduledRun {
+	t.Helper()
+	ch := make(chan scheduledRun)
+	over, ended := make(chan struct{}), make(chan struct{})
 	m.SetOnBackup(func(info *BackupInfo, err error) {
 		select {
 		case ch <- scheduledRun{info, err}:
-		default:
+		case <-over:
+			close(ended)
+			runtime.Goexit()
+		}
+	})
+	t.Cleanup(func() {
+		close(over)
+		select {
+		case <-ended:
+		case <-time.After(15 * time.Second):
+			t.Error("the schedule did not end")
 		}
 	})
 	return ch
@@ -50,7 +67,7 @@ func collectRuns(m *BackupManager) chan scheduledRun {
 
 func TestSchedulerFollowsReconfiguredProvider(t *testing.T) {
 	m, dir := scheduledManager(t)
-	runs := collectRuns(m)
+	runs := collectRuns(t, m)
 	m.ScheduleBackup(40 * time.Millisecond)
 
 	select {
@@ -135,7 +152,7 @@ func TestApplyScheduleTransitions(t *testing.T) {
 // more frequent than that.
 func TestApplyScheduleUnchangedDoesNotRestart(t *testing.T) {
 	m, _ := scheduledManager(t)
-	runs := collectRuns(m)
+	runs := collectRuns(t, m)
 	m.ApplySchedule("", "60ms")
 
 	got := 0
