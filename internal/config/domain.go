@@ -94,7 +94,7 @@ type MaintenanceConfig struct {
 //	    cache_control: "public, max-age=31536000, immutable"
 type LocationConfig struct {
 	Match          string            `yaml:"match" json:"match"`                                         // path prefix or regex (prefix: "/api/", regex: "~\\.php$")
-	ProxyPass      string            `yaml:"proxy_pass,omitempty" json:"proxy_pass,omitempty"`           // forward to upstream (e.g. "http://127.0.0.1:4000")
+	ProxyPass      string            `yaml:"proxy_pass,omitempty" json:"proxy_pass,omitempty"`           // forward to upstream (e.g. "http://127.0.0.1:4000" or "apps://my-api")
 	Root           string            `yaml:"root,omitempty" json:"root,omitempty"`                       // serve static files from this directory
 	Redirect       string            `yaml:"redirect,omitempty" json:"redirect,omitempty"`               // redirect to this URL
 	RedirectCode   int               `yaml:"redirect_code,omitempty" json:"redirect_code,omitempty"`     // 301, 302, 307, 308

@@ -1272,7 +1272,7 @@ function RoutesEditor({ detail, onSave, saving }: {
                     <option value="headers">Cache</option>
                   </select>
                   <input value={r.target} onChange={e => updateRoute(i, { target: e.target.value })}
-                    placeholder={r.type === 'proxy' ? 'http://127.0.0.1:4000' : r.type === 'static' ? '/var/www/docs' : r.type === 'redirect' ? 'https://example.com/new' : 'public, max-age=3600'}
+                    placeholder={r.type === 'proxy' ? 'http://127.0.0.1:4000 or apps://my-app' : r.type === 'static' ? '/var/www/docs' : r.type === 'redirect' ? 'https://example.com/new' : 'public, max-age=3600'}
                     className="rounded-md border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none" />
                 </div>
                 {r.type === 'proxy' && (

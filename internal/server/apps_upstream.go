@@ -8,6 +8,7 @@ import (
 
 	"github.com/uwaserver/uwas/internal/apps"
 	"github.com/uwaserver/uwas/internal/config"
+	proxyhandler "github.com/uwaserver/uwas/internal/handler/proxy"
 )
 
 // resolveAppsUpstream translates an `apps://<name>` upstream address
@@ -56,6 +57,30 @@ func (s *Server) resolveAppsUpstream(addr string) string {
 		return "http://127.0.0.1:0"
 	}
 	return "http://" + listen
+}
+
+// locationUpstream is the base URL a location's proxy_pass forwards to, without
+// a trailing slash. `apps://<name>[:port][/base]` is looked up on every request:
+// a location has no pool to rebuild, so an app that restarts on another port is
+// followed at once. It reports false when that app is not running (F73524).
+func (s *Server) locationUpstream(proxyPass string) (string, bool) {
+	scheme, target, ok := strings.Cut(strings.TrimSpace(proxyPass), "://")
+	if !ok || !strings.EqualFold(scheme, "apps") {
+		return proxyhandler.LocationTarget(proxyPass), true
+	}
+	base := ""
+	if i := strings.IndexAny(target, "/?#"); i >= 0 {
+		target, base = target[:i], target[i:]
+	}
+	name, port := splitAppsTarget(target)
+	if name == "" || s.appsMgr == nil {
+		return "", false
+	}
+	listen := s.appsMgr.ListenAddrForPort(name, port)
+	if listen == "" {
+		return "", false
+	}
+	return proxyhandler.LocationTarget("http://" + listen + base), true
 }
 
 func splitAppsTarget(target string) (string, int) {

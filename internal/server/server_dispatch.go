@@ -594,7 +594,13 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 					path = "/" + path
 				}
 			}
-			targetURL := proxyhandler.LocationTarget(loc.ProxyPass) + path
+			upstream, running := s.locationUpstream(loc.ProxyPass)
+			if !running {
+				s.logger.Warn("location proxy: app is not running or not registered", "match", loc.Match, "target", loc.ProxyPass)
+				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusBadGateway, domain)
+				return
+			}
+			targetURL := upstream + path
 			if r.URL.RawQuery != "" {
 				targetURL += "?" + r.URL.RawQuery
 			}
@@ -712,7 +718,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// given names its own address; point it at the client-facing host
 			// (F40302). A base path or strip_prefix remaps paths as well, which
 			// is not undone here, so those locations are left alone.
-			if pu, perr := url.Parse(proxyhandler.LocationTarget(loc.ProxyPass)); perr == nil && !loc.StripPrefix && (pu.Path == "" || pu.Path == "/") {
+			if pu, perr := url.Parse(upstream); perr == nil && !loc.StripPrefix && (pu.Path == "" || pu.Path == "/") {
 				scheme := "http"
 				if ctx.IsHTTPS {
 					scheme = "https"

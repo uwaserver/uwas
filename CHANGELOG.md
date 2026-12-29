@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Locations: `proxy_pass: "apps://my-api"` sends one path of a site to a managed app, as whole-domain upstreams could already; it was accepted and answered 403. A restart on another port is followed at once, and a stopped app answers 502 (F73524).
+
 ### Security
 
 - cPanel import: the imported sites use their `.htaccess` files, as after a clone or an SSH migration; access rules in them did nothing. Sites imported earlier keep it off (F73486).

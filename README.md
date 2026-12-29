@@ -381,6 +381,21 @@ domains:
         - address: "apps://my-api"
 ```
 
+A single path of another site can go to the app as well. The app may be
+restarted on a different port at any time; while it is stopped the path
+answers 502.
+
+```yaml
+domains:
+  - host: www.example.com
+    type: static
+    root: /var/www/www.example.com/public_html
+    locations:
+      - match: /api/
+        proxy_pass: "apps://my-api" # or apps://my-api:5173, apps://my-api/base
+        strip_prefix: true          # /api/users reaches the app as /users
+```
+
 Native runtimes with an empty workdir get a small demo file on create
 (`index.js`, `app.py`, `app.rb`, or `main.go`) so the app has something
 runnable immediately. Existing files are never overwritten.
