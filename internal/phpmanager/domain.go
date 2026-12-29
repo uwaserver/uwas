@@ -201,6 +201,9 @@ func (m *Manager) pickFreeTCPAddrLocked() (string, error) {
 	return "", fmt.Errorf("no free local port for a PHP pool")
 }
 
+// fpmRunDir is where Debian's php-fpm services put their sockets.
+var fpmRunDir = "/run/php"
+
 // detectSystemFPMSocket checks if system php-fpm is running and returns its socket path.
 func (m *Manager) detectSystemFPMSocket(version string) string {
 	// Extract major.minor from version (e.g., "8.3.6" → "8.3")
@@ -212,15 +215,18 @@ func (m *Manager) detectSystemFPMSocket(version string) string {
 
 	// Check common php-fpm socket paths
 	socketPaths := []string{
-		fmt.Sprintf("/run/php/php%s-fpm.sock", shortVer),
+		fmt.Sprintf("%s/php%s-fpm.sock", fpmRunDir, shortVer),
 		fmt.Sprintf("/var/run/php/php%s-fpm.sock", shortVer),
-		"/run/php/php-fpm.sock",
+		fpmRunDir + "/php-fpm.sock",
 		"/var/run/php-fpm.sock",
 		fmt.Sprintf("/tmp/php%s-fpm.sock", shortVer),
 	}
 
 	for _, sock := range socketPaths {
 		if _, err := osStat(sock); err == nil {
+			if m.SocketOfOtherVersion(sock, shortVer) {
+				continue
+			}
 			// Socket exists — verify it's actually listening
 			conn, err := netDialTimeout("unix", sock, 2*time.Second)
 			if err == nil {
@@ -232,6 +238,33 @@ func (m *Manager) detectSystemFPMSocket(version string) string {
 	}
 
 	return ""
+}
+
+// SocketOfOtherVersion reports whether addr is the php-fpm socket of an
+// installed PHP branch other than version's. Debian's php-fpm.sock is a link to
+// one branch's socket, and was used for every version (F72943).
+func (m *Manager) SocketOfOtherVersion(addr, version string) bool {
+	addr = strings.TrimPrefix(addr, "unix:")
+	if !strings.HasPrefix(addr, "/") {
+		return false
+	}
+	fi, err := osStat(addr)
+	if err != nil {
+		return false
+	}
+	branch := shortVersion(version)
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, inst := range m.installations {
+		other := shortVersion(inst.Version)
+		if other == branch {
+			continue
+		}
+		if ofi, err := osStat(fmt.Sprintf("%s/php%s-fpm.sock", fpmRunDir, other)); err == nil && os.SameFile(fi, ofi) {
+			return true
+		}
+	}
+	return false
 }
 
 // UnassignDomain removes a PHP assignment for a domain. Stops the process

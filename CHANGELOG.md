@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PHP: a site runs only on the version assigned to it. It no longer uses the system `php-fpm.sock` when that belongs to another version (F72943), and answers 503 naming the version when that is not installed, instead of running on another one (F73807). After an upgrade that removes a PHP version, choose a new one for its sites on the PHP page.
 - Bandwidth limits: `action: throttle` never slowed a site down, it only sends alerts. Existing configurations keep loading, with a warning; use `block` or `alert` (F73803).
 - The role `user` is read-only, as documented. It could change files, PHP, WordPress and the SFTP account of its own domains; give such accounts the role `reseller` (allowed in Settings, Multi-User Auth). Their own password and API key stay theirs to change (F73783).
 - Requests without a User-Agent are no longer refused by default. Payment callbacks and other services often send none, and repeated refusals could get their address blocked (F73780).
@@ -87,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache: a slow read from Redis or disk (F73791), or a refresh that failed (F73792), no longer removes a newer copy of the page.
 - Renaming a site keeps its bandwidth usage; the counters started again at zero, which also opened a site that was blocked at its limit (F73804).
 - Apps can no longer be created with the names `logs` and `run`, whose directories hold the log and port files of all apps (F73805).
+- PHP: after a patch update such as 8.2.20 to 8.2.21, sites with a PHP worker of their own moved to the first detected PHP version at the next start (F73806).
 
 ## [0.11.49] - 2026-12-29
 

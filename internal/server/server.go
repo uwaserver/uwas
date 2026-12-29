@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,6 +111,7 @@ type Server struct {
 	alerter     *alerting.Alerter
 	backupMgr   *backup.BackupManager
 	bwMgr       *bandwidth.Manager
+	phpMissing  map[missingPHP]bool // written by autoAssignPHP at startup only
 	cronMonitor *cronjob.Monitor
 	webhookMgr  *webhook.Manager
 	authMgr     *auth.Manager
@@ -1928,7 +1930,8 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 		// A dedicated-pool domain always gets its own worker: at startup
 		// nothing UWAS started is running yet, so a reachable address is a
 		// shared pool's (#127).
-		if !dedicated && d.PHP.FPMAddress != "" && isAddrReachable(d.PHP.FPMAddress) {
+		otherVersion := isOtherPHPVersion(phpMgr, d.PHP)
+		if !dedicated && d.PHP.FPMAddress != "" && !otherVersion && isAddrReachable(d.PHP.FPMAddress) {
 			// Register in phpMgr so it shows in PHP page domain list
 			phpMgr.RegisterExistingDomain(d.Host, versionForFPMAddress(d.PHP.FPMAddress, status, defaultVer), d.PHP.FPMAddress, d.Root, d.PHP.ConfigOverrides)
 			// The pool belongs to systemd, not to UWAS, so its workers cannot
@@ -1941,11 +1944,22 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 			s.logger.Info("using configured PHP address", "domain", d.Host, "address", d.PHP.FPMAddress)
 			continue
 		}
-		if d.PHP.FPMAddress != "" {
+		if otherVersion {
+			s.logger.Warn("configured PHP address belongs to another PHP version, re-assigning", "domain", d.Host, "version", d.PHP.Version, "address", d.PHP.FPMAddress)
+		} else if d.PHP.FPMAddress != "" {
 			s.logger.Warn("configured PHP address unreachable, re-assigning", "domain", d.Host, "address", d.PHP.FPMAddress)
 		}
 
-		version := configuredPHPVersion(d.PHP.Version, status, defaultVer)
+		version, ok := configuredPHPVersion(d.PHP.Version, status, defaultVer)
+		if !ok {
+			s.logger.Error("the PHP version assigned to the site is not installed or is disabled; the site answers 503 until it is installed (and UWAS restarted) or another version is chosen in the panel",
+				"domain", d.Host, "version", d.PHP.Version)
+			if s.phpMissing == nil {
+				s.phpMissing = make(map[missingPHP]bool)
+			}
+			s.phpMissing[missingPHP{d.PHP.Version, d.PHP.FPMAddress}] = true
+			continue
+		}
 		inst, err := assignPHPForDomain(phpMgr, d, version, s.logger)
 		if err != nil {
 			continue // already assigned, or start failed (logged)
@@ -1961,18 +1975,50 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 	}
 }
 
-// configuredPHPVersion returns the installed, enabled version that php.version
-// names ("8.4" or "8.4.19"), or defaultVer when it names none (F72101).
-func configuredPHPVersion(want string, status []phpmanager.PHPStatus, defaultVer string) string {
-	if want == "" {
-		return defaultVer
+// missingPHP is a php.version that is not installed, with the address its site
+// had: where nothing or another version answers.
+type missingPHP struct{ version, addr string }
+
+// phpVersionMissing reports whether the site must not be handed to its PHP
+// address, because its assigned version was not there at startup and it has
+// been given no other since (F73807).
+func (s *Server) phpVersionMissing(d *config.Domain) bool {
+	if !s.phpMissing[missingPHP{d.PHP.Version, d.PHP.FPMAddress}] || s.phpMgr == nil {
+		return false
 	}
-	for _, st := range status {
-		if !st.Disabled && (st.Version == want || strings.HasPrefix(st.Version, want+".")) {
-			return st.Version
+	return !slices.ContainsFunc(s.phpMgr.GetDomainInstances(), func(in phpmanager.DomainPHP) bool { return in.Domain == d.Host })
+}
+
+// isOtherPHPVersion reports whether the site's address is a socket of another
+// PHP version than php.version. A socket named after its version is what the
+// operator asked for, and wins.
+func isOtherPHPVersion(mgr interface {
+	SocketOfOtherVersion(addr, version string) bool
+}, p config.PHPConfig) bool {
+	return p.Version != "" && !fpmSocketVersionRE.MatchString(p.FPMAddress) && mgr.SocketOfOtherVersion(p.FPMAddress, p.Version)
+}
+
+// configuredPHPVersion returns the installed, enabled version that php.version
+// names ("8.4" or "8.4.19"), or defaultVer when it is empty (F72101). Another
+// patch release of the same branch will do: the stored number is the one at the
+// time of assignment, and after an update of 8.2.20 to 8.2.21 the site moved to
+// defaultVer (F73806). ok is false when the branch is not there.
+func configuredPHPVersion(want string, status []phpmanager.PHPStatus, defaultVer string) (version string, ok bool) {
+	if want == "" {
+		return defaultVer, true
+	}
+	branch := want
+	if parts := strings.SplitN(want, ".", 3); len(parts) == 3 {
+		branch = parts[0] + "." + parts[1]
+	}
+	for _, prefix := range []string{want, branch} {
+		for _, st := range status {
+			if !st.Disabled && (st.Version == prefix || strings.HasPrefix(st.Version, prefix+".")) {
+				return st.Version, true
+			}
 		}
 	}
-	return defaultVer
+	return "", false
 }
 
 // fpmSocketVersionRE picks the branch out of a socket file name such as

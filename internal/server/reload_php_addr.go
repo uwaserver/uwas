@@ -45,7 +45,11 @@ func keepAssignedPHPAddrs(mgr phpAssignments, domains []config.Domain, reachable
 		if !ok || d.PHP.FPMAddress == dp.ListenAddr {
 			continue
 		}
-		if dp.Dedicated || d.PHP.FPMAddress == "" || !reachable(d.PHP.FPMAddress) {
+		// The default socket can be another version's than the site's (F72943).
+		other, _ := mgr.(interface {
+			SocketOfOtherVersion(addr, version string) bool
+		})
+		if dp.Dedicated || d.PHP.FPMAddress == "" || other != nil && isOtherPHPVersion(other, d.PHP) || !reachable(d.PHP.FPMAddress) {
 			d.PHP.FPMAddress = dp.ListenAddr
 		}
 	}

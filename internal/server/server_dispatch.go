@@ -1440,6 +1440,10 @@ func (s *Server) handleFileRequest(ctx *router.RequestContext, domain *config.Do
 			s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusNotFound, domain)
 			return
 		}
+		if s.phpVersionMissing(domain) {
+			ctx.Response.Error(http.StatusServiceUnavailable, "503 Service Unavailable — PHP "+domain.PHP.Version+", assigned to this site, is not installed on the server")
+			return
+		}
 		// Resolve FPM address without mutating domain.PHP.FPMAddress (avoids data race).
 		// Single map lookup rather than scanning every instance per request.
 		fpmAddr := domain.PHP.FPMAddress

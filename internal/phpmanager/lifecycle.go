@@ -280,6 +280,14 @@ func (m *Manager) SetInstallationsForTesting(installs []PHPInstall) {
 	m.mu.Unlock()
 }
 
+// SetFPMRunDirForTesting replaces the directory of the system php-fpm sockets
+// and returns the restore function, for other packages' tests.
+func SetFPMRunDirForTesting(dir string) (restore func()) {
+	orig := fpmRunDir
+	fpmRunDir = dir
+	return func() { fpmRunDir = orig }
+}
+
 // SetCandidatePathsForTesting replaces the places Detect looks for PHP binaries
 // and returns the restore function, for other packages' tests.
 func SetCandidatePathsForTesting(patterns ...string) (restore func()) {
