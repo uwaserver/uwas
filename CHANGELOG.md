@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.49] - 2026-12-29
+
 ### Added
 
 - Locations: `proxy_pass: "apps://my-api"` sends one path of a site to a managed app, as whole-domain upstreams could already; it was accepted and answered 403. A restart on another port is followed at once, and a stopped app answers 502 (F73524).
 
 ### Security
 
+- Site backup and clone of a WordPress whose database is in a UWAS container use that container; the host's own server was asked, which failed or delivered another site's database of the same name (F73550, F73551). A database on a server UWAS cannot reach answers 422; every address of this machine counts as its own server (F73561).
+- Autoblock: with `firewall_sync`, blocks reach the kernel while ufw is installed but off, through iptables (F73592).
+- `.htaccess`: a rule that forbids a request is no longer skipped when a rewrite without `[L]` comes before it (F73635).
 - cPanel import: the imported sites use their `.htaccess` files, as after a clone or an SSH migration; access rules in them did nothing. Sites imported earlier keep it off (F73486).
 - Audit log: failed password changes are recorded, and a change that could not be stored answers 500 instead of 401 (F73506).
 
@@ -41,7 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apps: a port the app announces through `UWAS_PORT_FILE` is followed after a boot, a reload or a crash as well (F73574); `apps://` works for canary and mirror backends (F73578) and in capitals (F73572).
 - Domain health: a site that used to be an app proxy is no longer reported down when the app is stopped (F73575).
 - Software library: refused and failed domain changes are in the audit log (F73571), and the additional ports of a stopped app are not offered to new software (F73576).
-- Site backup and clone of a WordPress whose database is in a UWAS container use that container; the host's own server was asked, which failed or delivered another site's database of the same name (F73550, F73551). A database on a server UWAS cannot reach answers 422; every address of this machine counts as its own server (F73561).
 - Backup, restore, clone and migration no longer hold a native MySQL/MariaDB dump in memory (F73552), and a dump over 2 GB can be restored (F73553).
 - Backups are built in the local backup directory, and migration, clone and cPanel files in `/var/tmp`, instead of `/tmp`, which is held in memory on several distributions; `TMPDIR` overrides both (F73556).
 - Backups name the symbolic links they leave out of a site (F73557).
@@ -54,7 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings: a DNS provider name is accepted in any case and refused when unknown (F73536), and a text setting sent as `null`, a list or an object answers 400 instead of being saved as text (F73534).
 - Firewall: the automatic rollback of an unconfirmed enable survives a restart, crash or reboot; the firewall stayed on and could lock the operator out (F73590).
 - Firewall: an active ufw is recognised on systems with translated messages (F73591), in Doctor as well (F73527), and enabling it opens the port systemd listens on for SSH, which `uwas user add` and new SFTP accounts show too (F73593, F73527).
-- Autoblock: with `firewall_sync`, blocks reach the kernel while ufw is installed but off, through iptables (F73592).
 - Server address: DNS advice, preview links and SFTP details prefer the IPv4 address (F73595), and the SFTP command shown for an IPv6 server works (F73594).
 - `.htaccess`: the files of Drupal and Nextcloud and the 6G/7G firewall rules no longer answer 500; lookaheads such as `(?!…)`, repeats over 1000 and back-references are understood (F73630), and a request whose match takes too much work is refused where a rule forbids (F73526). The limits are 10000 directives, 8192 characters per pattern and 16384 per line (F73631).
 - Rewrite rules: `[E=VAR:value]` and `%{ENV:VAR}` work (F73634), rules after a rewrite without `[L]` run (F73635), `THE_REQUEST` is the line the browser sent (F73636), and `\.` in a condition (F73632) and a target built from `%{REQUEST_FILENAME}` (F73633) work.

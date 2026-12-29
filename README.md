@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.48)
+## Current Snapshot (v0.11.49)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,14 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.49 highlights (security and reliability release, 85 fixes):**
+- Firewall: the automatic rollback of an unconfirmed enable survives a restart or crash and no longer leaves you locked out; an SSH port set in `ssh.socket` is opened too; an active ufw is recognised on systems with translated messages; automatic blocks take effect while ufw is off
+- Backups: files over the size limit no longer end a restore half-way, dumps over 2 GB can be restored, a restored configuration is no longer overwritten by the next change, WordPress databases in UWAS containers are backed up and cloned from the right server, large dumps no longer fill the memory
+- `.htaccess`: the rules of Drupal and Nextcloud and the 6G/7G firewall rules work instead of answering 500, and rules after a rewrite without `[L]` run
+- New: `proxy_pass: "apps://my-api"` sends one path of a site to a managed app
+- Uploads that take longer than 30 seconds no longer fail; a slow app no longer holds up the other sites or saving in the panel
+- RHEL, Rocky and AlmaLinux: migrated, cloned, imported and WordPress sites belong to the right web account
 
 **v0.11.48 highlights (security and reliability release, 243 fixes):**
 - Security: a firewall "Deny from" rule for one address takes effect (it was added below the allow rules and blocked nothing), and IPv6 addresses can be blocked; cloning a password-protected site keeps the password; `uwas migrate nginx` keeps closed paths closed; the dashboard's debug log and the config export no longer show secrets; a failed deploy no longer resets an outer Git repository; many more actions reach the audit log

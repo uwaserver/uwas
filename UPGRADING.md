@@ -5,6 +5,53 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.49
+
+Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:
+
+**Check after upgrading**
+
+- **`.htaccess` and `rewrites:`:** rules after a rewrite without `[L]` now run, as in Apache; they were skipped. Add `[L]` where a rule is meant to be the last. `[E=VAR:value]` takes effect, `REQUEST_URI` in `.htaccess` keeps the original path while the rules run, `THE_REQUEST` is the line the browser sent, and a backslash in a target or test string escapes the next character. Sites that answered 500 because of lookaheads, long patterns or more than 200 directives start working, and so do the deny rules in those files.
+- **Automatic blocking with `firewall_sync`:** while ufw is installed but off, blocks now go to iptables and really drop traffic. `ufw status` does not list them, and a reboot clears them.
+- **Backup disk space:** archives and database dumps are built in the local backup directory, which needs room for the uncompressed dump while a backup runs. Migration, clone and cPanel files go to `/var/tmp`. `TMPDIR` overrides both.
+- **WordPress on a remote database:** a site backup or clone is refused with 422 when the site's database is on a server UWAS cannot reach. For site backups, setting `UWAS_DB_HOST` turns that check off.
+
+**Firewall**
+
+- An enable that was never confirmed is undone when UWAS starts again: ufw is disabled if the 60 seconds are over, also if it was turned on by hand in the meantime.
+- Enabling the firewall can open more SSH ports than before: those systemd listens on count too.
+
+**Backups and restore**
+
+- A restore loads the restored configuration at once; the answer has `reload_error` if that failed.
+- A restore that meets a file over `global.backup.max_file_size` still ends with an error, but everything else is restored. Database dumps are limited only by `global.backup.max_total_size`.
+- Symlinked files in `domains_dir` are in the backup. Restoring onto an existing symlink reports the file as skipped.
+- Symbolic links inside sites are still not backed up, but named in `warnings`.
+- New exports of PostgreSQL container databases replace the existing tables when imported.
+
+**Sites, domains and DNS**
+
+- Newly imported cPanel sites obey their `.htaccess`; earlier imports keep it off.
+- `POST /api/v1/migrate` answers 400 for a domain UWAS does not have, an alias included, unless `create_domain` or `local_root` is given.
+- Clones of a WordPress whose database is in a UWAS container get their own database and account in that container. Clones of a multisite network no longer get `WP_HOME` and `WP_SITEURL`; sites on subdomains need their names added as aliases.
+- Renaming a domain also changes redirect domains that point exactly at the old name, and the library software behind it. n8n is recreated for that, a short interruption. The raw editor does the same as the form.
+- "Sync A Record" writes an AAAA record on servers without a public IPv4 address. Route 53 records with a routing policy cannot be changed here, and a name outside the zone without a trailing dot gets the zone appended.
+- DNS challenge records that older versions left at Cloudflare are not cleaned up. Neither are domain files of software disconnected earlier; delete such sites on the Domains page.
+
+**Apps**
+
+- UWAS serves the sites after at most 15 seconds even if an app is still starting; that app's site answers 502 until then. A shutdown can take up to 10 seconds longer while an app starts.
+- Canary and mirror backends given as `apps://` receive traffic; they were accepted but never reached.
+- App instances in the API have the new optional field `starting`.
+
+**API and scripts**
+
+- Purging a tag or host from the cache answers 500 when Redis could not be purged.
+- The settings API refuses unknown DNS provider names and values that are not text with 400.
+- A password change that could not be stored answers 500 instead of 401.
+
+---
+
 ## Upgrading to v0.11.48
 
 Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:

@@ -187,3 +187,30 @@ func TestHtaccessTheRequestIsTheOriginal(t *testing.T) {
 		"public/a.txt":     "A",
 	}, []realWorldCase{{"/a.txt", 200, "A"}, {"/public/a.txt", 302, "/a.txt"}})
 }
+
+// A redirect ends the pass with or without [L]: the front controller below it
+// must not turn it into a page (guards F73635).
+func TestHtaccessRedirectWithoutLastStaysARedirect(t *testing.T) {
+	wordpress := `
+RewriteBase /
+RewriteRule ^index\.html$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.html [L]
+`
+	for name, rule := range map[string]string{
+		"R=301":     "RewriteCond %{HTTPS} off\nRewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301]",
+		"R":         "RewriteCond %{HTTPS} !=on\nRewriteRule ^(.*)$ https://h.test/$1 [R]",
+		"no flag":   "RewriteCond %{HTTPS} off\nRewriteRule ^(.*)$ https://h.test/$1",
+		"R=301,NE,": "RewriteCond %{HTTPS} off\nRewriteRule (.*) https://%{HTTP_HOST}%{REQUEST_URI} [R=301,NE]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			code := 302
+			if strings.HasPrefix(name, "R=301") {
+				code = 301
+			}
+			checkRealWorld(t, map[string]string{".htaccess": "RewriteEngine On\n" + rule + wordpress, "index.html": "FRONT"},
+				[]realWorldCase{{"/hello/world", code, "https://h.test/hello/world"}, {"/", code, "https://h.test/"}})
+		})
+	}
+}
