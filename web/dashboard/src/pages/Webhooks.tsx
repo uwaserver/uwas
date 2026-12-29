@@ -15,6 +15,8 @@ const EVENT_TYPES = [
 export default function Webhooks() {
   const [webhooks, setWebhooks] = useState<WebhookEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  // The list never loaded: an empty one must not read "none configured" (F73735).
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -34,8 +36,9 @@ export default function Webhooks() {
     try {
       const data = await fetchWebhooks();
       setWebhooks(data ?? []);
+      setLoadFailed(false);
       setError('');
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setLoadFailed(true); setError((e as Error).message); }
     finally { setLoading(false); }
   }, []);
 
@@ -163,7 +166,7 @@ export default function Webhooks() {
       {/* Webhook list */}
       {loading ? (
         <div className="text-center text-sm text-muted-foreground py-12">Loading...</div>
-      ) : webhooks.length === 0 ? (
+      ) : webhooks.length === 0 ? !loadFailed && (
         <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
           <Webhook size={40} className="mx-auto mb-3 text-muted-foreground" />
           <p className="text-card-foreground font-medium">No webhooks configured</p>

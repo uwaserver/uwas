@@ -2,7 +2,9 @@ package config
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -59,7 +61,7 @@ func restoreEnvRefs(old, cur *yaml.Node) bool {
 	restored := false
 	switch cur.Kind {
 	case yaml.ScalarNode:
-		if strings.Contains(old.Value, "${") && expandEnvVars(old.Value) == cur.Value {
+		if strings.Contains(old.Value, "${") && sameSetting(expandEnvVars(old.Value), cur.Value) {
 			cur.Value, cur.Style, cur.Tag = old.Value, old.Style, old.Tag
 			restored = true
 		}
@@ -77,6 +79,30 @@ func restoreEnvRefs(old, cur *yaml.Node) bool {
 		restored = restoreEnvRefsInList(old.Content, cur.Content)
 	}
 	return restored
+}
+
+// sameSetting reports whether two scalars are the same value. A duration or a
+// size is written back in its normal form ("5m" as "5m0s", "1024MB" as "1GB"),
+// which lost the reference it came from (F73725).
+func sameSetting(a, b string) bool {
+	if a == b {
+		return true
+	}
+	seconds := func(s string) (time.Duration, bool) {
+		if d, err := time.ParseDuration(s); err == nil {
+			return d, true
+		}
+		n, err := strconv.ParseFloat(s, 64)
+		return time.Duration(n * float64(time.Second)), err == nil
+	}
+	if da, ok := seconds(a); ok {
+		if db, err := time.ParseDuration(b); err == nil {
+			return da == db
+		}
+	}
+	sa, errA := parseByteSize(a)
+	sb, errB := parseByteSize(b)
+	return errA == nil && errB == nil && sa == sb
 }
 
 // restoreEnvRefsInList pairs the entries of a list by what they name, trying

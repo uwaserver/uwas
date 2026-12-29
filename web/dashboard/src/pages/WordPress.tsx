@@ -18,6 +18,12 @@ type Tab = 'sites' | 'install';
 // Consecutive failed status polls before the install panel gives up.
 const maxPollFailures = 5;
 
+// The steps an action reports as failed in the output of a 200 answer (F73759).
+// Only the server's own lines: wp-cli and PHP write "Warning:".
+const failedSteps = (res: unknown): string =>
+  ((res as { output?: string } | undefined)?.output ?? '')
+    .split('\n').map(l => l.trim()).filter(l => /^(warning|WARNING): /.test(l)).join('\n');
+
 export default function WordPress() {
   const [tab, setTab] = useState<Tab>('sites');
   const [domains, setDomains] = useState<DomainData[]>([]);
@@ -38,7 +44,9 @@ export default function WordPress() {
   // New: users, security, password
   const [siteUsers, setSiteUsers] = useState<WPUserInfo[]>([]);
   const [siteUsersError, setSiteUsersError] = useState('');
+  const [siteUsersLoading, setSiteUsersLoading] = useState(false);
   const [security, setSecurity] = useState<WPSecurityStatus | null>(null);
+  const [securityError, setSecurityError] = useState('');
   const [showPasswordForm, setShowPasswordForm] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [siteTab, setSiteTab] = useState<'overview' | 'security' | 'users' | 'optimize'>('overview');
@@ -93,15 +101,62 @@ export default function WordPress() {
   }, [loadSites]);
   useLoadEffect(initialLoad);
 
+  // Polls the running install to its end.
+  const followInstall = useCallback(() => {
+    clearInterval(installPollRef.current);
+    // Guard against overlapping fetches when the backend is slow — the
+    // 2s tick can otherwise fire a second request before the first
+    // returns, producing out-of-order setStatus updates.
+    let inFlight = false;
+    // One failed poll must not lose the result: it holds the database
+    // password (F73173).
+    let failures = 0;
+    installPollRef.current = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const st = await fetchWPInstallStatus();
+        failures = 0;
+        setStatus(st);
+        if (st.status !== 'running') {
+          clearInterval(installPollRef.current);
+          setInstalling(false);
+          if (st.status === 'done') loadSites();
+        }
+      } catch (e) {
+        if (++failures >= maxPollFailures) {
+          clearInterval(installPollRef.current);
+          setInstalling(false);
+          setStatus(null);
+          setError(`Lost contact with the server while installing: ${(e as Error).message}`);
+        }
+      }
+      finally { inFlight = false; }
+    }, 2000);
+  }, [loadSites]);
+
   useEffect(() => {
     aliveRef.current = true;
     fetchDBStatus().then(s => setMysqlOk(s?.installed === true && s?.running === true)).catch(() => {});
     fetchDockerDBs().then(r => setDockerDBs((r?.containers ?? []).filter(c => c.running))).catch(() => {});
+    // An install that outlived a reload or a visit to another page: its result
+    // holds the database password (F73757).
+    void (async () => {
+      let st: WPInstallStatus | undefined;
+      try { st = await fetchWPInstallStatus(); } catch { return; }
+      if (!aliveRef.current || installPollRef.current || st?.status !== 'running') return;
+      initialLoadRef.current = false;
+      setTab('install');
+      setStatus(st);
+      setInstalling(true);
+      followInstall();
+    })();
     return () => {
       aliveRef.current = false;
       clearInterval(installPollRef.current);
+      installPollRef.current = undefined;
     };
-  }, [loadSites]);
+  }, [followInstall]);
 
   const phpDomains = domains.filter(d => d.type === 'php');
   const wpHosts = new Set(sites.map(s => s.domain));
@@ -127,36 +182,7 @@ export default function WordPress() {
     try {
       await installWordPress(installDomain, installDbHost);
       if (!aliveRef.current) return; // unmounted mid-install — cleanup already ran
-      clearInterval(installPollRef.current);
-      // Guard against overlapping fetches when the backend is slow — the
-      // 2s tick can otherwise fire a second request before the first
-      // returns, producing out-of-order setStatus updates.
-      let inFlight = false;
-      // One failed poll must not lose the result: it holds the database
-      // password (F73173).
-      let failures = 0;
-      installPollRef.current = setInterval(async () => {
-        if (inFlight) return;
-        inFlight = true;
-        try {
-          const st = await fetchWPInstallStatus();
-          failures = 0;
-          setStatus(st);
-          if (st.status !== 'running') {
-            clearInterval(installPollRef.current);
-            setInstalling(false);
-            if (st.status === 'done') loadSites();
-          }
-        } catch (e) {
-          if (++failures >= maxPollFailures) {
-            clearInterval(installPollRef.current);
-            setInstalling(false);
-            setStatus(null);
-            setError(`Lost contact with the server while installing: ${(e as Error).message}`);
-          }
-        }
-        finally { inFlight = false; }
-      }, 2000);
+      followInstall();
     } catch (e) {
       setError((e as Error).message);
       setInstalling(false);
@@ -166,7 +192,11 @@ export default function WordPress() {
   const doAction = async (label: string, fn: () => Promise<unknown>) => {
     setActionLoading(label);
     setError('');
-    try { await fn(); await loadSites(); }
+    try {
+      const failed = failedSteps(await fn());
+      await loadSites();
+      if (failed) setError(failed);
+    }
     catch (e) { setError((e as Error).message); }
     finally { setActionLoading(''); }
   };
@@ -211,7 +241,7 @@ export default function WordPress() {
         ))}
       </div>
 
-      {error && <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
+      {error && <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400 whitespace-pre-wrap">{error}</div>}
 
       {/* ═══ Sites Tab ═══ */}
       {tab === 'sites' && (
@@ -237,7 +267,9 @@ export default function WordPress() {
                   setNewPassword('');
                   setSiteUsers([]);
                   setSiteUsersError('');
+                  setSiteUsersLoading(next !== '');
                   setSecurity(null);
+                  setSecurityError('');
                   // Stale debug-log / DB-optimize output from the previously
                   // expanded site would otherwise stay rendered under the new
                   // site's tabs.
@@ -252,9 +284,10 @@ export default function WordPress() {
                       if (activeSiteRef.current === next) {
                         setSecurity(sec);
                       }
-                    }).catch(() => {
+                    }).catch((e) => {
                       if (activeSiteRef.current === next) {
                         setSecurity(null);
+                        setSecurityError((e as Error).message || 'unknown error');
                       }
                     });
                     wpListUsers(next)
@@ -270,7 +303,8 @@ export default function WordPress() {
                           setSiteUsers([]);
                           setSiteUsersError(msg);
                         }
-                      });
+                      })
+                      .finally(() => { if (activeSiteRef.current === next) setSiteUsersLoading(false); });
                   }
                 }}>
                 <div className="flex items-center gap-3">
@@ -295,7 +329,7 @@ export default function WordPress() {
                   {/* Sub-tabs */}
                   <div className="flex border-b border-border">
                     {(['overview', 'security', 'users', 'optimize'] as const).map(t => (
-                      <button key={t} onClick={() => setSiteTab(t)}
+                      <button key={t} onClick={() => { if (t !== siteTab) setActionResult(''); setSiteTab(t); }}
                         className={`px-4 py-2.5 text-xs font-medium transition border-b-2 ${siteTab === t
                           ? 'border-blue-500 text-blue-400' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         {t === 'overview' && 'Overview'}
@@ -522,6 +556,10 @@ export default function WordPress() {
                           Harden All
                         </button>
                       </div>
+                    ) : securityError ? (
+                      <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                        Failed to load the security status: {securityError}
+                      </div>
                     ) : (
                       <p className="text-sm text-muted-foreground py-4">Loading security status...</p>
                     )}
@@ -534,6 +572,8 @@ export default function WordPress() {
                         <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
                           Failed to load users: {siteUsersError}
                         </div>
+                      ) : siteUsersLoading ? (
+                        <p className="text-sm text-muted-foreground py-4">Loading users...</p>
                       ) : siteUsers.length === 0 ? (
                         <p className="text-sm text-muted-foreground py-4">No users found (requires wp-cli)</p>
                       ) : (

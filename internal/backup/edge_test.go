@@ -377,6 +377,7 @@ func TestSafeRestorePath_PathTraversalAfterClean(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestIsInsideDir_EmptyPath(t *testing.T) {
+	t.Chdir("/") // "" is the working directory, and a checkout may be below /tmp
 	if IsInsideDir("", "/tmp") {
 		t.Fatal("expected false for empty path")
 	}

@@ -59,10 +59,11 @@ func DetectConflicts() []ConflictingServer {
 		}
 
 		// Check if running via pidof.
-		for _, bin := range c.bins {
+		for i, bin := range c.bins {
 			out, err := conflictsExecCommand("pidof", bin).Output()
 			if err == nil && len(strings.TrimSpace(string(out))) > 0 {
 				cs.Running = true
+				cs.Service = c.services[i] // httpd on Red Hat, not apache2 (F73715)
 				cs.PID = strings.Fields(strings.TrimSpace(string(out)))[0]
 				break
 			}

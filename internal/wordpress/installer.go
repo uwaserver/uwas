@@ -987,8 +987,8 @@ func DetectSites(domains []DomainInfo) []SiteInfo {
 		if d.WebRoot == "" {
 			continue
 		}
-		wpConfig := filepath.Join(d.WebRoot, "wp-config.php")
-		if _, err := osStatFn(wpConfig); err != nil {
+		wpConfig, ok := siteConfigFile(d.WebRoot)
+		if !ok {
 			continue
 		}
 		site := SiteInfo{
@@ -1040,8 +1040,8 @@ type DomainInfo struct {
 
 // IsWordPress checks if the given web root contains a WordPress installation.
 func IsWordPress(webRoot string) bool {
-	_, err := osStatFn(filepath.Join(webRoot, "wp-config.php"))
-	return err == nil
+	_, ok := siteConfigFile(webRoot)
+	return ok
 }
 
 // parseWPConfig extracts DB_NAME, DB_USER, DB_HOST from wp-config.php.
@@ -1097,7 +1097,7 @@ func checkWPHealth(wpConfigPath, webRoot string) SiteHealth {
 // checkPermissions reports file ownership and permission status.
 func checkPermissions(webRoot string) PermissionsReport {
 	r := PermissionsReport{}
-	r.WPConfig = permString(filepath.Join(webRoot, "wp-config.php"))
+	r.WPConfig = permString(wpConfigFile(webRoot))
 	r.WPContent = permString(filepath.Join(webRoot, "wp-content"))
 	r.Uploads = permString(filepath.Join(webRoot, "wp-content", "uploads"))
 	r.Htaccess = permString(filepath.Join(webRoot, ".htaccess"))
@@ -1292,7 +1292,7 @@ func wpCLIStdin(webRoot string, stdin io.Reader, args ...string) (string, error)
 // Priority: 1) wp-config.php WP_HOME/WP_SITEURL 2) directory convention 3) empty
 func detectSiteURL(webRoot string) string {
 	// 1. Try reading site URL from wp-config.php
-	configPath := filepath.Join(webRoot, "wp-config.php")
+	configPath := wpConfigFile(webRoot)
 	if data, err := osReadFileFn(configPath); err == nil {
 		content := stripPHPComments(string(data))
 		// Check for WP_HOME or WP_SITEURL define

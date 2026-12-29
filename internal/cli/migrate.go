@@ -102,6 +102,8 @@ type apacheDirSetting struct {
 	dir        string
 	override   string
 	indexFiles []string
+	php        bool // a PHP handler outside the vhosts (F73720)
+	phpFPM     string
 }
 
 // applyApacheDirSettings takes for every vhost the settings that hold for its
@@ -123,6 +125,12 @@ func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
 					continue
 				}
 				depth = len(dir)
+			}
+			if s.php {
+				vh.php = true
+				if vh.phpFPM == "" {
+					vh.phpFPM = s.phpFPM
+				}
 			}
 			if s.override != "" && depth >= overrideAt {
 				overrideAt, vh.htaccess = depth, !strings.EqualFold(s.override, "none")
@@ -312,6 +320,8 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 	curLocation := "" // path of the <Location /path> section being read
 	curDir := ""      // path of the <Directory /path> section being read
 	var globalDirs []apacheDirSetting
+	defines := map[string]string{}
+	var access apacheAccess
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -331,6 +341,19 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// for one space (F73217).
 		if i := strings.IndexAny(line, " \t"); i > 0 {
 			line = line[:i] + " " + strings.TrimSpace(line[i:])
+		}
+		// "Define ROOT /srv/a" holds for every later ${ROOT}, in all of the file (F73721).
+		line = apacheVariable.ReplaceAllStringFunc(line, func(ref string) string {
+			if v, ok := defines[ref[2:len(ref)-1]]; ok {
+				return v
+			}
+			return ref
+		})
+		if hasPrefixFold(line, "define ") {
+			if args := splitApacheArgs(line); len(args) == 3 {
+				defines[args[1]] = args[2]
+			}
+			continue
 		}
 
 		// <Proxy balancer://name> ... BalancerMember ... </Proxy> (F42005); the
@@ -373,6 +396,7 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 			inVHost = true
 			curLocation, curDir = "", ""
 			current = apacheVHost{}
+			access = apacheAccess{}
 			// Extract listen address from <VirtualHost *:443>
 			if addr := extractApacheVHostAddr(line); addr != "" {
 				current.listen = addr
@@ -383,6 +407,12 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 
 		if hasPrefixFold(line, "</virtualhost") {
 			inVHost, curDir = false, ""
+			current.warnings = access.finish()
+			for _, v := range append([]string{current.serverName, current.documentRoot, current.sslCertFile, current.sslKeyFile}, current.aliases...) {
+				if strings.Contains(v, "${") {
+					current.notes = append(current.notes, v+": the variable is not defined in this file")
+				}
+			}
 			// An excluded path matters only below a proxied one: without the
 			// exclusion it goes to the backend after migration (F72812).
 			for _, ex := range current.excluded {
@@ -417,6 +447,12 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		}
 
 		if !inVHost {
+			// PHP switched on for the whole server, or a directory, holds for the
+			// vhosts there: as static sites they refused every .php file (F73720).
+			if isPHP, fpm := apachePHPHandler(line, strings.ToLower(line)); isPHP && !apachePHPOff.MatchString(line) {
+				globalDirs = append(globalDirs, apacheDirSetting{dir: curDir, php: true, phpFPM: fpm})
+				continue
+			}
 			if apacheUnmigratedDirective(strings.ToLower(line)) {
 				global = append(global, "[outside any VirtualHost] "+line)
 			}
@@ -426,10 +462,12 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// Parse directives inside VirtualHost
 		lower := strings.ToLower(line)
 
-		if apacheAccessDirective(lower) {
-			current.warnings = append(current.warnings, line)
-		}
+		access.add(line, lower, curLocation != "")
 		isPHP, fpm := apachePHPHandler(line, lower)
+		if apachePHPOff.MatchString(line) {
+			// Off for a directory means on for the rest of the site (F73724).
+			isPHP = curDir != ""
+		}
 		if apacheUnmigratedDirective(lower) && !isPHP {
 			current.notes = append(current.notes, line)
 		}
@@ -540,8 +578,11 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 			continue
 		}
 		m := &out[i]
+		// One site per name: what the other vhost served differently is lost (F73722).
 		if m.documentRoot == "" {
 			m.documentRoot = vh.documentRoot
+		} else if vh.documentRoot != "" && filepath.Clean(vh.documentRoot) != filepath.Clean(m.documentRoot) {
+			m.notes = append(m.notes, "<VirtualHost "+vh.listen+"> DocumentRoot "+vh.documentRoot+": another VirtualHost of this name serves "+m.documentRoot+", which was kept")
 		}
 		m.sslEngine = m.sslEngine || vh.sslEngine
 		if m.sslCertFile == "" {
@@ -550,8 +591,8 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 		if strings.Contains(vh.listen, "443") && !strings.Contains(m.listen, "443") {
 			m.listen = vh.listen
 		}
-		m.proxyPass = addApacheProxies(m.proxyPass, vh.proxyPass)
-		m.locations = addApacheProxies(m.locations, vh.locations)
+		m.proxyPass = addApacheProxies(m, vh.listen, m.proxyPass, vh.proxyPass)
+		m.locations = addApacheProxies(m, vh.listen, m.locations, vh.locations)
 		m.aliases = append(m.aliases, vh.aliases...)
 		m.warnings = append(m.warnings, vh.warnings...)
 		m.notes = append(m.notes, vh.notes...)
@@ -571,14 +612,110 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 
 // addApacheProxies appends the entries of more that list does not have. Both
 // vhosts of a proxied site name the same backend, and config validation refuses
-// a repeated upstream (F73338).
-func addApacheProxies(list, more []apacheProxy) []apacheProxy {
+// a repeated upstream (F73338). Another backend for a path the list has is a
+// different application, not a second server of the same one: it got half of
+// the visitors, so it is noted on m instead (F73722).
+func addApacheProxies(m *apacheVHost, listen string, list, more []apacheProxy) []apacheProxy {
+	own := list
 	for _, p := range more {
-		if !slices.ContainsFunc(list, func(q apacheProxy) bool { return q.path == p.path && q.target == p.target }) {
+		switch {
+		case slices.ContainsFunc(list, func(q apacheProxy) bool { return q.path == p.path && q.target == p.target }):
+		case slices.ContainsFunc(own, func(q apacheProxy) bool { return q.path == p.path }):
+			m.notes = append(m.notes, "<VirtualHost "+listen+"> ProxyPass "+p.path+" "+p.target+": another VirtualHost of this name proxies the path elsewhere, which was kept")
+		default:
 			list = append(list, p)
 		}
 	}
 	return list
+}
+
+var apacheVariable = regexp.MustCompile(`\$\{[^}]+\}`)
+
+// apacheAccess collects the access directives of one vhost to report. A section
+// that lets everybody in ("Require all granted") protects nothing, so neither
+// it nor its header is reported (F73723).
+type apacheAccess struct {
+	lines    []string
+	sections []apacheSection // the open ones; the first is the vhost itself
+}
+
+type apacheSection struct {
+	held      []string // lines to report only if the section restricts something
+	restricts bool
+	denies    bool // "Order allow,deny": nobody, unless allowed
+	open      bool // "Allow from all"
+}
+
+// apachePHPOff matches what keeps PHP from running, the usual protection of an
+// upload directory. It was taken for "this is a PHP site" and dropped (F73724).
+var apachePHPOff = regexp.MustCompile(`(?i)^(php_(admin_)?flag\s+engine\s+(off|0)\b|remove(handler|type)\s.*\.ph)`)
+
+var apacheSectionTag = regexp.MustCompile(`^</?(directory|location|files|limit|require)`)
+
+func (a *apacheAccess) add(line, lower string, inLocation bool) {
+	if len(a.sections) == 0 {
+		a.sections = make([]apacheSection, 1)
+	}
+	top := &a.sections[len(a.sections)-1]
+	if apacheSectionTag.MatchString(lower) {
+		if !strings.HasPrefix(lower, "</") {
+			a.sections = append(a.sections, apacheSection{held: []string{line}})
+			if strings.HasPrefix(lower, "<requirenone") {
+				a.report()
+			}
+		} else if len(a.sections) > 1 {
+			a.close()
+		}
+		return
+	}
+	words := strings.Join(strings.Fields(lower), " ")
+	switch {
+	case words == "require all granted" || words == "allow from all":
+		top.open = top.open || words == "allow from all"
+	case strings.HasPrefix(words, "order "):
+		top.denies = strings.HasSuffix(strings.ReplaceAll(words, " ", ""), "allow,deny")
+		top.held = append(top.held, line)
+	case apacheAccessDirective(lower), apachePHPOff.MatchString(lower):
+		top.held = append(top.held, line)
+		a.report()
+	case len(a.sections) > 1 && !apacheHarmless(line, lower) && !(inLocation && strings.HasPrefix(lower, "proxypass")):
+		a.report()
+	}
+	if top.restricts {
+		a.report()
+	}
+}
+
+// report moves the held lines of every open section to the output.
+func (a *apacheAccess) report() {
+	for i := range a.sections {
+		s := &a.sections[i]
+		a.lines = append(a.lines, s.held...)
+		s.held, s.restricts = nil, true
+	}
+}
+
+func (a *apacheAccess) close() {
+	if s := a.sections[len(a.sections)-1]; s.denies && !s.open {
+		a.report()
+	}
+	a.sections = a.sections[:len(a.sections)-1]
+}
+
+func (a *apacheAccess) finish() []string {
+	for len(a.sections) > 0 {
+		a.close()
+	}
+	return a.lines
+}
+
+// apacheHarmless reports a directive in a section that says nothing about
+// access, or that is converted.
+func apacheHarmless(line, lower string) bool {
+	isPHP, _ := apachePHPHandler(line, lower)
+	return isPHP || slices.ContainsFunc([]string{"</", "<if", "allowoverride", "directoryindex", "options "}, func(p string) bool {
+		return strings.HasPrefix(lower, p)
+	})
 }
 
 // apacheAccessDirective reports a directive that restricts or redirects access
@@ -776,6 +913,13 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 		}
 		for _, n := range vh.notes {
 			b.WriteString("# WARNING: not migrated, behaviour differs after migration: " + host + ": " + n + "\n")
+		}
+	}
+	// Debian enables mod_php in a file of its own, so its sites say nothing
+	// about PHP (F73720).
+	for i, vh := range merged {
+		if !vh.php && len(vh.proxyPass) == 0 && vh.documentRoot != "" {
+			b.WriteString("# NOTE: " + hosts[i] + " becomes a static site, which refuses .php files; if Apache runs PHP for the whole server (mods-enabled/php*), set type: php\n")
 		}
 	}
 	b.WriteString("# Converted from Apache config by UWAS\n")

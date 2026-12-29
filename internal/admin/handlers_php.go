@@ -149,6 +149,18 @@ func (d *phpDeps) DomainPHPOverrides(domain string) map[string]string {
 	return nil
 }
 
+// DomainFPMAddress returns the php.fpm_address stored for the domain.
+func (d *phpDeps) DomainFPMAddress(domain string) string {
+	d.s.configMu.RLock()
+	defer d.s.configMu.RUnlock()
+	for _, dom := range d.s.config.Domains {
+		if sameConfiguredHost(dom.Host, domain) {
+			return dom.PHP.FPMAddress
+		}
+	}
+	return ""
+}
+
 func (d *phpDeps) PersistConfig() error { return d.s.persistConfig() }
 func (d *phpDeps) NotifyDomainChange()  { d.s.notifyDomainChange() }
 func (d *phpDeps) PersistDomainPHPOverrides(domain string) {

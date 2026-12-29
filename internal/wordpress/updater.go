@@ -74,6 +74,21 @@ func wpConfigFile(webRoot string) string {
 	return above
 }
 
+// siteConfigFile returns the wp-config.php of the WordPress in webRoot, and
+// whether there is one. A file above the web root counts only when WordPress
+// itself is in the web root (F73762).
+func siteConfigFile(webRoot string) (string, bool) {
+	path := wpConfigFile(webRoot)
+	if _, err := osStatFn(path); err != nil {
+		return path, false
+	}
+	if filepath.Dir(path) == filepath.Clean(webRoot) {
+		return path, true
+	}
+	_, err := osStatFn(filepath.Join(webRoot, "wp-load.php"))
+	return path, err == nil
+}
+
 // --- WP-CLI Actions ---
 
 // UpdateCore updates WordPress core. Uses WP-CLI if available, otherwise
@@ -374,6 +389,8 @@ func FixPermissions(webRoot string) (string, error) {
 	// wp-config.php locked
 	if pathHasSymlink(webRoot, "wp-config.php") {
 		log.WriteString("wp-config.php is a symlink — skipped chmod\n")
+	} else if filepath.Dir(wpConfigFile(webRoot)) != filepath.Clean(webRoot) {
+		log.WriteString("wp-config.php is above the web root — left as it is\n")
 	} else {
 		step("chmod 600 wp-config.php", "wp-config.php set to 600", execCommandFn("chmod", "600", filepath.Join(webRoot, "wp-config.php")))
 	}
@@ -396,7 +413,7 @@ func FixPermissions(webRoot string) (string, error) {
 		switch {
 		case !hasFSMethod && !hasWPTempDir:
 			snippet = "define('FS_METHOD', 'direct');\ndefine('WP_TEMP_DIR', __DIR__ . '/.tmp');\n\n"
-			added = "Added FS_METHOD=direct to WP_TEMP_DIR to wp-config.php"
+			added = "Added FS_METHOD=direct and WP_TEMP_DIR to wp-config.php"
 		case !hasFSMethod:
 			snippet = "define('FS_METHOD', 'direct');\n\n"
 			added = "Added FS_METHOD=direct to wp-config.php"

@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `uwas migrate apache`: with `AllowOverride` on for the document root, the site uses its `.htaccess` files (F73682).
 - Databases: remote access is refused for the system schemas, for `root` and for a database that does not exist; the last one opened whatever database got that name later (F73686).
 - Locations with their own `root`: files of an unknown type are sent as downloads; one with markup in it was shown as a page (F73653). The directory listing no longer names hidden files and script backups, and follows `Options -Indexes` (F73654).
+- `uwas migrate apache`: PHP switched off for a directory, the usual protection of uploads, is reported; it was dropped without a word (F73724).
+- WordPress with its `wp-config.php` above the web root is recognised, and the installer no longer runs over it (F73762).
 
 ### Fixed
 
@@ -36,6 +38,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, databases: a second Ctrl+Enter or Enter no longer runs a statement twice (F73698), the password of a new container database is shown under its own container only (F73697), and picking a table after a query shows its structure (F73699).
 - Deploy: Git tokens work when UWAS was started with `GIT_ASKPASS` set (F73700), and a deploy that waited for another one uses the app's current settings; a deleted app is not built again (F73701).
 - Dashboard: auto-block is no longer called disabled when its state could not be loaded (F73702), and the hint about `NODE_ENV` in builds is correct (F73703).
+- File manager: an uploaded file is stored under its own name; it landed in a new folder of that name (`logo.png/logo.png`), and replacing a file always failed (F73750). A file over the limit is refused with the limit named (F73767).
+- `uwas backup` writes the archive to a temporary file first: a failed run no longer leaves a partial archive or destroys the earlier one (F73710). Certificate directories it cannot read are named (F73711).
+- `uwas restore` restores the domain files of a dashboard backup too, and says that sites and databases were not restored (F73712).
+- `uwas migrate apache`: PHP enabled outside the VirtualHost is recognised (F73720), `Define` variables are resolved (F73721), VirtualHosts of one name with different content are reported and their backends no longer share the visitors (F73722), and `Require all granted` is not reported as lost protection (F73723).
+- Configuration: a second YAML document in a file (F73717), a `domains_dir` or `include` that does not exist (F73718) and a location `proxy_pass` UWAS cannot connect to (F73719) are reported when it is loaded.
+- Configuration: saving in the panel keeps `${VAR}` in durations and sizes such as `5m` or `1024MB` (F73725).
+- `uwas user remove` says when the domain has no SFTP user (F73726), `uwas doctor` suggests `php-mysql` instead of a package that does not exist (F73714), `uwas php config` lists settings in a fixed order (F73716), and first-run setup stops Apache on RHEL, Rocky and AlmaLinux as well (F73715).
+- MCP: purging a cache tag reports a Redis failure instead of "purged" (F73713).
+- Webhooks: a custom `Host` header is sent; it was stored and ignored (F73730).
+- Monitoring: sites with an internationalized name are checked (F73731).
+- WAF: query parameters such as `transactionError=` or `buttonClick=` are no longer refused (F73732).
+- Dashboard, Cloudflare: the stored IP list stays visible when Cloudflare refuses the token; it looked empty, and Save would have wiped it (F73734).
+- PHP: assigning a version to a site or changing it says when PHP did not start (F73752), and an assignment that could not be saved can be tried again (F73766). Clearing a limit of a domain removes it instead of setting it to 0 (F73753).
+- PHP Config: quoted `php.ini` values and values followed by a comment are read correctly (F73765). Messages stay for their full time, and Retry asks before dropping unsaved settings (F73756).
+- Dashboard, PHP: closing a domain's settings keeps unsaved edits (F73754), a finished task no longer returns to "running" (F73755), and Quick WordPress Setup no longer ends in "already running" (F73768).
+- Dashboard, WordPress: a running install is followed again after the page is reloaded, so its database password is not lost (F73757). Failed security checks (F73758) and permission steps (F73759) are shown, and a cleanup result no longer appears as "Debug Log" (F73763).
+- Dashboard: leaving the Terminal page while it connects no longer leaves a shell open (F73760), one failed status request no longer ends the watch over a package install (F73751), and the audit log (F73733) and webhooks (F73735) no longer look empty after an error or a filter. An old error on the admin users page goes away with the next try (F73769).
+- Built-in SFTP server: `ls -l` shows the year of old files and the usual mode letters (F73764).
 
 ## [0.11.49] - 2026-12-29
 

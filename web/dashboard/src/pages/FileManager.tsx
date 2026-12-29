@@ -57,6 +57,9 @@ function formatDate(dateStr: string): string {
   }
 }
 
+// The server's limit for one uploaded file.
+const maxUploadBytes = 50 * 1024 * 1024;
+
 export default function FileManager() {
   const { confirmAction } = useConfirm();
   const [workspaces, setWorkspaces] = useState<FileWorkspace[]>([]);
@@ -361,6 +364,11 @@ export default function FileManager() {
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > maxUploadBytes) { // F73767
+      setError(`${file.name} is too large to upload here: the limit is 50 MB. Use SFTP for larger files.`);
+      e.target.value = '';
+      return;
+    }
     // Check if file already exists. The visible page is not the whole
     // directory (server-side pagination), and SaveUpload overwrites with
     // O_TRUNC — so when the name is not on the current page, ask the server
@@ -393,8 +401,8 @@ export default function FileManager() {
     setUploading(true);
     setError('');
     try {
-      const path = currentPath === '.' ? file.name : `${currentPath}/${file.name}`;
-      await uploadFile(selectedWorkspaceID, path, file);
+      // The folder: the server adds the name of the file itself (F73750).
+      await uploadFile(selectedWorkspaceID, currentPath, file);
       await loadFilesRef.current();
     } catch (err) {
       setError((err as Error).message);

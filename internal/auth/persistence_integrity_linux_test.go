@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -118,6 +119,16 @@ func TestRevokedSessionNotResurrectedByOlderWrite(t *testing.T) {
 // TestFailedUsersSaveKeepsPreviousFile pins F167: a users.json save that
 // fails part-way (EFBIG via RLIMIT_FSIZE) leaves the previous file intact.
 func TestFailedUsersSaveKeepsPreviousFile(t *testing.T) {
+	// In a process of its own: "go test" writes its log of opened files in this
+	// one, and failed when a part of it fell into the size limit.
+	if os.Getenv("UWAS_TEST_FSIZE_CHILD") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFailedUsersSaveKeepsPreviousFile$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "UWAS_TEST_FSIZE_CHILD=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestFailedUsersSaveKeepsPreviousFile") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	dir := t.TempDir()
 	m, err := NewManager(dir, "")
 	if err != nil {

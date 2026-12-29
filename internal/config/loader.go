@@ -61,6 +61,11 @@ func Load(path string) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("include %q: %w", pattern, err)
 		}
+		if !strings.ContainsAny(pattern, `*?[`) {
+			if _, err := os.Stat(pattern); os.IsNotExist(err) {
+				ws = append(ws, fmt.Sprintf("include: %s does not exist, no domain loaded from it", pattern)) // F73718
+			}
+		}
 		cfg.Domains = append(cfg.Domains, includeDomains...)
 		cfg.Warnings = append(cfg.Warnings, ws...)
 	}
@@ -74,6 +79,10 @@ func Load(path string) (*Config, error) {
 		dirDomains, ws, err := loadDomainsDirWarn(dir)
 		if err != nil {
 			return nil, fmt.Errorf("domains_dir %q: %w", dir, err)
+		}
+		// The default directory is created with the first domain.
+		if _, err := os.Stat(dir); os.IsNotExist(err) && dir != filepath.Join(baseDir, "domains.d") {
+			ws = append(ws, fmt.Sprintf("domains_dir: %s does not exist, no domain loaded from it", dir)) // F73718
 		}
 		cfg.Domains = append(cfg.Domains, dirDomains...)
 		cfg.Warnings = append(cfg.Warnings, ws...)
@@ -97,8 +106,24 @@ func Load(path string) (*Config, error) {
 	if err := Validate(cfg); err != nil {
 		return nil, fmt.Errorf("validate config: %w", err)
 	}
+	cfg.Warnings = append(cfg.Warnings, unusableLocationProxies(cfg)...)
 
 	return cfg, nil
+}
+
+// unusableLocationProxies names the locations whose proxy_pass is no address
+// UWAS can connect to. Every request below such a path fails; the site still
+// works, so it is a warning and not an error (F73719).
+func unusableLocationProxies(cfg *Config) []string {
+	var out []string
+	for _, d := range cfg.Domains {
+		for _, loc := range d.Locations {
+			if loc.ProxyPass != "" {
+				validateProxyUpstreamAddress(d.Host+": location "+loc.Match+" proxy_pass", loc.ProxyPass, &out)
+			}
+		}
+	}
+	return out
 }
 
 // loadGlob loads domains from files matching a glob pattern.
@@ -266,14 +291,16 @@ func unknownKeys(source string, data []byte, out interface{}) []string {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	err := dec.Decode(out)
-	if err == nil {
-		return nil
+	var warnings []string
+	// The ordinary decode reads the first document only (F73717).
+	var next yaml.Node
+	if dec.Decode(&next) == nil && len(next.Content) > 0 && next.Content[0].Tag != "!!null" {
+		warnings = append(warnings, source+": only the first YAML document is read; what follows the next \"---\" line is ignored")
 	}
 	var te *yaml.TypeError
 	if !errors.As(err, &te) {
-		return nil
+		return warnings
 	}
-	var warnings []string
 	for _, e := range te.Errors {
 		if strings.Contains(e, "not found in type") {
 			warnings = append(warnings, source+": unknown key ignored: "+e)

@@ -88,6 +88,19 @@ func (m *Manager) GetConfig(version string) (PHPConfig, error) {
 	return parseINIConfig(inst.ConfigFile)
 }
 
+// pageINIValue is the value PHP takes from the right side of a php.ini line:
+// without the quotes around it and without a comment after it (F73765).
+func pageINIValue(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw != "" && (raw[0] == '"' || raw[0] == '\'') {
+		if end := strings.IndexByte(raw[1:], raw[0]); end >= 0 {
+			return raw[1 : 1+end]
+		}
+	}
+	raw, _, _ = strings.Cut(raw, ";")
+	return strings.TrimSpace(raw)
+}
+
 // parseINIConfig reads a php.ini file and extracts key settings.
 func parseINIConfig(path string) (PHPConfig, error) {
 	f, err := os.Open(path)
@@ -115,7 +128,7 @@ func parseINIConfig(path string) (PHPConfig, error) {
 			continue
 		}
 		key := strings.TrimSpace(parts[0])
-		val := strings.TrimSpace(parts[1])
+		val := pageINIValue(parts[1])
 
 		switch key {
 		case "memory_limit":

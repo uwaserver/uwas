@@ -146,7 +146,10 @@ var wafURLPatterns = []wafRule{
 	// XSS in URL
 	{WAFXSS, regexp.MustCompile(`(?i)<script[^>]*>`)},
 	{WAFXSS, regexp.MustCompile(`(?i)(javascript|vbscript)\s*:`)},
-	{WAFXSS, regexp.MustCompile(`(?i)on(error|load|click|mouseover)\s*=`)},
+	// "?transactionError=" is a parameter: letters before "on" are harmless when
+	// they reach back to where a parameter starts. After anything else they may be
+	// the end of an encoded separator (%0a, &#xa, \n) at any depth (F73732).
+	{WAFXSS, regexp.MustCompile(`(?i)(^|[^a-z]|[^a-z?&][a-z]+)on(error|load|click|mouseover)\s*=`)},
 	// Path traversal
 	{WAFPathTraversal, regexp.MustCompile(`\.\./`)},
 	{WAFPathTraversal, regexp.MustCompile(`\.\.\\`)},

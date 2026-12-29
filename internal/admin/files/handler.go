@@ -487,6 +487,9 @@ func (h *Handler) Mkdir(w http.ResponseWriter, r *http.Request) {
 // uploadMemoryBytes is the multipart in-memory budget per upload request.
 const uploadMemoryBytes = 8 << 20
 
+// maxUploadFileSize is the largest file one upload may carry.
+const maxUploadFileSize = 50 << 20
+
 func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	domain := r.PathValue("domain")
 	root, ok := h.authorizedDomainRoot(w, r, domain, "file.upload")
@@ -499,6 +502,11 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	// spooled to temp files, so concurrent uploads do not each pin up to the
 	// whole body in RAM (F7700).
 	if err := r.ParseMultipartForm(uploadMemoryBytes); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) { // F73767
+			jsonError(w, fmt.Sprintf("upload is too large: at most %d MB per file and 100 MB in one request", maxUploadFileSize>>20), http.StatusRequestEntityTooLarge)
+			return
+		}
 		jsonError(w, "parse form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -508,13 +516,12 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		dir = "."
 	}
 
-	const maxFileSize = 50 << 20
 	// Reject an oversized file before any file of the request is written, so
 	// a 400 never leaves part of the upload on disk (F426).
 	for _, fHeaders := range r.MultipartForm.File {
 		for _, fh := range fHeaders {
-			if fh.Size > maxFileSize {
-				jsonError(w, fmt.Sprintf("file %q exceeds maximum size of %d MB", fh.Filename, maxFileSize>>20), http.StatusBadRequest)
+			if fh.Size > maxUploadFileSize {
+				jsonError(w, fmt.Sprintf("file %q exceeds maximum size of %d MB", fh.Filename, maxUploadFileSize>>20), http.StatusBadRequest)
 				return
 			}
 		}

@@ -387,6 +387,11 @@ func (m *Manager) deliver(qe *queuedEvent) {
 
 		// Add custom headers
 		for k, v := range qe.webhook.Headers {
+			// net/http sends Request.Host and ignores a Host header (F73730).
+			if http.CanonicalHeaderKey(k) == "Host" {
+				req.Host = v
+				continue
+			}
 			req.Header.Set(k, v)
 		}
 

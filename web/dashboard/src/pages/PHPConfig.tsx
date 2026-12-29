@@ -54,6 +54,7 @@ export default function PHPConfig() {
   // The php.ini file the raw editor and the settings form change (#133).
   const [iniTarget, setIniTarget] = useState<{ path: string; sapi: string } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     fetchPHP().then(p => {
@@ -108,7 +109,9 @@ export default function PHPConfig() {
 
   const showStatus = (ok: boolean, msg: string) => {
     setStatus({ ok, msg });
-    setTimeout(() => setStatus(null), 4000);
+    // The timer of an earlier message would take this one away (F73756).
+    clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = setTimeout(() => setStatus(null), 4000);
   };
 
   const handleRestart = async () => {
@@ -322,7 +325,7 @@ export default function PHPConfig() {
           <div className="space-y-0.5">
             {[versionsError, cfgError, rawError].filter(Boolean).map(m => <p key={m}>{m}</p>)}
           </div>
-          <button onClick={() => setReloadTick(t => t + 1)}
+          <button onClick={async () => { if (await confirmDiscard()) setReloadTick(t => t + 1); }}
             className="shrink-0 rounded-md border border-red-500/40 px-3 py-1 text-xs font-medium hover:bg-red-500/10">
             Retry
           </button>

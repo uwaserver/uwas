@@ -168,8 +168,22 @@ func (u *UserCommand) remove(domain string) error {
 		return fmt.Errorf("root required — run: sudo uwas user remove %s", domain)
 	}
 
+	// The account carries the site's own spelling of the host. A name without
+	// an account was reported as removed, so SFTP access that a typing error
+	// had left in place looked revoked (F73726).
+	found := false
+	for _, user := range userListUsersFn() {
+		if config.CanonicalHost(user.Domain) == config.CanonicalHost(domain) {
+			domain, found = user.Domain, true
+			break
+		}
+	}
 	if err := userDeleteUserFn(domain); err != nil {
 		return fmt.Errorf("remove user: %w", err)
+	}
+	if !found {
+		fmt.Printf("%s has no SFTP user, nothing was removed. See: uwas user list\n", domain)
+		return nil
 	}
 
 	fmt.Printf("User for %s removed (files kept).\n", domain)

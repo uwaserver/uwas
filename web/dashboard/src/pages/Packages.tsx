@@ -23,6 +23,12 @@ async function taskFailure(id?: string): Promise<string> {
   return task?.status === 'error' ? task.error || 'unknown error' : '';
 }
 
+// One failed status request is not the end of the task it asks about (F73751).
+const maxPollFailures = 5;
+
+const lostContact = (what: string, e: unknown) =>
+  `Lost contact with the server during ${what}: ${(e as Error).message}. It may still be running: refresh in a moment to see the latest state.`;
+
 export default function Packages() {
   const { confirmAction } = useConfirm();
   const [packages, setPackages] = useState<PackageInfo[]>([]);
@@ -55,8 +61,20 @@ export default function Packages() {
       if (active) {
         setActing(active.name);
         setSuccess(`${active.action === 'remove' ? 'Removing' : 'Installing'} ${active.name}...`);
-        pollRef.current = setInterval(async () => {
-          const ts = await fetchTasks().catch(() => [] as Awaited<ReturnType<typeof fetchTasks>>);
+        let failures = 0;
+        const poll = pollRef.current = setInterval(async () => {
+          let ts: Awaited<ReturnType<typeof fetchTasks>>;
+          try {
+            ts = await fetchTasks();
+            failures = 0;
+          } catch (e) {
+            if (!aliveRef.current || pollRef.current !== poll || ++failures < maxPollFailures) return;
+            clearInterval(poll);
+            setActing('');
+            setSuccess('');
+            setError(lostContact(`the ${active.action === 'remove' ? 'removal' : 'install'} of ${active.name}`, e));
+            return;
+          }
           const t = ts?.find(x => x.id === active.id);
           if (!t || (t.status !== 'running' && t.status !== 'queued')) {
             clearInterval(pollRef.current);
@@ -93,9 +111,11 @@ export default function Packages() {
       setSuccess(`Installing ${pkg.name}...`);
       clearInterval(pollRef.current);
       clearTimeout(timeoutRef.current);
+      let failures = 0;
       const poll = pollRef.current = setInterval(async () => {
         try {
           const all = await fetchPackages();
+          failures = 0;
           const updated = (all ?? []).find(p => p.id === pkg.id);
           if (updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} installed!`); load(); return; }
           const failure = await taskFailure(task_id);
@@ -103,7 +123,11 @@ export default function Packages() {
           if (!failure || !aliveRef.current || pollRef.current !== poll) return;
           clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
           setError(`Install of ${pkg.name} failed: ${failure}`);
-        } catch { clearInterval(pollRef.current); setActing(''); }
+        } catch (e) {
+          if (!aliveRef.current || pollRef.current !== poll || ++failures < maxPollFailures) return;
+          clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
+          setError(lostContact(`the install of ${pkg.name}`, e));
+        }
       }, 3000);
       // After 120s give up — but tell the user instead of going silent.
       timeoutRef.current = setTimeout(() => {
@@ -123,9 +147,11 @@ export default function Packages() {
       setSuccess(`Removing ${pkg.name}...`);
       clearInterval(pollRef.current);
       clearTimeout(timeoutRef.current);
+      let failures = 0;
       const poll = pollRef.current = setInterval(async () => {
         try {
           const all = await fetchPackages();
+          failures = 0;
           const updated = (all ?? []).find(p => p.id === pkg.id);
           if (!updated?.installed) { clearInterval(pollRef.current); clearTimeout(timeoutRef.current); setActing(''); setSuccess(`${pkg.name} removed.`); load(); return; }
           const failure = await taskFailure(task_id);
@@ -133,7 +159,11 @@ export default function Packages() {
           if (!failure || !aliveRef.current || pollRef.current !== poll) return;
           clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
           setError(`Remove of ${pkg.name} failed: ${failure}`);
-        } catch { clearInterval(pollRef.current); setActing(''); }
+        } catch (e) {
+          if (!aliveRef.current || pollRef.current !== poll || ++failures < maxPollFailures) return;
+          clearInterval(poll); clearTimeout(timeoutRef.current); setActing(''); setSuccess('');
+          setError(lostContact(`the removal of ${pkg.name}`, e));
+        }
       }, 3000);
       timeoutRef.current = setTimeout(() => {
         clearInterval(pollRef.current);

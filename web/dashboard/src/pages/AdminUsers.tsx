@@ -80,6 +80,7 @@ export default function AdminUsers() {
   const [deleting, setDeleting] = useState(false);
   const handleDelete = async (username: string) => {
     setDeleting(true);
+    setError('');
     try {
       await deleteAdminUser(username);
       setConfirmDelete(null);
@@ -100,6 +101,7 @@ export default function AdminUsers() {
   const handleChangePw = async (username: string) => {
     if (!newPw) return;
     setActionLoading('pw-' + username);
+    setError(''); // of an earlier try (F73769)
     try {
       await changeAdminPassword(username, newPw, curPw);
       setPwUser(null); setNewPw(''); setCurPw('');

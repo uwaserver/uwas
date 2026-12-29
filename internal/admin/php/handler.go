@@ -534,22 +534,42 @@ func (h *Handler) DomainAssign(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	h.setDomainVersion(req.Domain, dp.Version)
+	oldAddr := ""
+	if a, ok := h.deps.(interface{ DomainFPMAddress(domain string) string }); ok {
+		oldAddr = a.DomainFPMAddress(req.Domain)
+	}
+	prevVersion, versionSet := h.setDomainVersion(req.Domain, dp.Version)
 	h.deps.SetDomainFPMAddress(req.Domain, dp.ListenAddr)
 	if err := h.deps.PersistConfig(); err != nil {
+		// Reported as failed, so nothing of it stays: a second try was refused
+		// because the domain "already has a PHP assignment" (F73766).
+		h.deps.PHPManager().UnassignDomain(req.Domain)
+		if versionSet {
+			h.setDomainVersion(req.Domain, prevVersion)
+		}
+		h.deps.SetDomainFPMAddress(req.Domain, oldAddr)
 		h.deps.LogWarn("PHP assign persist failed", "domain", req.Domain, "error", err)
 		h.deps.RecordAudit(r, "php.assign", req.Domain+": "+err.Error(), false)
 		jsonError(w, "failed to persist config", http.StatusInternalServerError)
 		return
 	}
 	h.deps.NotifyDomainChange()
+	res := assignResult{DomainPHP: dp}
 	if err := h.deps.PHPManager().StartDomain(req.Domain); err != nil {
 		h.deps.LogWarn("PHP start after assign failed", "domain", req.Domain, "error", err)
+		res.StartError = err.Error()
 	}
 	h.deps.RecordAudit(r, "php.assign", req.Domain+": PHP "+req.Version+" → "+dp.ListenAddr, true)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(dp)
+	json.NewEncoder(w).Encode(res)
+}
+
+// assignResult is an assignment that is stored, with the reason its worker is
+// not running, if so: the site serves no PHP until that is fixed (F73752).
+type assignResult struct {
+	*phpmanager.DomainPHP
+	StartError string `json:"start_error,omitempty"`
 }
 
 // DomainChangeVersion is POST /api/v1/php/domains/{domain}/version {"version": "8.5"}:
@@ -634,11 +654,13 @@ func (h *Handler) DomainChangeVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.deps.NotifyDomainChange()
+	res := assignResult{DomainPHP: dp}
 	if err := mgr.StartDomain(domain); err != nil {
 		h.deps.LogWarn("PHP start after version change failed", "domain", domain, "error", err)
+		res.StartError = err.Error()
 	}
 	h.deps.RecordAudit(r, "php.change_version", domain+": PHP "+old.Version+" → "+dp.Version+" ("+dp.ListenAddr+")", true)
-	jsonResponse(w, dp)
+	jsonResponse(w, res)
 }
 
 // DomainChangePool is POST /api/v1/php/domains/{domain}/pool

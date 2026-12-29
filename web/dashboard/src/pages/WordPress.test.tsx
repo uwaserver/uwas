@@ -123,7 +123,7 @@ describe('WordPress install flow', () => {
 
     // Mechanism (must hold in every run): the poll tick fired and the done
     // branch refreshed the site list.
-    expect(mockFetchWPInstallStatus).toHaveBeenCalledTimes(1);
+    expect(mockFetchWPInstallStatus).toHaveBeenCalledTimes(2); // mount (F73757) + the tick
     expect(mockFetchWPSites).toHaveBeenCalledTimes(2); // mount + done-branch
 
     // The done panel carries one-time credentials (DB password + admin URL).

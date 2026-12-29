@@ -139,7 +139,11 @@ func (s *Server) registerTools() {
 				return map[string]string{"status": "cache not enabled"}, nil
 			}
 			if tag != "" {
-				count := s.cache.PurgeByTag(tag)
+				count, err := s.cache.PurgeTags(tag)
+				if err != nil {
+					// Entries Redis still holds go on being served (F73713).
+					return nil, fmt.Errorf("cache not fully purged: %w", err)
+				}
 				return map[string]any{"status": "purged", "tag": tag, "count": count}, nil
 			}
 			if err := s.cache.PurgeAll(); err != nil {

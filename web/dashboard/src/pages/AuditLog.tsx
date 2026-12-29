@@ -188,11 +188,11 @@ export default function AuditLog() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {filtered.length === 0 && !loading && !(error && entries.length === 0) && (
                 <tr>
                   <td colSpan={showUserColumn ? 6 : 5} className="px-5 py-8 text-center text-muted-foreground">
                     <Shield size={24} className="mx-auto mb-2 opacity-50" />
-                    No audit entries yet
+                    {entries.length > 0 ? 'No audit entries match the filter' : 'No audit entries yet'}
                   </td>
                 </tr>
               )}

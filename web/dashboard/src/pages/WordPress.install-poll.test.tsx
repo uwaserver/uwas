@@ -74,17 +74,18 @@ describe('WordPress page install polling lifecycle', () => {
     vi.useFakeTimers();
     apiMocks.installWordPress.mockResolvedValue({ status: 'running' });
     apiMocks.fetchWPInstallStatus.mockResolvedValue({ status: 'running', domain: 'wp.example' });
+    apiMocks.fetchWPInstallStatus.mockResolvedValueOnce({ status: 'idle' }); // asked once on mount (F73757)
     renderPage();
     await flush();
 
     await clickInstall();
     await flush(); // install resolves while mounted; poll interval is armed
-    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBe(0); // not polled before the first tick
+    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBe(1); // mount only: not polled before the first tick
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_100); // ~3 poll ticks
     });
-    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBeGreaterThanOrEqual(4);
 
     apiMocks.fetchWPInstallStatus.mockResolvedValue({
       status: 'done',
@@ -127,10 +128,10 @@ describe('WordPress page install polling lifecycle', () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     // The post-await continuation must not re-arm the 2s fetchWPInstallStatus
-    // poll loop that the already-run cleanup can never clear. This endpoint is
-    // ONLY called from the poll interval, so any call here is the re-armed
-    // interval polling an unmounted page.
-    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBe(0);
+    // poll loop that the already-run cleanup can never clear. The mount
+    // asked once (F73757); any call beyond it is the re-armed interval polling
+    // an unmounted page.
+    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBe(1);
   });
 
   // Control: proves the existing unmount cleanup stops polling when the
@@ -139,6 +140,7 @@ describe('WordPress page install polling lifecycle', () => {
     vi.useFakeTimers();
     apiMocks.installWordPress.mockResolvedValue({ status: 'running' });
     apiMocks.fetchWPInstallStatus.mockResolvedValue({ status: 'running', domain: 'wp.example' });
+    apiMocks.fetchWPInstallStatus.mockResolvedValueOnce({ status: 'idle' }); // asked once on mount (F73757)
     const { unmount } = renderPage();
     await flush();
 
@@ -148,7 +150,7 @@ describe('WordPress page install polling lifecycle', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
-    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBeGreaterThan(0);
+    expect(apiMocks.fetchWPInstallStatus.mock.calls.length).toBeGreaterThan(1);
 
     unmount();
     const before = apiMocks.fetchWPInstallStatus.mock.calls.length;

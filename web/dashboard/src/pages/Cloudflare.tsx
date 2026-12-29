@@ -127,16 +127,19 @@ export default function Cloudflare() {
       setLoading(true);
       const s = await fetchCloudflareStatus();
       setStatus(s);
+      // The IP list is this server's own: a token Cloudflare refuses must not
+      // leave it empty on the page, one Save away from being wiped (F73734).
+      const ips = fetchCloudflareIPs().then(list => showIPs(list, true));
       if (s?.connected) {
-        const [z, t, ips] = await Promise.all([fetchCloudflareZones(), fetchCloudflareTunnels(), fetchCloudflareIPs()]);
-        setZones(z);
-        setTunnels(t);
-        showIPs(ips, true);
+        await Promise.all([
+          fetchCloudflareZones().then(setZones),
+          fetchCloudflareTunnels().then(setTunnels),
+          ips,
+        ]);
       } else {
         setZones([]);
         setTunnels([]);
-        const ips = await fetchCloudflareIPs();
-        showIPs(ips, true);
+        await ips;
       }
       setError('');
     } catch (err: unknown) {
@@ -529,7 +532,7 @@ export default function Cloudflare() {
             <button
               type="button"
               onClick={handleSaveIPs}
-              disabled={ipBusy}
+              disabled={ipBusy || !ipList}
               className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
             >
               <CheckCircle className="h-4 w-4" />

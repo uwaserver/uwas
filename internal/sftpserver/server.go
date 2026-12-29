@@ -803,10 +803,62 @@ func encodeAttrs(info os.FileInfo) []byte {
 	return buf[:]
 }
 
+// lsMode renders m the way ls does; os.FileMode has letters of its own ("L" for
+// a link, a leading "g" for setgid), and the sftp client prints them as they
+// come (F73764).
+func lsMode(m os.FileMode) string {
+	mode := posixMode(m)
+	out := []byte("?rwxrwxrwx")
+	switch mode & 0o170000 {
+	case 0o040000:
+		out[0] = 'd'
+	case 0o120000:
+		out[0] = 'l'
+	case 0o010000:
+		out[0] = 'p'
+	case 0o140000:
+		out[0] = 's'
+	case 0o020000:
+		out[0] = 'c'
+	case 0o060000:
+		out[0] = 'b'
+	default:
+		out[0] = '-'
+	}
+	for i := range 9 {
+		if mode&(0o400>>i) == 0 {
+			out[1+i] = '-'
+		}
+	}
+	for _, sp := range []struct {
+		bit uint32
+		pos int
+		ch  byte
+	}{{0o4000, 3, 's'}, {0o2000, 6, 's'}, {0o1000, 9, 't'}} {
+		if mode&sp.bit == 0 {
+			continue
+		}
+		if out[sp.pos] == 'x' {
+			out[sp.pos] = sp.ch
+		} else {
+			out[sp.pos] = sp.ch - 'a' + 'A'
+		}
+	}
+	return string(out)
+}
+
+// lsTime renders t the way ls does: with the year instead of the time of day
+// when it is more than six months away.
+func lsTime(t, now time.Time) string {
+	if d := now.Sub(t); d > 182*24*time.Hour || d < -time.Hour {
+		return t.Format("Jan _2  2006")
+	}
+	return t.Format("Jan _2 15:04")
+}
+
 func encodeName(name string, info os.FileInfo) []byte {
 	longname := fmt.Sprintf("%s 1 root root %d %s %s",
-		info.Mode().String(), info.Size(),
-		info.ModTime().Format("Jan _2 15:04"), name)
+		lsMode(info.Mode()), info.Size(), lsTime(info.ModTime(), time.Now()), name)
 	attrs := encodeAttrs(info)
 	data := make([]byte, 4+len(name)+4+len(longname)+len(attrs))
 	binary.BigEndian.PutUint32(data[0:4], uint32(len(name)))

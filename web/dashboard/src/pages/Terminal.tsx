@@ -28,6 +28,7 @@ export default function TerminalPage() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
   const wsRef = useRef<WebSocket | null>(null);
+  const aliveRef = useRef(true);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -104,6 +105,8 @@ export default function TerminalPage() {
       else setError(`Failed to obtain terminal connection${msg ? `: ${msg}` : '.'}`);
       return;
     }
+    // The page was left meanwhile: nothing would close this shell (F73760).
+    if (!aliveRef.current) return;
     // A second Connect during the async window must not orphan the first
     // socket: close it before replacing. Its close event is delivered
     // asynchronously after this, so onclose below ignores superseded sockets.
@@ -130,6 +133,7 @@ export default function TerminalPage() {
     };
 
     ws.onerror = () => {
+      if (wsRef.current !== ws) return; // closed for a newer attempt (F73760)
       // Don't echo the URL — it carries the short-lived auth ticket as a
       // query parameter (WebSockets can't send headers) and would sit on
       // screen for anyone shoulder-surfing.
@@ -152,7 +156,8 @@ export default function TerminalPage() {
 
   // Cleanup on unmount
   useEffect(() => {
-    return () => { wsRef.current?.close(); };
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; wsRef.current?.close(); };
   }, []);
 
   return (

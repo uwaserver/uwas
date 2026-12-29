@@ -135,9 +135,9 @@ describe('Packages page polling lifecycle', () => {
 
 // ── Stale 120s give-up timeout ──────────────────────────────────────────────
 //
-// The poll loops' catch blocks clear only the interval, not the 120s
-// give-up timeout. After a failed poll the timeout survives; when a
-// follow-up action succeeds, the stale timeout still fires and injects a
+// The poll loops' catch blocks cleared only the interval, not the 120s
+// give-up timeout. After failed polls the timeout survived; when a
+// follow-up action succeeded, the stale timeout still fired and injected a
 // bogus "did not complete within 2 minutes" error for the OLD action.
 
 describe('Packages page stale give-up timeout', () => {
@@ -160,12 +160,13 @@ describe('Packages page stale give-up timeout', () => {
 
   it('does not fire the install give-up timeout after its poll failed and a later install succeeded', async () => {
     vi.useFakeTimers();
-    // Initial load: nginx + redis present. Poll A (call 2) fails; poll B
-    // (call 3) sees redis installed, completing the second install; call 4
+    // Initial load: nginx + redis present. Poll A (calls 2-6) fails; poll B
+    // (call 7) sees redis installed, completing the second install; call 8
     // is B's trailing load().
     mockFetchPackages
       .mockResolvedValueOnce([pkg(), pkg({ id: 'redis', name: 'Redis' })])
-      .mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down'))
       .mockResolvedValueOnce([pkg(), pkg({ id: 'redis', name: 'Redis', installed: true })])
       .mockResolvedValue([pkg(), pkg({ id: 'redis', name: 'Redis', installed: true })]);
     mockInstallPackage.mockResolvedValue({ status: 'ok' });
@@ -175,10 +176,8 @@ describe('Packages page stale give-up timeout', () => {
     // Install A (nginx) arms interval A + the 120s give-up timeout.
     fireEvent.click(installButtonFor('Nginx'));
     await flush();
-    // First poll tick fails: interval cleared, but the give-up timeout survives.
-    await act(async () => {
-      vi.advanceTimersByTime(3_000);
-    });
+    // Five failed polls end the watch over A (F73751).
+    for (let i = 0; i < 5; i++) await act(async () => { vi.advanceTimersByTime(3_000); });
 
     // Install B (redis) within the stale timeout's window.
     fireEvent.click(installButtonFor('Redis'));
@@ -194,7 +193,7 @@ describe('Packages page stale give-up timeout', () => {
       vi.advanceTimersByTime(115_000);
     });
     // The stale timeout must never announce nginx as timed out — nginx's
-    // poll merely hiccuped once, and redis finished successfully after it.
+    // polls failed, and redis finished successfully after it.
     expect(screen.queryByText(/Install of Nginx did not complete within 2 minutes/)).toBeNull();
     unmount();
   });
@@ -203,7 +202,8 @@ describe('Packages page stale give-up timeout', () => {
     vi.useFakeTimers();
     mockFetchPackages
       .mockResolvedValueOnce([pkg({ installed: true }), pkg({ id: 'redis', name: 'Redis' })]) // initial load
-      .mockRejectedValueOnce(new Error('network down')) // remove poll A tick 1
+      .mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down'))
+      .mockRejectedValueOnce(new Error('network down')).mockRejectedValueOnce(new Error('network down')) // remove polls A
       .mockResolvedValueOnce([pkg({ installed: true }), pkg({ id: 'redis', name: 'Redis', installed: true })]) // install B poll
       .mockResolvedValue([pkg({ installed: true }), pkg({ id: 'redis', name: 'Redis', installed: true })]); // B's load()
     mockRemovePackage.mockResolvedValue({ status: 'ok' });
@@ -214,9 +214,7 @@ describe('Packages page stale give-up timeout', () => {
     // Remove A (nginx): confirm stub resolves true, arms poll + give-up timeout.
     fireEvent.click(screen.getByRole('button', { name: /remove/i }));
     await flush();
-    await act(async () => {
-      vi.advanceTimersByTime(3_000); // poll A fails; timeout survives
-    });
+    for (let i = 0; i < 5; i++) await act(async () => { vi.advanceTimersByTime(3_000); }); // A's polls fail
 
     // Install B (redis) within the stale timeout's window; it succeeds.
     fireEvent.click(screen.getByRole('button', { name: /install/i }));

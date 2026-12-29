@@ -324,7 +324,8 @@ func (m *Monitor) checkDomainGeneration(ctx context.Context, d config.Domain, st
 	if d.SSL.Mode == "auto" || d.SSL.Mode == "manual" {
 		scheme = "https"
 	}
-	url := scheme + "://" + d.Host + "/"
+	// Resolvers refuse a name that is not ASCII (F73731).
+	url := scheme + "://" + config.CanonicalHost(d.Host) + "/"
 
 	// Even though domain hosts come from operator-controlled config, refusing
 	// to probe loopback / private / cloud-metadata addresses keeps a typo or

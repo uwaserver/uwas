@@ -852,7 +852,11 @@ func phpPkgs(mods []string) string {
 		if i > 0 {
 			result += " "
 		}
-		result += "php-" + toLower(m)
+		m = toLower(m)
+		if m == "mysqli" {
+			m = "mysql" // the Debian package that holds it (F73714)
+		}
+		result += "php-" + m
 	}
 	return result
 }

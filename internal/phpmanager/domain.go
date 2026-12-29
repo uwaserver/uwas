@@ -660,6 +660,20 @@ func baseSessionGCDisabled(base []byte) bool {
 	return disabled
 }
 
+// zeroWhenEmpty lists directives PHP reads as 0 when their value is empty.
+// Clearing one takes the domain's override away instead (F73753).
+var zeroWhenEmpty = map[string]bool{
+	"memory_limit":        true,
+	"max_execution_time":  true,
+	"max_input_time":      true,
+	"max_input_vars":      true,
+	"max_file_uploads":    true,
+	"upload_max_filesize": true,
+	"post_max_size":       true,
+	"display_errors":      true,
+	"opcache.enable":      true,
+}
+
 // Blocked PHP directives — these cannot be overridden per-domain for security.
 var blockedPHPDirectives = map[string]bool{
 	"open_basedir":                    true, // managed by UWAS (chroot)
@@ -879,6 +893,11 @@ func (m *Manager) SetDomainConfig(domain, key, value string) error {
 		return fmt.Errorf("%w: domain %s has no PHP assignment", ErrDomainNotAssigned, domain)
 	}
 
+	if value == "" && zeroWhenEmpty[key] {
+		delete(inst.configOverrides, key)
+		m.logger.Info("removed domain PHP config", "domain", domain, "key", key)
+		return nil
+	}
 	inst.configOverrides[key] = value
 	m.logger.Info("set domain PHP config", "domain", domain, "key", key, "value", value)
 	return nil

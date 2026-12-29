@@ -119,6 +119,10 @@ const maxPollFailures = 5;
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
+// Why the domain's PHP is not running after an assignment that was stored, or
+// '' (F73752).
+const startError = (res: unknown) => (res as { start_error?: string } | undefined)?.start_error ?? '';
+
 export default function PHP() {
   const { confirmAction } = useConfirm();
   /* Data */
@@ -203,7 +207,12 @@ export default function PHP() {
   const pollTask = useCallback((label: string) => {
     if (installPollRef.current) clearInterval(installPollRef.current);
     let failures = 0;
+    // A slow answer must not arrive after a newer one and put a finished task
+    // back to "running" (F73755).
+    let inFlight = false;
     installPollRef.current = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const st = await fetchPHPInstallStatus();
         failures = 0;
@@ -218,6 +227,8 @@ export default function PHP() {
           if (installPollRef.current) clearInterval(installPollRef.current);
           setInstallJob({ status: 'error', version: label, error: `Lost contact with the server: ${(e as Error).message}` });
         }
+      } finally {
+        inFlight = false;
       }
     }, 2000);
   }, [loadAll]);
@@ -355,7 +366,10 @@ export default function PHP() {
     setStatus(null);
     try {
       const res = await changeDomainPHPVersion(domain, version);
-      setStatus({ ok: true, message: `${domain} now runs PHP ${res.version}` });
+      const failed = startError(res);
+      setStatus(failed
+        ? { ok: false, message: `${domain} is set to PHP ${res.version}, but its PHP did not start: ${failed}` }
+        : { ok: true, message: `${domain} now runs PHP ${res.version}` });
       await loadAll();
     } catch (e) {
       setStatus({ ok: false, message: (e as Error).message });
@@ -377,6 +391,10 @@ export default function PHP() {
     const row = getRow(domain);
     if (row.configExpanded) {
       patchRow(domain, { configExpanded: false });
+      return;
+    }
+    if (row.configDirty) { // typed before it was closed, not saved yet (F73754)
+      patchRow(domain, { configExpanded: true });
       return;
     }
     patchRow(domain, { configExpanded: true, configLoading: true });
@@ -470,8 +488,10 @@ export default function PHP() {
     setAssigning(true);
     setStatus(null);
     try {
-      await assignDomainPHP(assignDomain, assignVersion);
-      setStatus({ ok: true, message: `PHP ${assignVersion} assigned to ${assignDomain}` });
+      const failed = startError(await assignDomainPHP(assignDomain, assignVersion));
+      setStatus(failed
+        ? { ok: false, message: `PHP ${assignVersion} is assigned to ${assignDomain}, but it did not start: ${failed}` }
+        : { ok: true, message: `PHP ${assignVersion} assigned to ${assignDomain}` });
       setShowAssignModal(false);
       await loadAll();
     } catch (e) {
@@ -526,11 +546,12 @@ export default function PHP() {
         ?? installs.find(i => !i.eol)?.version
         ?? installs[0].version;
 
-      await assignDomainPHP(targetDomain, bestVersion);
+      const failed = startError(await assignDomainPHP(targetDomain, bestVersion));
       for (const [key, value] of Object.entries(WP_OPTIMAL)) {
         await updateDomainPHPConfig(targetDomain, key, value);
       }
-      await startDomainPHP(targetDomain);
+      // Assigning starts it, and a running one cannot be started (F73768).
+      if (failed) await startDomainPHP(targetDomain);
       setStatus({ ok: true, message: `WordPress PHP setup complete for ${targetDomain} (PHP ${bestVersion})` });
       await loadAll();
     } catch (e) {

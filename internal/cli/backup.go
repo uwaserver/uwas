@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,7 +80,6 @@ func (b *BackupCommand) Run(args []string) error {
 	// "Backup created (0 files)" with exit code 0 when the config was not found
 	// and the certificate directory was empty (F52603).
 	if n == 0 {
-		_ = os.Remove(*output)
 		return fmt.Errorf("nothing to back up: no configuration at %s and no certificates in %s (use -c and --certs)", *configPath, *certsDir)
 	}
 	fmt.Printf("Backup created: %s (%d files)\n", *output, n)
@@ -118,6 +118,24 @@ func certStorageFromConfig(path string) string {
 	return filepath.Clean(dir)
 }
 
+// domainsDirFromConfig returns the directory the config at path loads domain
+// files from.
+func domainsDirFromConfig(path string) string {
+	var doc struct {
+		DomainsDir string `yaml:"domains_dir"`
+	}
+	if raw, err := os.ReadFile(path); err == nil {
+		_ = yaml.Unmarshal([]byte(expandConfigEnv(string(raw))), &doc)
+	}
+	switch {
+	case doc.DomainsDir == "":
+		return filepath.Join(filepath.Dir(path), "domains.d")
+	case filepath.IsAbs(doc.DomainsDir):
+		return filepath.Clean(doc.DomainsDir)
+	}
+	return filepath.Join(filepath.Dir(path), doc.DomainsDir)
+}
+
 func createBackup(output, configPath, certsDir string) error {
 	n, err := createBackupCount(output, configPath, certsDir)
 	if err != nil {
@@ -128,10 +146,31 @@ func createBackup(output, configPath, certsDir string) error {
 }
 
 // createBackupCount writes the archive and returns how many files it holds.
-func createBackupCount(output, configPath, certsDir string) (int, error) {
+//
+// It is written next to output and renamed once complete: a failed run left a
+// partial archive there, or in place of the good one it had truncated
+// (F73710). A device, a pipe or a link is written directly.
+func createBackupCount(output, configPath, certsDir string) (n int, err error) {
+	target := output
+	if st, statErr := os.Lstat(output); errors.Is(statErr, fs.ErrNotExist) || (statErr == nil && st.Mode().IsRegular()) {
+		// A directory that takes no new file may still hold a writable output.
+		if tmp, tmpErr := os.CreateTemp(filepath.Dir(output), "."+filepath.Base(output)+".tmp-*"); tmpErr == nil {
+			tmp.Close()
+			target = tmp.Name()
+			defer func() {
+				if err == nil && n > 0 {
+					if err = os.Rename(target, output); err == nil {
+						return
+					}
+					n, err = 0, fmt.Errorf("create backup file: %w", err)
+				}
+				_ = os.Remove(target)
+			}()
+		}
+	}
 	// The archive bundles the config (API key, secrets) and TLS private keys,
 	// so it must not be readable by other local users (os.Create gives 0644).
-	outFile, err := os.OpenFile(output, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	outFile, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, fmt.Errorf("create backup file: %w", err)
 	}
@@ -190,7 +229,8 @@ func createBackupCount(output, configPath, certsDir string) (int, error) {
 	if info, err := os.Stat(certsDir); err == nil && info.IsDir() {
 		err := filepath.Walk(certsDir, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
-				return nil // skip errors
+				fmt.Fprintf(os.Stderr, "warning: could not read %s: %v\n", path, err) // F73711
+				return nil
 			}
 			if info.IsDir() {
 				return nil
@@ -207,6 +247,8 @@ func createBackupCount(output, configPath, certsDir string) (int, error) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: error walking certs dir: %v\n", err)
 		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "warning: could not read the certificates: %v\n", err)
 	}
 
 	if err := tw.Close(); err != nil {
@@ -402,6 +444,8 @@ func restoreBackup(input, configDir, certsDir string) error {
 		}
 	}
 
+	domainFiles := false
+	left := map[string]int{} // entries this command does not restore, by directory
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -422,7 +466,9 @@ func restoreBackup(input, configDir, certsDir string) error {
 		var baseDir string
 		var destRoot *os.Root
 		switch {
-		case strings.HasPrefix(header.Name, "config/"):
+		case strings.HasPrefix(header.Name, "config/"), strings.HasPrefix(header.Name, "domains.d/"):
+			// The dashboard's archives keep the domain files in domains.d/ (F73712).
+			domainFiles = domainFiles || strings.HasPrefix(header.Name, "domains.d/")
 			relPath := strings.TrimPrefix(header.Name, "config/")
 			destPath = filepath.Join(configDir, relPath)
 			baseDir = configDir
@@ -433,7 +479,8 @@ func restoreBackup(input, configDir, certsDir string) error {
 			baseDir = certsDir
 			destRoot = certsRoot
 		default:
-			// Skip unknown entries
+			dir, _, _ := strings.Cut(header.Name, "/")
+			left[dir]++
 			continue
 		}
 
@@ -531,6 +578,15 @@ func restoreBackup(input, configDir, certsDir string) error {
 		if want := certStorageFromConfig(mainConfig); want != filepath.Clean(certsDir) {
 			fmt.Fprintf(os.Stderr, "warning: certificates were restored to %s, but the restored configuration keeps them in %s; restore again with --certs-dir %s if this server uses that directory\n", certsDir, want, want)
 		}
+	}
+
+	if domainFiles && mainConfig != "" {
+		if want := domainsDirFromConfig(mainConfig); want != filepath.Join(filepath.Clean(configDir), "domains.d") {
+			fmt.Fprintf(os.Stderr, "warning: the domain files were restored to %s, but the restored configuration loads them from %s; move them there\n", filepath.Join(configDir, "domains.d"), want)
+		}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(left)) {
+		fmt.Fprintf(os.Stderr, "warning: %s/ was NOT restored (%d files): this command restores the configuration and certificates only; restore the archive from the dashboard, or extract it with tar\n", dir, left[dir])
 	}
 
 	fmt.Printf("Restore complete: %d files restored\n", fileCount)

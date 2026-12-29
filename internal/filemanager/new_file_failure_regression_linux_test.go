@@ -3,6 +3,7 @@ package filemanager
 import (
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,16 @@ func (h hookAtEOF) Read(p []byte) (int, error) {
 // F72953: a write or upload that created a new file and then failed (disk full)
 // reported an error but left the truncated file in the site.
 func TestFailedNewFileIsRemoved(t *testing.T) {
+	// In a process of its own: "go test" writes its log of opened files in this
+	// one, and failed when a part of it fell into the size limit.
+	if os.Getenv("UWAS_TEST_FSIZE_CHILD") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFailedNewFileIsRemoved$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "UWAS_TEST_FSIZE_CHILD=1")
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestFailedNewFileIsRemoved") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	signal.Ignore(syscall.SIGXFSZ)
 	defer signal.Reset(syscall.SIGXFSZ)
 	var old syscall.Rlimit

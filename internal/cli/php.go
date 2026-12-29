@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -258,8 +260,8 @@ func (p *PHPCommand) config(args []string) error {
 	fmt.Printf("PHP %s Configuration\n", version)
 	fmt.Println("═══════════════════════════════════════")
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	for k, v := range cfg {
-		fmt.Fprintf(w, "  %s\t%v\n", k, v)
+	for _, k := range slices.Sorted(maps.Keys(cfg)) { // a fixed order (F73716)
+		fmt.Fprintf(w, "  %s\t%v\n", k, cfg[k])
 	}
 	w.Flush()
 	fmt.Println("═══════════════════════════════════════")

@@ -37,7 +37,7 @@ func GetSecurityStatus(webRoot string) SecurityStatus {
 		WPVersion: detectWPVersion(webRoot),
 	}
 
-	configPath := filepath.Join(webRoot, "wp-config.php")
+	configPath := wpConfigFile(webRoot)
 	data, err := osReadFileFn(configPath)
 	if err != nil {
 		return st
