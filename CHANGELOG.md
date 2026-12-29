@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings, Security, Bot Guard: `global.block_empty_user_agent` refuses requests without a User-Agent (F73780).
+
+### Changed
+
+- Requests without a User-Agent are no longer refused by default. Payment callbacks and other services often send none, and repeated refusals could get their address blocked (F73780).
+- Reverse proxies: file names such as `package.json`, `.gitignore` or `.env` are left to the application behind UWAS, for proxied sites and `proxy_pass` locations; viewing them in a Gitea repository answered 403. Files UWAS serves itself stay protected (F73779).
+
 ### Security
 
 - `uwas migrate nginx`: a closed location written without a space (`location ~/\.ht`, F73672) or in quotes (F73673) stays closed; it was open, without a warning.

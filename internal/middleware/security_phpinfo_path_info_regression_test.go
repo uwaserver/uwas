@@ -13,7 +13,7 @@ import (
 func TestWAFFileProbeSeesPathInfo(t *testing.T) {
 	log := logger.New("error", "text")
 	waf := DomainWAFGuard(log, nil, nil, nil)
-	h := SecurityGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := SecurityGuard(log, nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		waf(w, r)
 	}))
 	for uri, want := range map[string]int{

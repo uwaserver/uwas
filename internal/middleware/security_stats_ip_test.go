@@ -39,7 +39,7 @@ func TestSecurityStatsRecordsBareIP(t *testing.T) {
 
 func TestBotGuardRecordsBareIP(t *testing.T) {
 	stats := NewSecurityStats()
-	h := BotGuard(logger.New("error", "text"), stats)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h := BotGuard(logger.New("error", "text"), stats, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "203.0.113.9:51234"
 	req.Header.Set("User-Agent", "sqlmap/1.7")

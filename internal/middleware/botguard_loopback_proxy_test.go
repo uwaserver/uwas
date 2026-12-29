@@ -42,7 +42,7 @@ func TestBotGuardDoesNotExemptRelayedLoopbackRequests(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			chain := RealIP(c.trusted)(BotGuard(logger.New("error", "text"), nil)(ok200()))
+			chain := RealIP(c.trusted)(BotGuard(logger.New("error", "text"), nil, nil)(ok200()))
 			r := httptest.NewRequest("GET", "/wp-login.php", nil)
 			r.RemoteAddr = "127.0.0.1:5000"
 			r.Header.Set("User-Agent", "sqlmap/1.7")

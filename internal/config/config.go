@@ -49,6 +49,10 @@ type GlobalConfig struct {
 	ProxyProtocol  bool             `yaml:"proxy_protocol"` // enable PROXY protocol v1/v2 on listeners
 	AutoBlock      AutoBlockConfig  `yaml:"autoblock,omitempty" json:"autoblock,omitempty"`
 	Watchdog       WatchdogConfig   `yaml:"watchdog,omitempty" json:"watchdog,omitempty"`
+
+	// BlockEmptyUserAgent answers 403 to requests without a User-Agent. Off by
+	// default: payment callbacks and other services often send none (F73780).
+	BlockEmptyUserAgent bool `yaml:"block_empty_user_agent,omitempty" json:"block_empty_user_agent,omitempty"`
 }
 
 // CloudflareConfig stores origin-protection settings shared by all domains.

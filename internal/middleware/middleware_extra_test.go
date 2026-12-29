@@ -201,7 +201,7 @@ func TestSecurityGuardCustomPaths(t *testing.T) {
 	log := logger.New("error", "text")
 
 	customBlocked := []string{"/admin/secret", "/internal"}
-	handler := SecurityGuard(log, customBlocked, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := SecurityGuard(log, customBlocked, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 

@@ -143,7 +143,7 @@ func TestGeoIPDecidesOnTheTransportAddress(t *testing.T) {
 // client address the proxy appended, so a forged loopback address earlier in
 // the chain does not make a listed scanner "internal".
 func TestBotGuardLoopbackExemptionNeedsARealLoopbackClient(t *testing.T) {
-	chain := RealIP([]string{"10.0.0.0/8"})(BotGuard(logger.New("error", "text"), nil)(ok200()))
+	chain := RealIP([]string{"10.0.0.0/8"})(BotGuard(logger.New("error", "text"), nil, nil)(ok200()))
 	for _, xff := range []string{"127.0.0.1, 198.51.100.7", "::1, 198.51.100.7", "localhost, 198.51.100.7"} {
 		r := httptest.NewRequest("GET", "/wp-login.php", nil)
 		r.RemoteAddr = "10.0.0.2:5000"

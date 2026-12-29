@@ -248,10 +248,30 @@ func isWPConfigCopy(path string) bool {
 }
 
 // SecurityGuard blocks access to sensitive paths (global middleware).
-func SecurityGuard(log *logger.Logger, blockedPaths []string, stats *SecurityStats) Middleware {
+//
+// The names are those of files that must not leave a web root. ownedByBackend,
+// if set, reports a request that an application answers instead: there they are
+// ordinary addresses, such as package.json in a Gitea repository (F73779).
+func SecurityGuard(log *logger.Logger, blockedPaths []string, stats *SecurityStats, ownedByBackend func(*http.Request) bool) Middleware {
 	allBlocked := make([]string, 0, len(defaultBlockedPaths)+len(blockedPaths))
 	allBlocked = append(allBlocked, defaultBlockedPaths...)
 	allBlocked = append(allBlocked, blockedPaths...)
+
+	refuse := func(next http.Handler, w http.ResponseWriter, r *http.Request, blocked string) {
+		if ownedByBackend != nil && ownedByBackend(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if stats != nil {
+			stats.Record(r.RemoteAddr, r.URL.Path, "waf", r.UserAgent())
+		}
+		log.Warn("blocked path access",
+			"path", r.URL.Path,
+			"blocked", blocked,
+			"remote", r.RemoteAddr,
+		)
+		http.Error(w, "403 Forbidden", http.StatusForbidden)
+	}
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -262,43 +282,19 @@ func SecurityGuard(log *logger.Logger, blockedPaths []string, stats *SecuritySta
 			clean := pathmatch.Clean(path)
 
 			if isWPConfigCopy(path) || isWPConfigCopy(strings.TrimSuffix(clean, "/")) {
-				if stats != nil {
-					stats.Record(r.RemoteAddr, path, "waf", r.UserAgent())
-				}
-				log.Warn("blocked path access",
-					"path", path,
-					"blocked", "wp-config copy",
-					"remote", r.RemoteAddr,
-				)
-				http.Error(w, "403 Forbidden", http.StatusForbidden)
+				refuse(next, w, r, "wp-config copy")
 				return
 			}
 
 			// A name hidden behind dot segments reaches the same file; decide
 			// on both forms (F49000).
 			if isComposerVendorPath(clean) {
-				if stats != nil {
-					stats.Record(r.RemoteAddr, path, "waf", r.UserAgent())
-				}
-				log.Warn("blocked path access",
-					"path", path,
-					"blocked", "composer vendor",
-					"remote", r.RemoteAddr,
-				)
-				http.Error(w, "403 Forbidden", http.StatusForbidden)
+				refuse(next, w, r, "composer vendor")
 				return
 			}
 			for _, blocked := range allBlocked {
 				if pathSegmentContains(path, blocked) || (clean != path && pathSegmentContains(clean, blocked)) {
-					if stats != nil {
-						stats.Record(r.RemoteAddr, path, "waf", r.UserAgent())
-					}
-					log.Warn("blocked path access",
-						"path", path,
-						"blocked", blocked,
-						"remote", r.RemoteAddr,
-					)
-					http.Error(w, "403 Forbidden", http.StatusForbidden)
+					refuse(next, w, r, blocked)
 					return
 				}
 			}

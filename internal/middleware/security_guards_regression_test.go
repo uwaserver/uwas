@@ -66,7 +66,7 @@ func TestGeoIPGuardHandlesBareRemoteAddr(t *testing.T) {
 
 // F72738: BotGuard must not exempt subpaths under /sitemap*.xml.
 func TestBotGuardDoesNotExemptSitemapSubpaths(t *testing.T) {
-	h := BotGuard(logger.New("error", "text"), nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := BotGuard(logger.New("error", "text"), nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for _, p := range []string{"/sitemap.xml/wp-login.php", "/sitemap/.xml/admin"} {

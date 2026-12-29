@@ -42,7 +42,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
 export const SECTION_GROUPS: Record<string, SettingsTab> = {
   server: 'general', timeouts: 'general', logging: 'general', branding: 'general',
   admin: 'security', acme: 'security', users: 'security', mcp: 'security', oauth: 'security',
-  rate_limit: 'security', autoblock: 'security', watchdog: 'security',
+  bot_guard: 'security', rate_limit: 'security', autoblock: 'security', watchdog: 'security',
   cache: 'performance',
   backup: 'integrations', alerting: 'integrations', trusted_proxies: 'integrations',
 };
@@ -198,6 +198,15 @@ export const SECTIONS: SectionDef[] = [
       { key: 'global.users.enabled', label: 'Enable Multi-User Auth', type: 'toggle' },
       { key: 'global.users.allow_reseller', label: 'Allow Resellers', type: 'toggle' },
       { key: 'global.users.session_ttl', label: 'Session TTL (hours)', type: 'number', placeholder: '24', help: 'How long a panel login stays valid. Default 24. Applied on save without a restart.' },
+    ],
+  },
+  {
+    id: 'bot_guard',
+    title: 'Bot Guard',
+    icon: <Ban size={18} />,
+    iconColor: 'text-red-400',
+    fields: [
+      { key: 'global.block_empty_user_agent', label: 'Block requests without a User-Agent', type: 'toggle', help: 'Off by default: payment callbacks and other services often send none. Known scanners are always blocked.' },
     ],
   },
   {

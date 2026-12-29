@@ -17,7 +17,7 @@ func TestBotGuardBlocksMaliciousBot(t *testing.T) {
 	log := logger.New("error", "text")
 	stats := NewSecurityStats()
 
-	handler := BotGuard(log, stats)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := BotGuard(log, stats, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -45,7 +45,7 @@ func TestBotGuardBlocksEmptyUA(t *testing.T) {
 	log := logger.New("error", "text")
 	stats := NewSecurityStats()
 
-	handler := BotGuard(log, stats)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := BotGuard(log, stats, func() bool { return true })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -64,7 +64,7 @@ func TestBotGuardAllowsLocalhost(t *testing.T) {
 	log := logger.New("error", "text")
 	stats := NewSecurityStats()
 
-	handler := BotGuard(log, stats)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := BotGuard(log, stats, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -84,7 +84,7 @@ func TestBotGuardAllowsLocalhost(t *testing.T) {
 func TestBotGuardAllowsLegitimateUA(t *testing.T) {
 	log := logger.New("error", "text")
 
-	handler := BotGuard(log, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := BotGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -102,7 +102,7 @@ func TestBotGuardAllowsLegitimateUA(t *testing.T) {
 func TestBotGuardNilStats(t *testing.T) {
 	log := logger.New("error", "text")
 
-	handler := BotGuard(log, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := BotGuard(log, nil, func() bool { return true })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -314,7 +314,7 @@ func TestSecurityGuardBlockedPathWithStats(t *testing.T) {
 	log := logger.New("error", "text")
 	stats := NewSecurityStats()
 
-	handler := SecurityGuard(log, nil, stats)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := SecurityGuard(log, nil, stats, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 

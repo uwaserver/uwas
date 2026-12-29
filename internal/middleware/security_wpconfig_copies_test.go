@@ -12,7 +12,7 @@ import (
 // plain text, database credentials included; the default list only named
 // wp-config.php itself.
 func TestSecurityGuardBlocksWPConfigCopies(t *testing.T) {
-	h := SecurityGuard(logger.New("error", "text"), nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := SecurityGuard(logger.New("error", "text"), nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	code := func(p string) int {

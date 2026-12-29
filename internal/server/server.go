@@ -90,6 +90,8 @@ type Server struct {
 	// built once, so the AccessLog middleware reads this instead of a
 	// captured bool and reload can flip it without a restart.
 	requestLog atomic.Bool
+	// blockEmptyUA mirrors global.block_empty_user_agent, for the same reason.
+	blockEmptyUA atomic.Bool
 	// realIPTrust is the RealIP middleware's trusted-proxy set; reload
 	// replaces it so trusted_proxies and the Cloudflare ranges follow the
 	// config instead of staying frozen at startup (F1990).
@@ -389,6 +391,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 	// atomic.Bool zero-values to false, which would mean "no request log" —
 	// the opposite of what an absent access_log block has always meant.
 	s.requestLog.Store(cfg.Global.AccessLog.RequestLogEnabled())
+	s.blockEmptyUA.Store(cfg.Global.BlockEmptyUserAgent)
 
 	// Pre-compile rewrite rules for each domain.
 	for _, d := range cfg.Domains {
@@ -1031,8 +1034,8 @@ func (s *Server) buildMiddlewareChain() http.Handler {
 	// Security guard (built-in blocked paths only; each domain's own
 	// security.blocked_paths is enforced per request in handleRequest, F2140)
 	// + bot guard
-	mws = append(mws, middleware.SecurityGuard(s.logger, nil, s.securityStats))
-	mws = append(mws, middleware.BotGuard(s.logger, s.securityStats))
+	mws = append(mws, middleware.SecurityGuard(s.logger, nil, s.securityStats, s.answeredByBackend))
+	mws = append(mws, middleware.BotGuard(s.logger, s.securityStats, s.blockEmptyUA.Load))
 
 	mws = append(mws, middleware.AccessLog(s.logger, s.requestLog.Load))
 

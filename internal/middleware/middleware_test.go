@@ -353,7 +353,7 @@ func TestCORSBlockedOrigin(t *testing.T) {
 func TestSecurityGuardBlockedPath(t *testing.T) {
 	log := logger.New("error", "text")
 
-	handler := SecurityGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := SecurityGuard(log, nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -370,7 +370,7 @@ func TestSecurityGuardBlockedPath(t *testing.T) {
 func TestSecurityGuardAllowedPath(t *testing.T) {
 	log := logger.New("error", "text")
 
-	handler := SecurityGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := SecurityGuard(log, nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 
@@ -384,7 +384,7 @@ func TestSecurityGuardAllowedPath(t *testing.T) {
 func TestSecurityGuardDoesNotBlockFileProbes(t *testing.T) {
 	// File probes are a WAF family; the global path guard must leave them alone.
 	log := logger.New("error", "text")
-	handler := SecurityGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := SecurityGuard(log, nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}))
 

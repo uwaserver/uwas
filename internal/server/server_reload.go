@@ -76,6 +76,7 @@ func (s *Server) reload() error {
 	// has to be swapped here rather than re-captured. Without this a panel
 	// toggle would write the new value to disk and keep logging regardless.
 	s.requestLog.Store(newCfg.Global.AccessLog.RequestLogEnabled())
+	s.blockEmptyUA.Store(newCfg.Global.BlockEmptyUserAgent)
 
 	// Likewise the RealIP trusted-proxy set: a removed proxy must stop being
 	// believed and freshly synced Cloudflare ranges must start being (F1990).

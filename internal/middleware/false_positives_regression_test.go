@@ -27,7 +27,7 @@ func ordinaryWAF(t *testing.T, method, target, ct, body string) bool {
 // F73658: a listed scanner name was also found in the name of the ordinary
 // Python client library.
 func TestBotGuardAllowsPythonHTTPX(t *testing.T) {
-	h := BotGuard(logger.New("error", "text"), nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	h := BotGuard(logger.New("error", "text"), nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	for ua, want := range map[string]int{
 		"python-requests/2.32.3": 200,
 		"python-httpx/0.27.0":    200,

@@ -189,7 +189,11 @@ func relayedByProxy(r *http.Request) bool {
 // BotGuard blocks known malicious bots and scanners.
 // Localhost requests are always allowed (internal health checks, API calls);
 // a request relayed through a proxy on the same host is not one (F37301).
-func BotGuard(log *logger.Logger, stats *SecurityStats) Middleware {
+//
+// Requests without a User-Agent pass unless blockEmptyUA, if set, says
+// otherwise: payment callbacks and other server-to-server calls often send none,
+// and repeated refusals got their address blocked as a whole (F73780).
+func BotGuard(log *logger.Logger, stats *SecurityStats, blockEmptyUA func() bool) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Skip bot check for localhost/loopback (internal requests)
@@ -228,8 +232,7 @@ func BotGuard(log *logger.Logger, stats *SecurityStats) Middleware {
 
 			ua := strings.ToLower(r.Header.Get("User-Agent"))
 
-			// Empty UA from external IPs is suspicious
-			if ua == "" {
+			if ua == "" && blockEmptyUA != nil && blockEmptyUA() {
 				if stats != nil {
 					stats.Record(r.RemoteAddr, r.URL.Path, "bot", "")
 				}

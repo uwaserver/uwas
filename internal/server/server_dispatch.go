@@ -133,6 +133,29 @@ func (s *Server) enforceDomainRateLimit(ctx *router.RequestContext, r *http.Requ
 	return false
 }
 
+// answeredByBackend reports whether an application behind UWAS answers r, and
+// not a file UWAS reads itself. It decides like the location loop and
+// dispatchHandler: the first matching location, then the type of the site.
+func (s *Server) answeredByBackend(r *http.Request) bool {
+	d, ok := s.vhosts.LookupWithStatus(r.Host)
+	if !ok || d == nil {
+		return false
+	}
+	for _, loc := range d.Locations {
+		if !matchLocation(r.URL.Path, loc.Match) {
+			continue
+		}
+		if loc.ProxyPass != "" {
+			return true
+		}
+		if loc.Root != "" {
+			return false
+		}
+		break
+	}
+	return d.Type == "proxy"
+}
+
 // proxyOwnsHost reports whether host is a configured reverse-proxy site, whose
 // upstream owns every path under it.
 func (s *Server) proxyOwnsHost(host string) bool {

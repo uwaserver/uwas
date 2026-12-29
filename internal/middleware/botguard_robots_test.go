@@ -15,7 +15,7 @@ import (
 func TestBotGuardServesBotIntendedPaths(t *testing.T) {
 	log := logger.New("error", "text")
 	served := false
-	h := BotGuard(log, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := BotGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		served = true
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -45,7 +45,7 @@ func TestBotGuardServesBotIntendedPaths(t *testing.T) {
 // still blocked, so this does not become a bot-guard bypass.
 func TestBotGuardStillBlocksBotsOnContentPaths(t *testing.T) {
 	log := logger.New("error", "text")
-	h := BotGuard(log, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := BotGuard(log, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 

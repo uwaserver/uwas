@@ -221,6 +221,11 @@ global:
                               # Panel: Settings > General > Logging >
                               # Request Log. Applied on reload, no restart.
 
+  # Answer 403 to requests without a User-Agent. Off by default: payment
+  # callbacks and other services often send none. Known scanners are always
+  # refused. Panel: Settings > Security > Bot Guard. Applied on reload.
+  block_empty_user_agent: false
+
   # A request line takes its level from the response status: 5xx is logged at
   # error, everything else at info. log_level: warn therefore keeps the failed
   # requests and drops the rest. 4xx stays at info on purpose — scanner 404s

@@ -845,6 +845,7 @@ func (h *Handler) SettingsGet(w http.ResponseWriter, r *http.Request) {
 		"global.log_level":                 g.LogLevel,
 		"global.log_format":                g.LogFormat,
 		"global.access_log.enabled":        g.AccessLog.RequestLogEnabled(),
+		"global.block_empty_user_agent":    g.BlockEmptyUserAgent,
 		"global.timeouts.read":             g.Timeouts.Read.String(),
 		"global.timeouts.read_header":      g.Timeouts.ReadHeader.String(),
 		"global.timeouts.write":            g.Timeouts.Write.String(),
@@ -1007,6 +1008,8 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 			g.LogLevel = sv
 		case "global.log_format":
 			g.LogFormat = sv
+		case "global.block_empty_user_agent":
+			g.BlockEmptyUserAgent = sv == "true"
 		case "global.access_log.enabled":
 			// Stored as *bool so an absent block still means on; the panel
 			// always sends an explicit value, so take the pointer either way.
@@ -1345,6 +1348,7 @@ var settingKinds = map[string]settingKind{
 
 	"global.http3":                        kindBool,
 	"global.access_log.enabled":           kindBool,
+	"global.block_empty_user_agent":       kindBool,
 	"global.admin.enabled":                kindBool,
 	"global.admin.oauth.enabled":          kindBool,
 	"global.users.enabled":                kindBool,
