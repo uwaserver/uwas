@@ -213,7 +213,7 @@ One binary. Zero hassle.
 - **42-page Dashboard** — React 19 admin panel with dark/light theme
 - **Applications** — Deploy and supervise Node.js, Python, Ruby, Go, custom, and Docker apps
 - **Web Terminal** — Browser-based shell via WebSocket-to-PTY bridge
-- **Multi-user Auth** — Admin, reseller, user roles with TOTP 2FA
+- **Multi-user Auth** — Admin, reseller and read-only user roles with TOTP 2FA
 - **WordPress Management** — One-click install, plugin updates, debug mode, error log viewer
 - **DNS Zone Editor** — Full CRUD for Cloudflare, Hetzner, DigitalOcean, Route53
 - **File Manager** — Browse, edit, upload, delete files via dashboard

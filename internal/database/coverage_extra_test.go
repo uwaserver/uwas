@@ -861,8 +861,8 @@ func TestDockerDBExport_Error(t *testing.T) {
 	dockerExecCommandFn = fakeDockerCmd("", 1)
 
 	_, err := DockerDBExport("web", "appdb")
-	if err == nil || !strings.Contains(err.Error(), "docker mysqldump") {
-		t.Fatalf("expected docker mysqldump error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "docker database dump") {
+		t.Fatalf("expected docker database dump error, got %v", err)
 	}
 }
 

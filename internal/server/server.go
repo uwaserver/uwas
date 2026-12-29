@@ -699,20 +699,9 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		})
 	})
 
-	// Wire scheduled backup events → webhook
+	// Wire scheduled backup events → alerter + webhook
 	if s.backupMgr != nil {
-		s.backupMgr.SetOnBackup(func(info *backup.BackupInfo, err error) {
-			if err != nil {
-				s.webhookMgr.Fire(webhook.EventBackupFailed, map[string]any{
-					"error": err.Error(),
-				})
-			} else if info != nil {
-				s.webhookMgr.Fire(webhook.EventBackupCompleted, map[string]any{
-					"name": info.Name,
-					"size": info.Size,
-				})
-			}
-		})
+		s.backupMgr.SetOnBackup(s.onScheduledBackup)
 	}
 
 	// MCP server
@@ -899,6 +888,33 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 }
 
 // SetConfigPath stores the config file path for reload support and config editor.
+// onScheduledBackup reports the outcome of a scheduled backup. Nobody watches
+// it run, so one that failed or lacks something raises an alert (F73782).
+func (s *Server) onScheduledBackup(info *backup.BackupInfo, err error) {
+	if err != nil {
+		s.alerter.Alert(alerting.Alert{
+			Level:   "critical",
+			Type:    "backup_failed",
+			Message: "scheduled backup failed: " + err.Error(),
+		})
+		s.webhookMgr.Fire(webhook.EventBackupFailed, map[string]any{
+			"error": err.Error(),
+		})
+	} else if info != nil {
+		if info.Incomplete {
+			s.alerter.Alert(alerting.Alert{
+				Level:   "warning",
+				Type:    "backup_incomplete",
+				Message: "scheduled backup " + info.Name + " is incomplete: " + strings.Join(info.Warnings, "; "),
+			})
+		}
+		s.webhookMgr.Fire(webhook.EventBackupCompleted, map[string]any{
+			"name": info.Name,
+			"size": info.Size,
+		})
+	}
+}
+
 // backupDomainPaths returns what a full backup archives besides the config and
 // certificates: the web root, the domains.d directory and each domain's root.
 func backupDomainPaths(cfg *config.Config, configPath string) (webRoot, domainsDir string, roots []string) {
@@ -956,9 +972,6 @@ func (s *Server) SetConfigPath(path string) {
 			dumps := make(map[string]backup.DockerDump)
 			var failed []error
 			for _, c := range containers {
-				if c.Engine == database.EnginePostgreSQL {
-					continue
-				}
 				// A stopped container cannot be dumped. Skipped silently, the
 				// backup counted as complete and retention pruned the older
 				// one still holding its databases (F68401, as F64600).

@@ -5,7 +5,8 @@ package admin
 //
 // auth.rolePermissions gives RoleUser only domain:read and system:read, and
 // UPGRADING.md calls the role read-only; but many handlers check only domain
-// ownership (CanManageDomain). This test makes the difference visible. It
+// ownership (CanManageDomain). authMiddleware refuses the rest (F73783, see
+// TestUserRoleIsReadOnly). This test makes the difference visible. It
 // asserts nothing about POLICY: it logs one SURFACE| line per route and fails
 // only when the harness itself is broken (route table not parsed, or the
 // baseline checks that prove the middleware chain is real do not hold).

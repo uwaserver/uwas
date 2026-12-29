@@ -269,6 +269,10 @@ func alertTitle(typ string) string {
 		return "Cron job failed"
 	case "php_crashed":
 		return "PHP crashed"
+	case "backup_failed":
+		return "Backup failed"
+	case "backup_incomplete":
+		return "Backup incomplete"
 	default:
 		if strings.HasPrefix(typ, "bandwidth_") {
 			return "Bandwidth limit"

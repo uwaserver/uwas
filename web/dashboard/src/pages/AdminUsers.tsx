@@ -253,6 +253,11 @@ export default function AdminUsers() {
                   <option value="reseller">Reseller</option>
                   <option value="user">User</option>
                 </select>
+                {form.role === 'user' && (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Read-only: sees the domains below but cannot change anything in them. Choose Reseller for that.
+                  </p>
+                )}
                 {form.role === 'reseller' && (
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     Requires Settings → Multi-User Auth → Allow Resellers.
@@ -270,7 +275,7 @@ export default function AdminUsers() {
                 <label htmlFor="new-user-domains" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domains</label>
                 <input id="new-user-domains" type="text" value={form.domains} onChange={e => setForm({ ...form, domains: e.target.value })} placeholder="example.com, shop.example.com"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
-                <p className="mt-1 text-[11px] text-muted-foreground">The only domains this user can manage. Separate them with commas.</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{form.role === 'user' ? 'The only domains this user can see.' : 'The only domains this user can manage.'} Separate them with commas.</p>
               </div>
             )}
             <div className="flex gap-2">

@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Alerts: a scheduled backup that fails, or lacks something it should hold, is reported to the alert channels (F73782).
+- Full backups include the databases of PostgreSQL containers, as `databases/docker-<name>.sql`; they were left out without a word. One that cannot be dumped, also because it is stopped, is named in the warnings, and older backups are then kept; remove containers you no longer need (F73781).
 - Settings, Security, Bot Guard: `global.block_empty_user_agent` refuses requests without a User-Agent (F73780).
 
 ### Changed
 
+- The role `user` is read-only, as documented. It could change files, PHP, WordPress and the SFTP account of its own domains; give such accounts the role `reseller` (allowed in Settings, Multi-User Auth). Their own password and API key stay theirs to change (F73783).
 - Requests without a User-Agent are no longer refused by default. Payment callbacks and other services often send none, and repeated refusals could get their address blocked (F73780).
 - Reverse proxies: file names such as `package.json`, `.gitignore` or `.env` are left to the application behind UWAS, for proxied sites and `proxy_pass` locations; viewing them in a Gitea repository answered 403. Files UWAS serves itself stay protected (F73779).
 

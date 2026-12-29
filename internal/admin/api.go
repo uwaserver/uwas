@@ -315,7 +315,23 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			ok, _ := ValidateTOTP(secret, code)
 			return ok
 		},
-	}, next)
+	}, s.readOnlyRoleGate(next))
+}
+
+// readOnlyRoleGate refuses every change by a role that may not update domains.
+// Many handlers only ask whose domain it is, so a new route is covered here
+// without having to ask for the role as well (F73783). Under /auth/ the
+// handlers decide: a user signs out and changes their own password and API key.
+func (s *Server) readOnlyRoleGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, signedIn := auth.UserFromContext(r.Context()) // not on public endpoints
+		if signedIn && r.Method != http.MethodGet && r.Method != http.MethodHead &&
+			!strings.HasPrefix(r.URL.Path, "/api/v1/auth/") &&
+			!s.requirePermission(w, r, auth.PermDomainUpdate) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // isWeakAdminKey reports whether key is a well-known placeholder value. The

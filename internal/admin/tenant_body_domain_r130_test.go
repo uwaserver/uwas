@@ -42,10 +42,11 @@ func TestTenantBodyDomainRoutes(t *testing.T) {
 				t.Errorf("wordpress/install as %s domain=%q -> %d (want 403)", who, h, code)
 			}
 		}
-		// Control: owner passes the domain gate on wordpress/install (400 from the
-		// db_name guard, not 403).
-		if _, code := th.req("POST", "/api/v1/wordpress/install", who, `{"domain":"a.example","db_name":"x"}`); code != 400 {
-			t.Errorf("control wordpress/install as %s owner -> %d (want 400)", who, code)
+		// Control: a reseller passes the domain gate on wordpress/install (400 from
+		// the db_name guard, not 403); the role user is read-only (F73783).
+		want := map[string]int{"ra": 400, "ua": 403}[who]
+		if _, code := th.req("POST", "/api/v1/wordpress/install", who, `{"domain":"a.example","db_name":"x"}`); code != want {
+			t.Errorf("control wordpress/install as %s owner -> %d (want %d)", who, code, want)
 		}
 	}
 	if after := len(pm.GetDomainInstances()); after != before {

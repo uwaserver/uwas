@@ -16,7 +16,7 @@ case "$1" in
 ps)
   state=running; [ "$mode" = stopped ] && state=exited
   echo '{"ID":"a","Names":"uwas-db-shop","Image":"mariadb:11","Status":"x","Ports":"","State":"'$state'"}'
-  echo '{"ID":"b","Names":"uwas-db-pg","Image":"postgres:17","Status":"x","Ports":"","State":"exited"}'
+  echo '{"ID":"b","Names":"uwas-db-pg","Image":"postgres:17","Status":"x","Ports":"","State":"running"}'
   exit 0;;
 exec) echo "-- dump"; exit 0;;
 esac
@@ -38,9 +38,9 @@ exit 1
 	if n := run("stopped"); n != 2 {
 		t.Errorf("MariaDB container stopped at the second backup: %d backups left, want 2 (older one kept)", n)
 	}
-	// Control: everything dumpable dumped (the stopped Postgres container was
-	// never in a backup, so it does not hold retention back).
+	// Control: everything dumped, PostgreSQL included. A stopped PostgreSQL
+	// container counts like this one: TestFullBackupHoldsPostgresContainers.
 	if n := run("ok"); n != 1 {
-		t.Errorf("all dumpable containers running: %d backups left, want 1", n)
+		t.Errorf("all containers running: %d backups left, want 1", n)
 	}
 }

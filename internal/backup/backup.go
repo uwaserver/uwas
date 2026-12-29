@@ -40,6 +40,9 @@ type BackupInfo struct {
 	Provider string    `json:"provider"`
 	// Warnings name what a backup just created should hold but does not.
 	Warnings []string `json:"warnings,omitempty"`
+	// Incomplete tells that a warning is about something that should have been
+	// archived, and not only a note such as a symbolic link left out.
+	Incomplete bool `json:"incomplete,omitempty"`
 }
 
 // BackupManager orchestrates creating, restoring, listing and deleting backups
@@ -432,6 +435,8 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 		Created:  time.Now().UTC(),
 		Provider: provider,
 		Warnings: append(warnings, notes...),
+
+		Incomplete: len(warnings) > 0,
 	}, nil
 }
 

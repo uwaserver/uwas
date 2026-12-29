@@ -563,9 +563,9 @@ func DockerDBExportTo(containerName, dbName string, w io.Writer) error {
 	cmd.Stdout, cmd.Stderr = w, &stderr
 	if err := cmd.Run(); err != nil {
 		if reason := strings.TrimSpace(stderr.String()); reason != "" {
-			return fmt.Errorf("docker mysqldump: %w — %s", err, reason)
+			return fmt.Errorf("docker database dump: %w — %s", err, reason)
 		}
-		return fmt.Errorf("docker mysqldump: %w", err)
+		return fmt.Errorf("docker database dump: %w", err)
 	}
 	return nil
 }
