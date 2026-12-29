@@ -1429,6 +1429,10 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ### 16.2 Blocked Paths (Default)
 
+Refused wherever UWAS serves files itself. On proxied sites and `proxy_pass`
+locations the application decides, and such requests do not count toward
+auto-block. `security.blocked_paths` of a domain applies in both cases.
+
 ```
 .git/
 .svn/

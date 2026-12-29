@@ -546,7 +546,7 @@ Request Flow:
     → HTTP Parse
       → Global Middleware Chain:
           Recovery → Request ID → Real IP → Security Headers → Compress
-            → Rate Limit → Security Guard (blocked paths) → Bot Guard
+            → Rate Limit → Security Guard (blocked paths, not on proxied ones) → Bot Guard
             → Access Log
         → Virtual Host Lookup
           → Per-domain (inline in handleRequest, not middleware):
