@@ -22,7 +22,7 @@ func refreshURILocation(t *testing.T, path string) string {
 	return entry.Headers.Get("Location")
 }
 func TestRevalidationPreservesEncodedRequestURI(t *testing.T) {
-	for _, path := range []string{"/one%2Ftwo?q=1", "/one%2ftwo", "/percent%25value", "/with%20space", "/?q=%2F", "/ordinary"} {
+	for _, path := range []string{"/one%2Ftwo?q=1", "/one%2ftwo", "/percent%25value", "/with%20space", "/?q=%2F", "/ordinary", "/search?", "/a%2Fb?"} {
 		if got := refreshURILocation(t, path); got != "https://target.test"+path {
 			t.Fatalf("path=%s got=%s", path, got)
 		}

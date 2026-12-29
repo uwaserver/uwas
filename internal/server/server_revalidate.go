@@ -30,11 +30,12 @@ const maxConcurrentRevalidations = 32
 // free to reuse the request. Copying the few fields that matter is cheaper
 // than cloning the request and cannot go stale underneath us.
 type staleJob struct {
-	key     string
-	host    string
-	path    string
-	rawPath string
-	query   string
+	key        string
+	host       string
+	path       string
+	rawPath    string
+	query      string
+	forceQuery bool
 
 	// remoteAddr is the client that found the entry stale. The refresh asks
 	// the origin as that client, not as loopback: origins trust 127.0.0.1 with
@@ -134,6 +135,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	req.URL.Path = job.path
 	req.URL.RawPath = job.rawPath
 	req.URL.RawQuery = job.query
+	req.URL.ForceQuery = job.forceQuery
 	req.RemoteAddr = job.remoteAddr
 	for k, vals := range job.vary {
 		for _, v := range vals {
@@ -273,6 +275,7 @@ func (s *Server) staleJobFor(key string, r *http.Request, domain *config.Domain,
 		path:       r.URL.Path,
 		rawPath:    r.URL.RawPath,
 		query:      r.URL.RawQuery,
+		forceQuery: r.URL.ForceQuery,
 		remoteAddr: r.RemoteAddr,
 		https:      r.TLS != nil,
 		vary:       vary,

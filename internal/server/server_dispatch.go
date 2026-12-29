@@ -640,7 +640,7 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			targetURL := upstream + path
-			if r.URL.RawQuery != "" {
+			if r.URL.ForceQuery || r.URL.RawQuery != "" {
 				targetURL += "?" + r.URL.RawQuery
 			}
 			ssrfCheck := config.IsProxyUpstreamSafe

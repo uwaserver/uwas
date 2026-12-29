@@ -194,3 +194,30 @@ func TestLocationProxyHeaderTimeoutIs504(t *testing.T) {
 		t.Errorf("silent upstream: err = %v, want a timeout recognised by isDeadline", err)
 	}
 }
+
+type locationQueryEchoTransport struct{}
+
+func (locationQueryEchoTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Header: http.Header{"X-Target": {r.URL.RequestURI()}}, Body: http.NoBody}, nil
+}
+
+func TestLocationProxyEmptyQuery(t *testing.T) {
+	key := locationClientKey{true, false, locationProxyTimeout}
+	old, loaded := locationClients.Swap(key, &http.Client{Transport: locationQueryEchoTransport{}})
+	defer func() {
+		if loaded {
+			locationClients.Store(key, old)
+		} else {
+			locationClients.Delete(key)
+		}
+	}()
+	s := locationProxyFixture(t, "http://127.0.0.1:1234")
+	get := func(path string) string { return locationGet(s, "GET", path, nil).Header().Get("X-Target") }
+	if got := get("/api/search?q=1"); got != "/api/search?q=1" {
+		t.Fatal(got)
+	}
+	got := get("/api/search?")
+	if got != "/api/search?" {
+		t.Fatalf("target = %q, want /api/search?", got)
+	}
+}

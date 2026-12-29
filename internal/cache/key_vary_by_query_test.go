@@ -134,3 +134,14 @@ func TestEngineVaryByQueryTogglesBack(t *testing.T) {
 		t.Errorf("still collapsed after being turned back on: %q", got.Body)
 	}
 }
+
+func TestCacheKeyEmptyQuery(t *testing.T) {
+	key := func(path string) string { return GenerateKey(newRequest(path), nil) }
+	if key("/search") == key("/search?q=1") {
+		t.Fatal("query ignored")
+	}
+	got := key("/search") == key("/search?")
+	if got {
+		t.Fatal("absent and explicitly empty query share a key")
+	}
+}

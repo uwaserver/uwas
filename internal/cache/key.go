@@ -108,6 +108,10 @@ func generateKey(r *http.Request, varyHeaders []string, varyByQuery bool) string
 		b.WriteString(strconv.Itoa(len(r.URL.RawQuery)))
 		b.WriteByte(':')
 		writeSortedQuery(b, r.URL.RawQuery)
+	} else if varyByQuery && r.URL.ForceQuery {
+		// Reserve a second zero-length encoding for a trailing '?'. Normal
+		// lengths never have a leading zero, and absent queries keep "0:".
+		b.WriteString("00:")
 	} else {
 		b.WriteString("0:")
 	}
