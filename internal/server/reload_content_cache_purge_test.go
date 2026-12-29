@@ -5,6 +5,7 @@ package server
 // removed host was purged (F2680).
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,8 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/uwaserver/uwas/internal/cache"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
 )
@@ -139,4 +142,31 @@ func TestReloadMovesCachedAlias(t *testing.T) {
 	if body != "B" {
 		t.Fatalf("moved alias = %q/%q, want B", body, hit)
 	}
+}
+
+// F73789: cache hits are served before the canary router runs.
+func TestReloadPurgesPrimaryCacheWhenCanaryEnabled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s := &Server{cache: cache.NewEngine(ctx, 8<<20, "", 0, nil)}
+		d := config.Domain{Host: "rollout.test", Type: "proxy", Cache: config.DomainCache{Enabled: true, TTL: 3600}}
+		d.Proxy.Upstreams = []config.Upstream{{Address: "http://primary.test", Weight: 1}}
+		apply := func() { s.pruneDomainStats([]config.Domain{d}) }
+		apply()
+		key := s.cache.Key(httptest.NewRequest("GET", "http://rollout.test/page", nil))
+		if !s.cache.SetByKey(key, &cache.CachedResponse{StatusCode: 200, Body: []byte("primary"), Tags: cacheTagsFor(&d, d.Host), Created: time.Now(), TTL: time.Hour}) {
+			t.Fatal("store failed")
+		}
+		apply()
+		if hit, status := s.cache.GetByKey(key); hit == nil || status != cache.StatusHit {
+			t.Fatal("no-op reload lost primary entry")
+		}
+		d.Proxy.Canary = config.CanaryConfig{Enabled: true, Weight: 100, Upstreams: []config.Upstream{{Address: "http://next.test", Weight: 1}}}
+		apply()
+		got, status := s.cache.GetByKey(key)
+		if got != nil {
+			t.Fatalf("100%% canary rollout retained %q (%s)", got.Body, status)
+		}
+	})
 }

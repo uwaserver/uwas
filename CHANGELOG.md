@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reverse proxy: switching health checks off brings back servers the last check had marked as down; they stayed out of use (F73785).
 - Cache: `/page` and `/page?` are stored apart when the cache distinguishes query strings (F73787).
 - File editor: a file that is not UTF-8, such as an older Turkish page in Windows-1254, opens read-only; saving it replaced every special letter (F73801).
+- Cache: starting or changing a canary rollout drops the pages cached before it; visitors kept getting those (F73789).
+- Cache: refreshing the entry of a `HEAD` request no longer stores a page body in it (F73790).
+- Cache: a slow read from Redis or disk (F73791), or a refresh that failed (F73792), no longer removes a newer copy of the page.
 
 ## [0.11.49] - 2026-12-29
 

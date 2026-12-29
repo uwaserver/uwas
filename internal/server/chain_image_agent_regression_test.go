@@ -72,6 +72,14 @@ func TestImageVariantNegotiation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The map is written in random order: a variant written first can be older
+	// than its original, and is then rightly not offered.
+	now := time.Now()
+	for _, name := range []string{"photo.jpg", "photo.jpg.webp", "CAM.JPG", "CAM.JPG.webp"} {
+		if err := os.Chtimes(filepath.Join(root, name), now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
 	d := config.Domain{Host: "i.test", Type: "static", Root: root, SSL: config.SSLConfig{Mode: "off"},
 		Cache:             config.DomainCache{Enabled: true, TTL: 60},
 		ImageOptimization: config.ImageOptimizationConfig{Enabled: true, Formats: []string{"webp"}}}

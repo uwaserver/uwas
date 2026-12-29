@@ -1,17 +1,20 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/uwaserver/uwas/internal/cache"
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/logger"
+	"github.com/uwaserver/uwas/internal/metrics"
 )
 
 // staleServer wires a proxy domain in front of a counting origin, so a test
@@ -211,4 +214,77 @@ func TestRequestsTotalCountsEachRequestOnce(t *testing.T) {
 	if total := s.metrics.RequestsTotal.Load(); byCode != total {
 		t.Errorf("RequestsByCode sums to %d but RequestsTotal is %d — the two counters disagree", byCode, total)
 	}
+}
+
+func TestStaleRefreshKeepsHeadBodyEmpty(t *testing.T) {
+	s, _ := ttlFixture(t, 300, 300, nil)
+	d := &s.config.Domains[0]
+	refresh := func(method, path string) int {
+		r := httptest.NewRequest(method, "http://ttl.test"+path, nil)
+		key := s.cache.Key(r)
+		s.runRevalidate(d, s.staleJobFor(key, r, d, time.Hour, 0))
+		v, _ := s.cache.GetByKey(key)
+		if v == nil || v.StatusCode != 200 {
+			t.Fatalf("%s %s: entry = %v", method, path, v)
+		}
+		return len(v.Body)
+	}
+	if refresh("GET", "/") == 0 {
+		t.Fatal("empty GET")
+	}
+	got := refresh("HEAD", "/")
+	if got != 0 {
+		t.Fatalf("HEAD refresh stored %d body bytes", got)
+	}
+}
+
+// Hold the refresh after the stale check and before dispatch to a missing pool (502).
+type refreshDeadlineGate struct {
+	context.Context
+	release chan struct{}
+}
+
+func (g refreshDeadlineGate) Deadline() (time.Time, bool) {
+	<-g.release
+	return g.Context.Deadline()
+}
+
+func TestFailedRefreshPreservesReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		s := &Server{cache: cache.NewEngine(ctx, 1<<20, "", 0, nil), metrics: metrics.New()}
+		d := &config.Domain{Host: "stale.test", Type: "proxy"}
+		run := func(key string, replace bool) string {
+			gate := refreshDeadlineGate{ctx, make(chan struct{})}
+			s.ctx = gate
+			s.cache.SetByKey(key, &cache.CachedResponse{StatusCode: 200, Body: []byte("old"), Created: time.Now().Add(-2 * time.Minute), TTL: time.Minute, GraceTTL: time.Hour})
+			s.scheduleRevalidate(d, staleJob{key: key, host: d.Host, path: "/", method: "GET"})
+			synctest.Wait()
+			if s.revalActive.Load() != 1 {
+				t.Fatal("refresh not waiting")
+			}
+			if replace {
+				s.cache.PurgeKey(key)
+				s.cache.SetByKey(key, &cache.CachedResponse{StatusCode: 200, Body: []byte("new"), Created: time.Now(), TTL: time.Hour})
+			}
+			close(gate.release)
+			synctest.Wait()
+			if s.revalActive.Load() != 0 {
+				t.Fatal("refresh did not finish")
+			}
+			v, _ := s.cache.GetByKey(key)
+			if v == nil {
+				return "MISS"
+			}
+			return string(v.Body)
+		}
+		if run("control", false) != "MISS" {
+			t.Fatal("failed refresh kept stale response")
+		}
+		got := run("page", true)
+		if got != "new" {
+			t.Fatalf("after delayed 502 got %q, want new", got)
+		}
+	})
 }

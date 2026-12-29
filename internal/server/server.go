@@ -2397,6 +2397,7 @@ func domainContentSig(d config.Domain) string {
 		Headers          config.HeadersConfig
 		ErrorPages       map[int]string
 		Upstreams        []config.Upstream
+		Canary           config.CanaryConfig
 		Redirect         config.RedirectConfig
 		TryFiles         []string
 		SPAMode          bool
@@ -2405,7 +2406,7 @@ func domainContentSig(d config.Domain) string {
 		ImageOpt         config.ImageOptimizationConfig
 		Locations        []config.LocationConfig
 	}{d.Type, d.Root, d.Aliases, d.PHP, d.App, d.Cache, d.Rewrites, d.Htaccess, d.Headers, d.ErrorPages,
-		d.Proxy.Upstreams, d.Redirect, d.TryFiles, d.SPAMode, d.IndexFiles, d.DirectoryListing,
+		d.Proxy.Upstreams, d.Proxy.Canary, d.Redirect, d.TryFiles, d.SPAMode, d.IndexFiles, d.DirectoryListing,
 		d.ImageOptimization, d.Locations})
 	if err != nil {
 		return "unmarshalable:" + d.Host // equal every time: no purge

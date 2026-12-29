@@ -44,9 +44,13 @@ type Engine struct {
 // purge sees what they wrote.
 func (e *Engine) beginPurge() {
 	e.purgeMu.Lock()
+	e.beginPurgeLocked()
+	e.purgeMu.Unlock()
+}
+
+func (e *Engine) beginPurgeLocked() {
 	e.purgeGen.Add(1)
 	e.purging++
-	e.purgeMu.Unlock()
 }
 
 func (e *Engine) endPurge() {
@@ -160,7 +164,7 @@ func (e *Engine) GetByKey(key string) (*CachedResponse, string) {
 		resp, err := e.disk.Get(key)
 		if err == nil && resp != nil {
 			if resp.IsFresh() || resp.IsStale() {
-				e.writeIfCurrent(gen, func() { e.memory.Set(key, resp) })
+				e.writeIfCurrent(gen, func() { resp = e.memory.set(key, resp, true) })
 				if resp.IsFresh() {
 					return resp, StatusHit
 				}
@@ -173,9 +177,10 @@ func (e *Engine) GetByKey(key string) (*CachedResponse, string) {
 		resp, err := e.redis.Get(key)
 		if err == nil && resp != nil {
 			if resp.IsFresh() || resp.IsStale() {
-				e.writeIfCurrent(gen, func() { e.memory.Set(key, resp) })
+				fromRedis := resp
+				e.writeIfCurrent(gen, func() { resp = e.memory.set(key, resp, true) })
 				// Async promote to disk so subsequent L2 hits avoid Redis round-trips.
-				if e.disk != nil {
+				if e.disk != nil && resp == fromRedis {
 					select {
 					case e.writeSem <- struct{}{}:
 						go func() {
@@ -267,9 +272,22 @@ func (e *Engine) varyCoveredByKey(h http.Header) bool {
 // cacheable: keeping the stale copy until its grace window runs out would
 // serve content the origin has just declined to have cached.
 func (e *Engine) PurgeKey(key string) {
-	e.beginPurge()
+	e.PurgeKeyIfCurrent(key, nil)
+}
+
+// PurgeKeyIfCurrent skips a failed refresh's purge if L1 now holds a
+// replacement. A nil expected entry requests an unconditional purge.
+func (e *Engine) PurgeKeyIfCurrent(key string, expected *CachedResponse) {
+	// Exclude promotions until the purge is registered. A skipped purge
+	// must not discard the replacement's pending disk or Redis writes.
+	e.purgeMu.Lock()
+	if !e.memory.deleteIfCurrent(key, expected) {
+		e.purgeMu.Unlock()
+		return
+	}
+	e.beginPurgeLocked()
+	e.purgeMu.Unlock()
 	defer e.endPurge()
-	e.memory.Delete(key)
 	if e.disk != nil {
 		e.disk.Delete(key)
 	}

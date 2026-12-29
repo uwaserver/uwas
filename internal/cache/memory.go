@@ -112,6 +112,13 @@ func memoryCost(key string, resp *CachedResponse) int64 {
 
 // Set stores a response in the cache.
 func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
+	mc.set(key, resp, false)
+}
+
+// set returns the response to serve even when it cannot fit in memory.
+// A lower-tier read starts on an L1 miss. If a live entry appeared while
+// the read was in flight, keep it under the same lock as the insertion.
+func (mc *MemoryCache) set(key string, resp *CachedResponse, promotion bool) *CachedResponse {
 	size := memoryCost(key, resp)
 	s := mc.getShard(key)
 
@@ -120,6 +127,9 @@ func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
 
 	// If key exists, remove old entry first
 	if old, ok := s.items[key]; ok {
+		if promotion && !old.resp.IsExpired() {
+			return old.resp
+		}
 		mc.usedBytes.Add(-old.size)
 		s.lru.Remove(old.element)
 		delete(s.items, key)
@@ -128,7 +138,7 @@ func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
 	// An entry larger than the whole limit can never be stored; evicting for it
 	// would only empty the shard (F18900).
 	if size > mc.maxBytes {
-		return
+		return resp
 	}
 
 	// Eviction frees room in this shard only. When even emptying it could not
@@ -141,7 +151,7 @@ func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
 			freeable += el.Value.(*entry).size
 		}
 		if freeable < need {
-			return
+			return resp
 		}
 	}
 
@@ -152,26 +162,36 @@ func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
 
 	// If still over limit (other shards), skip storing
 	if mc.usedBytes.Load()+size > mc.maxBytes {
-		return
+		return resp
 	}
 
 	e := &entry{key: key, resp: resp, size: size}
 	e.element = s.lru.PushFront(e)
 	s.items[key] = e
 	mc.usedBytes.Add(size)
+	return resp
 }
 
 // Delete removes a single key.
 func (mc *MemoryCache) Delete(key string) {
+	mc.deleteIfCurrent(key, nil)
+}
+
+// deleteIfCurrent reports whether a purge may continue to the lower tiers.
+func (mc *MemoryCache) deleteIfCurrent(key string, expected *CachedResponse) bool {
 	s := mc.getShard(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if e, ok := s.items[key]; ok {
+		if expected != nil && e.resp != expected {
+			return false
+		}
 		mc.usedBytes.Add(-e.size)
 		s.lru.Remove(e.element)
 		delete(s.items, key)
 	}
+	return true
 }
 
 // PurgeByTag removes all entries matching any of the given tags.

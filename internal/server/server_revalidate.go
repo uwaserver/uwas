@@ -30,7 +30,9 @@ const maxConcurrentRevalidations = 32
 // free to reuse the request. Copying the few fields that matter is cheaper
 // than cloning the request and cannot go stale underneath us.
 type staleJob struct {
+	stale      *cache.CachedResponse
 	key        string
+	method     string
 	host       string
 	path       string
 	rawPath    string
@@ -100,11 +102,13 @@ func (s *Server) scheduleRevalidate(domain *config.Domain, job staleJob) {
 	// The caller looked the entry up before the guard was taken; a refresh that
 	// finished in between has already made it fresh, so a second one would hit
 	// the origin for nothing.
-	if _, status := s.cache.GetByKey(job.key); status != cache.StatusStale {
+	entry, status := s.cache.GetByKey(job.key)
+	if status != cache.StatusStale {
 		s.revalActive.Add(-1)
 		s.revalidating.Delete(job.key)
 		return
 	}
+	job.stale = entry
 
 	// Not logger.SafeGo: that restarts its function after a panic, which is
 	// right for a supervisor and wrong for a one-shot refresh — a panicking
@@ -127,7 +131,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	ctx, cancel := context.WithTimeout(s.ctx, revalidateTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
+	req, err := http.NewRequestWithContext(ctx, job.method, "/", nil)
 	if err != nil {
 		return
 	}
@@ -185,7 +189,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	if hdrs.Get("Content-Encoding") != "" {
 		// The handler already encoded this body; it cannot enter the
 		// canonical plaintext cache used by the compression middleware.
-		s.cache.PurgeKey(job.key)
+		s.cache.PurgeKeyIfCurrent(job.key, job.stale)
 		return
 	}
 	// Same reasoning as the inline store path: the cached body is canonical
@@ -198,7 +202,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 		// The resource stopped being cacheable — a 500, a Set-Cookie, a Vary
 		// the key cannot express. Drop the stale entry rather than keep
 		// serving it until grace runs out.
-		s.cache.PurgeKey(job.key)
+		s.cache.PurgeKeyIfCurrent(job.key, job.stale)
 		return
 	}
 
@@ -217,7 +221,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 	if !stored {
 		// The Vary became one the key cannot express: the old entry was served,
 		// and refreshed on every hit, until its grace ran out (F73111).
-		s.cache.PurgeKey(job.key)
+		s.cache.PurgeKeyIfCurrent(job.key, job.stale)
 	}
 }
 
@@ -271,6 +275,7 @@ func (s *Server) staleJobFor(key string, r *http.Request, domain *config.Domain,
 
 	return staleJob{
 		key:        key,
+		method:     r.Method,
 		host:       r.Host,
 		path:       r.URL.Path,
 		rawPath:    r.URL.RawPath,

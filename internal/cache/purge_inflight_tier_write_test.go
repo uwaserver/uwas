@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -161,4 +162,46 @@ func TestPurgeDropsInFlightPromotion(t *testing.T) {
 	if resp, status := e.GetByKey(key); resp != nil {
 		t.Fatalf("entry read before the purge was promoted after it: status=%s body=%q", status, resp.Body)
 	}
+}
+
+func TestLateRedisPromotionKeepsRefreshedEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		e := NewEngine(ctx, 1<<20, "", 0, nil)
+		rc := newGatedRedis()
+		e.SetRedis(&RedisCache{client: rc, prefix: "uwas"})
+		run := func(key string, replace bool, age time.Duration) string {
+			old := &CachedResponse{StatusCode: 200, Body: []byte("old"), Created: time.Now().Add(-age), TTL: time.Minute, GraceTTL: time.Hour}
+			if err := e.redis.Set(key, old, time.Hour); err != nil {
+				t.Fatal(err)
+			}
+			<-rc.setIn
+			<-rc.setOut
+			rc.getGate = make(chan struct{})
+			done := make(chan struct{})
+			go func() { defer close(done); e.GetByKey(key) }()
+			<-rc.getIn
+			if replace {
+				e.SetByKey(key, &CachedResponse{StatusCode: 200, Body: []byte("new"), Created: time.Now(), TTL: time.Hour})
+				<-rc.setIn
+				<-rc.setOut
+			}
+			close(rc.getGate)
+			<-done
+			rc.getGate = nil
+			v, _ := e.memory.Get(key)
+			if v == nil {
+				t.Fatal("missing L1 entry")
+			}
+			return string(v.Body)
+		}
+		if run("control", false, 2*time.Minute) != "old" {
+			t.Fatal("promotion failed")
+		}
+		got := run("page", true, 2*time.Minute)
+		if got != "new" {
+			t.Fatalf("after refresh L1 = %q, want new", got)
+		}
+	})
 }
