@@ -14,7 +14,7 @@ import {
   type DomainDetail as DDType, type DomainAnalytics, type WPSite, type DomainLocationRule,
   type WPSecurityStatus, type WPUserInfo, type WPPlugin,
 } from '@/lib/api';
-import { normalizeWindowValue, WINDOW_DEFAULT } from '@/lib/duration';
+import { normalizeWindowValue, WINDOW_DEFAULT, WINDOW_OPTIONS } from '@/lib/duration';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 type HotlinkProtection = NonNullable<NonNullable<DDType['security']>['hotlink_protection']>;
@@ -846,7 +846,12 @@ export default function DomainDetail() {
                 <label className="text-[10px] text-muted-foreground">Window</label>
                 <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
-                  <option value="10s">10s</option><option value="30s">30s</option><option value="1m0s">1m</option><option value="5m0s">5m</option>
+                  {WINDOW_OPTIONS.map(({ value }) => (
+                    <option key={value} value={value}>{value.replace(/m0s$/, 'm')}</option>
+                  ))}
+                  {!WINDOW_OPTIONS.some(option => option.value === rateLimitWindow) && (
+                    <option value={rateLimitWindow}>{rateLimitWindow}</option>
+                  )}
                 </select>
               </div>
               <div className="flex-1">

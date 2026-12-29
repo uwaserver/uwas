@@ -120,3 +120,10 @@ func TestNginxProxyPassVariables(t *testing.T) {
 		t.Errorf("a variable with two values: warnings %q", w)
 	}
 }
+
+func TestNginxBracedRequestURI(t *testing.T) {
+	d, warnings := convertLoaded(t, "server { listen 80; server_name a.test; location / { proxy_pass http://127.0.0.1:3000${request_uri}; } }")
+	if len(d) != 1 || len(d[0].Proxy.Upstreams) != 1 || d[0].Proxy.Upstreams[0].Address != "http://127.0.0.1:3000" || warnings != "" {
+		t.Fatalf("domains %+v, warnings %q", d, warnings)
+	}
+}

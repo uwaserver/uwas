@@ -58,6 +58,11 @@ describe('Security page save round-trips the whole security block', () => {
     apiMocks.fetchFeatures.mockResolvedValue({});
   });
 
+  it('displays a custom rate window after saving', async () => {
+    await openAndSave({ rate_limit: { requests: 10, window: '45s', by: 'ip' } });
+    expect(screen.getByText('Window').parentElement!.querySelector('select')!.value).toBe('45s');
+  });
+
   it('keeps cloudflare_only on', async () => {
     const body = await openAndSave({
       waf: { enabled: true },

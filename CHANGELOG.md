@@ -65,6 +65,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, WordPress: a running install is followed again after the page is reloaded, so its database password is not lost (F73757). Failed security checks (F73758) and permission steps (F73759) are shown, and a cleanup result no longer appears as "Debug Log" (F73763).
 - Dashboard: leaving the Terminal page while it connects no longer leaves a shell open (F73760), one failed status request no longer ends the watch over a package install (F73751), and the audit log (F73733) and webhooks (F73735) no longer look empty after an error or a filter. An old error on the admin users page goes away with the next try (F73769).
 - Built-in SFTP server: `ls -l` shows the year of old files and the usual mode letters (F73764).
+- `uwas migrate nginx`: a port that merely contains 443, such as 14430, no longer switches TLS on (F73704), and `${request_uri}` in `proxy_pass` is understood (F73708).
+- Website preview: links to the site are rewritten in any letter case (F73705), and an unreadable preview list is no longer overwritten (F73707).
+- Dashboard: the rate limit window shows the stored value, also one that is not in the list (F73706).
+- Databases: names that look like a column heading, such as `SCHEMA_NAME_shop`, are listed and found (F73770).
+- Cache: a changed web root takes effect at once when the same name is also configured with a port (F73771), and a very long lifetime no longer makes new entries expired (F73772).
+- Reverse proxy: a retry follows the configured load balancing instead of taking the first server left (F73777), WebSocket connections survive interim answers such as 103 Early Hints (F73776), and a bare `?` at the end of an address is passed on (F73773).
+- Precompressed files are served to clients that send `Accept-Encoding` in several lines (F73774).
+- Dashboard: after the live connection drops, an older answer no longer replaces the current health state (F73775, F73778).
 
 ## [0.11.49] - 2026-12-29
 

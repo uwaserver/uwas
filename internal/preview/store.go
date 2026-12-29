@@ -76,18 +76,17 @@ func NewStore() *Store {
 func (s *Store) SetPath(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.path = path
+	var list []Entry
 	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	if err == nil {
+		if err := json.Unmarshal(data, &list); err != nil {
+			return fmt.Errorf("preview store %s: %w", path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	var list []Entry
-	if err := json.Unmarshal(data, &list); err != nil {
-		return fmt.Errorf("preview store %s: %w", path, err)
-	}
+	// Switch the save destination only once its contents are known.
+	s.path = path
 	s.entries = map[string]Entry{}
 	for _, e := range list {
 		if e.Host != "" && e.Token != "" && e.Domain != "" {

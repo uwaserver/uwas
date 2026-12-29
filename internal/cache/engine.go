@@ -226,7 +226,7 @@ func (e *Engine) SetByKey(key string, resp *CachedResponse) bool {
 			go func() {
 				defer func() { <-e.writeSem }()
 				e.writeIfCurrent(gen, func() {
-					if err := e.redis.Set(key, resp, resp.TTL+resp.GraceTTL); err != nil {
+					if err := e.redis.Set(key, resp, resp.lifetime()); err != nil {
 						e.logger.Warn("redis cache write failed", "key", key, "error", err)
 					}
 				})

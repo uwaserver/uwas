@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -230,8 +231,6 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		}
 	}
 
-	tried := make(map[*Backend]bool)
-
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		backend := balancer.Select(backends, ctx.Request)
 		if backend == nil {
@@ -239,20 +238,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			return
 		}
 
-		// On retries, try to pick a different backend
 		if attempt > 0 {
-			var found bool
-			for _, b := range backends {
-				if !tried[b] {
-					backend = b
-					found = true
-					break
-				}
-			}
-			if !found {
-				// All backends tried, give up
-				break
-			}
 			h.logger.Warn("retrying upstream request",
 				"attempt", attempt,
 				"backend", backend.URL.String(),
@@ -260,7 +246,6 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 				"request_id", ctx.Request.Header.Get("X-Request-ID"),
 			)
 		}
-		tried[backend] = true
 
 		backend.ActiveConns.Add(1)
 		backend.TotalReqs.Add(1)
@@ -275,6 +260,7 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 		upstreamURL.Path = ctx.Request.URL.Path
 		upstreamURL.RawPath = ctx.Request.URL.RawPath
 		upstreamURL.RawQuery = ctx.Request.URL.RawQuery
+		upstreamURL.ForceQuery = ctx.Request.URL.ForceQuery
 
 		// SSRF protection: local app upstreams are allowed, but metadata and
 		// link-local ranges remain blocked even when private upstreams are enabled.
@@ -421,7 +407,9 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			// If there are more retries available, continue to next backend
 			if attempt < maxRetries && isRetryableError(err) && canReplayRequest(ctx.Request, err) &&
 				(upload == nil || (isDialErr(err) && !upload.touched.Load())) {
-				cancel() // release context from this failed attempt
+				// Healthy returns a request-local slice. Let the configured
+				// balancer choose again from only the untried backends.
+				backends = slices.DeleteFunc(backends, func(b *Backend) bool { return b == backend })
 				continue
 			}
 
@@ -1233,9 +1221,20 @@ const websocketUpgradeTimeout = 30 * time.Second
 // maxUpgradeResponseHead caps the backend's upgrade response head.
 const maxUpgradeResponseHead = 64 << 10
 
-// readUpgradeResponseHead reads the backend's response head verbatim (status
-// line through the blank line) and returns it with the parsed status code.
+// readUpgradeResponseHead skips interim responses such as 103 Early Hints.
+// Only 101 or a final response decides the handshake. All heads share the cap.
 func readUpgradeResponseHead(br *bufio.Reader) ([]byte, int, error) {
+	remaining := maxUpgradeResponseHead
+	for {
+		head, code, err := readUpgradeHead(br, remaining)
+		if err != nil || code == http.StatusSwitchingProtocols || code >= 200 {
+			return head, code, err
+		}
+		remaining -= len(head)
+	}
+}
+
+func readUpgradeHead(br *bufio.Reader, limit int) ([]byte, int, error) {
 	var head []byte
 	// midLine is set when the previous read filled the reader's buffer without
 	// reaching a newline: the next read then continues that header line, so a
@@ -1249,7 +1248,7 @@ func readUpgradeResponseHead(br *bufio.Reader) ([]byte, int, error) {
 		if err != nil && err != bufio.ErrBufferFull {
 			return nil, 0, err
 		}
-		if len(head) > maxUpgradeResponseHead {
+		if len(head) > limit {
 			return nil, 0, errors.New("upgrade response head too large")
 		}
 		if err == bufio.ErrBufferFull {

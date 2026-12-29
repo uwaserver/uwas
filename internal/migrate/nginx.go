@@ -80,8 +80,10 @@ func resolveNginxVars(cfg *NginxConfig) {
 				s = v.expand(s)
 			}
 		}
-		if base, ok := strings.CutSuffix(s, "$request_uri"); ok && !proxyPassHasURI(base) {
-			return base
+		for _, suffix := range []string{"$request_uri", "${request_uri}"} {
+			if base, ok := strings.CutSuffix(s, suffix); ok && !proxyPassHasURI(base) {
+				return base
+			}
 		}
 		return s
 	}
@@ -534,21 +536,13 @@ func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 		}
 
 		// SSL
-		hasSSLListen := false
-		for _, lp := range nc.ListenPorts {
-			if strings.Contains(lp, "ssl") || strings.Contains(lp, "443") {
-				hasSSLListen = true
-				break
-			}
-		}
-
 		if nc.SSLCert != "" {
 			d.SSL = config.SSLConfig{
 				Mode: "manual",
 				Cert: nc.SSLCert,
 				Key:  nc.SSLKey,
 			}
-		} else if hasSSLListen {
+		} else if hasSSLListen(nc.ListenPorts) {
 			d.SSL = config.SSLConfig{
 				Mode: "auto",
 			}
@@ -1820,16 +1814,29 @@ func buildRedirectConfig(nc NginxConfig) config.RedirectConfig {
 	return config.RedirectConfig{}
 }
 
+func hasSSLListen(listens []string) bool {
+	for _, listen := range listens {
+		fields := strings.Fields(listen)
+		if len(fields) == 0 {
+			continue
+		}
+		addr := fields[0]
+		if slices.Contains(fields[1:], "ssl") || addr == "443" ||
+			(!strings.HasPrefix(addr, "unix:") && strings.HasSuffix(addr, ":443")) {
+			return true
+		}
+	}
+	return false
+}
+
 // resolveRedirectVariables replaces the nginx variables of a redirect target.
 // UWAS sends the target as written, so a "$scheme" left in it reached the
 // visitor (F73180). The path and query are appended by preserve_path; what has
 // no fixed value for this server stays, and the caller reports it.
 func resolveRedirectVariables(nc NginxConfig, target string) string {
 	scheme := "http"
-	for _, l := range nc.ListenPorts {
-		if strings.Contains(l, "ssl") || strings.Contains(l, "443") {
-			scheme = "https"
-		}
+	if hasSSLListen(nc.ListenPorts) {
+		scheme = "https"
 	}
 	vars := []string{"$request_uri", "", "$uri", "", "$is_args$args", "", "$is_args$query_string", "", "$scheme", scheme}
 	if len(nc.ServerNames) > 0 && nc.ServerNames[0] != "_" {

@@ -65,6 +65,18 @@ export function useStats(interval = 3000) {
       pollingId = setInterval(refresh, interval);
     }
 
+    let healthSequence = 0;
+    let publishedHealth = 0;
+    function refreshStreamHealth() {
+      if (cancelled || es === null) return;
+      const sequence = ++healthSequence;
+      fetchHealth().then(h => {
+        if (cancelled || es === null || sequence < publishedHealth) return;
+        publishedHealth = sequence;
+        setHealth(h);
+      }).catch(() => {});
+    }
+
     async function startSSE() {
       try {
         const url = await sseStatsURL();
@@ -85,7 +97,7 @@ export function useStats(interval = 3000) {
           if (cancelled || es === null) return;
           usingSSE.current = true;
           // SSE only sends stats; fetch health once and then periodically.
-          fetchHealth().then(h => { if (!cancelled) setHealth(h); }).catch(() => {});
+          refreshStreamHealth();
         };
 
         es.onerror = () => {
@@ -93,6 +105,9 @@ export function useStats(interval = 3000) {
           // SSE failed — close and fall back to stats polling.
           es?.close();
           es = null;
+          // Polling now fetches health together with stats.
+          if (healthId !== null) clearInterval(healthId);
+          healthId = null;
           startPolling();
         };
       } catch {
@@ -103,9 +118,7 @@ export function useStats(interval = 3000) {
 
       // Refresh health periodically even when SSE is active (health isn't
       // included in the SSE stream).
-      healthId = setInterval(() => {
-        fetchHealth().then(h => { if (!cancelled) setHealth(h); }).catch(() => {});
-      }, interval);
+      healthId = setInterval(refreshStreamHealth, interval);
     }
 
     startSSE();

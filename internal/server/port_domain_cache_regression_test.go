@@ -44,3 +44,31 @@ func TestPageCacheKeepsSitesOnAPortApart(t *testing.T) {
 	again := get("shop.test:8443", "/p.html")
 	auditVerdict(t, "F73197", "B B:frag-B B/HIT", strings.SplitN(page, "/", 2)[0]+" "+esi+" "+again)
 }
+
+func TestCacheInvalidationKeepsPortSitesDistinct(t *testing.T) {
+	site := func(host, name string) config.Domain {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "p.txt"), []byte(name), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return config.Domain{Host: host, Root: root, Type: "static", SSL: config.SSLConfig{Mode: "off"}, Cache: config.DomainCache{Enabled: true, TTL: 3600}}
+	}
+	a, b, c := site("shop.test", "before"), site("shop.test:8443", "port"), site("shop.test", "after")
+	base := auditServer(t, a, true)
+	s := New(&config.Config{Global: base.config.Global, Domains: []config.Domain{a, b}}, base.logger)
+	t.Cleanup(func() { s.cancel(); s.domainLogs.Close() })
+	get := func() string {
+		r := auditDo(s, "GET", a.Host, "/p.txt")
+		return r.Body.String() + "/" + r.Header().Get("X-Cache")
+	}
+	apply := func(ds []config.Domain) { s.vhosts.Update(ds); s.pruneDomainStats(ds) }
+	get()
+	apply([]config.Domain{a, b})
+	if got := get(); got != "before/HIT" {
+		t.Fatal(got)
+	}
+	apply([]config.Domain{c, b})
+	if got := get(); !strings.HasPrefix(got, "after/") {
+		t.Errorf("after root change got %q, want content from the new root", got)
+	}
+}

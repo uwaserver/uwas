@@ -45,6 +45,7 @@ import (
 	"github.com/uwaserver/uwas/internal/database"
 	"github.com/uwaserver/uwas/internal/deploy"
 	"github.com/uwaserver/uwas/internal/domainroot"
+	"github.com/uwaserver/uwas/internal/domainutil"
 	"github.com/uwaserver/uwas/internal/firewall"
 	fcgihandler "github.com/uwaserver/uwas/internal/handler/fastcgi"
 	proxyhandler "github.com/uwaserver/uwas/internal/handler/proxy"
@@ -126,6 +127,7 @@ type Server struct {
 	// snapshot, so pruneDomainStats can tell which hosts were removed (F2680).
 	pruneMu    sync.Mutex
 	cacheHosts map[string]struct{}
+	// Keep configured ports distinct here. Only the purge tag drops the port.
 	// cacheSigs holds, per normalized host, a fingerprint of the settings that
 	// decide what a cached response contains, so a change to them can drop the
 	// host's entries (F11100).
@@ -540,7 +542,7 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 	s.cacheHosts = make(map[string]struct{}, len(cfg.Domains))
 	s.cacheSigs = make(map[string]string, len(cfg.Domains))
 	for _, d := range cfg.Domains {
-		h := cache.NormalizeHost(d.Host)
+		h := domainutil.NormalizeDomainHostname(d.Host)
 		s.cacheHosts[h] = struct{}{}
 		s.cacheSigs[h] = domainContentSig(d)
 	}
@@ -2321,7 +2323,7 @@ func (s *Server) pruneDomainStats(domains []config.Domain) {
 	current := make(map[string]struct{}, len(hosts))
 	sigs := make(map[string]string, len(domains))
 	for _, d := range domains {
-		h := cache.NormalizeHost(d.Host)
+		h := domainutil.NormalizeDomainHostname(d.Host)
 		current[h] = struct{}{}
 		sigs[h] = domainContentSig(d)
 	}

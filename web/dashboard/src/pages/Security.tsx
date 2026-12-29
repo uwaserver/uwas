@@ -5,7 +5,7 @@ import {
   fetchFeatures,
   type SecurityStats, type BlockedRequest, type DomainData, type DomainDetail, type FeatureStatus,
 } from '@/lib/api';
-import { normalizeWindowValue, WINDOW_DEFAULT } from '@/lib/duration';
+import { normalizeWindowValue, WINDOW_DEFAULT, WINDOW_OPTIONS } from '@/lib/duration';
 import FeatureBanner from '@/components/FeatureBanner';
 import { usePolling } from '@/hooks/usePolling';
 
@@ -385,11 +385,12 @@ export default function Security() {
                           <label className="text-[10px] text-muted-foreground">Window</label>
                           <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none">
-                            <option value="10s">10 seconds</option>
-                            <option value="30s">30 seconds</option>
-                            <option value="1m0s">1 minute</option>
-                            <option value="5m0s">5 minutes</option>
-                            <option value="15m0s">15 minutes</option>
+                            {WINDOW_OPTIONS.map(({ value, seconds }) => (
+                              <option key={value} value={value}>{seconds < 60 ? `${seconds} seconds` : seconds === 60 ? '1 minute' : `${seconds / 60} minutes`}</option>
+                            ))}
+                            {!WINDOW_OPTIONS.some(option => option.value === rateLimitWindow) && (
+                              <option value={rateLimitWindow}>{rateLimitWindow}</option>
+                            )}
                           </select>
                         </div>
                         <div className="flex-1">

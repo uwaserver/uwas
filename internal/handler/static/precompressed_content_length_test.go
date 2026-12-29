@@ -132,3 +132,15 @@ func TestPreCompressedContentLengthOverTheWire(t *testing.T) {
 		})
 	}
 }
+
+func TestPreCompressedMultipleEncodingLines(t *testing.T) {
+	dir, path, _ := precompressedLengthFixture(t)
+	req := httptest.NewRequest("GET", "/app.js", nil)
+	req.Header.Add("Accept-Encoding", "br")
+	req.Header.Add("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	New().Serve(&router.RequestContext{Request: req, Response: router.NewResponseWriter(rec), ResolvedPath: path, DocumentRoot: dir})
+	if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
+		t.Errorf("gzip available on second line, got %q", got)
+	}
+}

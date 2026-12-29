@@ -525,11 +525,10 @@ func ListDatabases() ([]DBInfo, error) {
 
 	var dbs []DBInfo
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line == "" || strings.HasPrefix(line, "SCHEMA_NAME") {
-			continue
-		}
 		fields := strings.Fields(line)
-		if len(fields) == 0 {
+		// SCHEMA_NAME is also a valid database name. Match the header row.
+		if len(fields) == 0 || (len(fields) == 3 && fields[0] == "SCHEMA_NAME" &&
+			(fields[1] == "size_mb" && fields[2] == "table_count" || fields[1] == "size" && fields[2] == "tables")) {
 			continue
 		}
 		db := DBInfo{Name: fields[0], Host: "localhost"}
@@ -573,7 +572,7 @@ func databaseOwners() (map[string][]DBUser, error) {
 	owners := map[string][]DBUser{}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(line)
-		if len(f) != 3 || f[0] == "Db" {
+		if len(f) != 3 || (f[0] == "Db" && f[1] == "User" && f[2] == "Host") {
 			continue
 		}
 		// --batch output escapes the backslash, so the stored "wp\_x" reads
@@ -1475,10 +1474,7 @@ func DatabaseExists(name string) (bool, error) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.EqualFold(line, "SCHEMA_NAME") {
-			continue
-		}
-		// MySQL CLI prints the value on its own line.
+		// The client uses --skip-column-names, so even SCHEMA_NAME is data.
 		if strings.EqualFold(line, name) {
 			return true, nil
 		}

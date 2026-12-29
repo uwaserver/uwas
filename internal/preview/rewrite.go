@@ -112,8 +112,32 @@ func apply(b []byte, pairs []pair, ports map[string]bool) []byte {
 	return b
 }
 
+// Match the URL prefix literally and the hostname case-insensitively.
+// Keep offsets in the original bytes so path and body text stay untouched.
+func (p pair) index(s []byte) int {
+	if !p.origin {
+		return bytes.Index(s, p.old)
+	}
+	end := bytes.LastIndexByte(p.old, '/') + 1
+	if end == 0 { // percent-encoded slashes
+		end = bytes.LastIndexByte(p.old, '%') + 3
+	}
+	for start := 0; start+len(p.old) <= len(s); {
+		i := bytes.Index(s[start:], p.old[:end])
+		if i < 0 {
+			break
+		}
+		start += i
+		if start+len(p.old) <= len(s) && bytes.EqualFold(s[start+end:start+len(p.old)], p.old[end:]) {
+			return start
+		}
+		start++
+	}
+	return -1
+}
+
 func replaceAll(s []byte, p pair, ports map[string]bool) []byte {
-	idx := bytes.Index(s, p.old)
+	idx := p.index(s)
 	if idx < 0 {
 		return s
 	}
@@ -138,7 +162,7 @@ func replaceAll(s []byte, p pair, ports map[string]bool) []byte {
 			out = append(out, s[start:end]...)
 		}
 		start = end
-		idx = bytes.Index(s[start:], p.old)
+		idx = p.index(s[start:])
 	}
 	return append(out, s[start:]...)
 }

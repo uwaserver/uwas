@@ -23,6 +23,7 @@ func TestToPreviewRewritesURLFormsOnly(t *testing.T) {
 	rw := testRewriter()
 	cases := map[string]string{
 		`<a href="https://www.example.com/wp-admin/">`:          `<a href="http://` + ph + `/wp-admin/">`,
+		`https://Example.COM/A`:                                 `http://` + ph + `/A`,
 		`src="http://example.com/a.png"`:                        `src="http://` + ph + `/a.png"`,
 		`src="//www.example.com/a.js"`:                          `src="//` + ph + `/a.js"`,
 		`{"url":"https:\/\/www.example.com\/x"}`:                `{"url":"http:\/\/` + ph + `\/x"}`,

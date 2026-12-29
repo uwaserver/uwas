@@ -264,7 +264,7 @@ func (h *Handler) servePreCompressed(w *router.ResponseWriter, r *http.Request, 
 	// Identity responses also depend on Accept-Encoding, including cache hits
 	// and conditional responses served after this method returns.
 	w.Header().Add("Vary", "Accept-Encoding")
-	accept := r.Header.Get("Accept-Encoding")
+	accept := strings.Join(r.Header.Values("Accept-Encoding"), ",")
 	if accept == "" {
 		return false
 	}

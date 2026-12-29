@@ -62,6 +62,17 @@ describe('unsaved Security edits', () => {
     }));
   });
 
+  it.each(['15m0s', '45s'])('displays the stored rate window %s', async (window) => {
+    apiMocks.fetchDomainDetail.mockResolvedValue({
+      host: 'a.example', type: 'static', aliases: null, ssl: { mode: 'auto' }, root: '/var/www/a',
+      security: { rate_limit: { requests: 10, window, by: 'ip' } },
+    });
+    render(page());
+    await settle();
+    await openTab(/^\s*Security/);
+    expect(screen.getByText('Window').parentElement!.querySelector('select')!.value).toBe(window);
+  });
+
   it('control: without edits a reload shows the stored values', async () => {
     render(page());
     await settle();

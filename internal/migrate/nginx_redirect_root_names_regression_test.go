@@ -35,6 +35,7 @@ func TestNginxRedirectTargetVariables(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
 		{"control", "server { listen 80; server_name www.example.com; return 301 https://example.com$request_uri; }", "https://example.com"},
 		{"scheme http", "server { listen 80; server_name www.example.com; return 301 $scheme://example.com$request_uri; }", "http://example.com"},
+		{"plain port containing 443", "server { listen 14430; server_name www.example.com; return 301 $scheme://example.com$request_uri; }", "http://example.com"},
 		{"scheme https", "server { listen 80; listen 443 ssl; server_name www.example.com; return 301 $scheme://example.com$request_uri; }", "https://example.com"},
 		{"host", "server { listen 80; server_name example.com; return 301 https://$host$request_uri; }", "https://example.com"},
 		{"host with www", "server { listen 80; server_name example.com www.example.com; return 301 https://$host$request_uri; }", "https://example.com"},

@@ -43,3 +43,26 @@ func TestListDatabasesFillsOwner(t *testing.T) {
 		t.Errorf("orphan = %+v, want no user", d)
 	}
 }
+
+func TestDatabaseNamesResemblingHeaders(t *testing.T) {
+	saveHooks(t)
+	for _, name := range []string{"SCHEMA_NAME_shop", "SCHEMA_NAME", "Db"} {
+		runMySQLFn = func(sql string) (string, error) {
+			switch {
+			case strings.Contains(sql, "mysql.db"):
+				return name + "\towner\tlocalhost\n", nil
+			case strings.Contains(sql, "SUM("):
+				return name + "\t1.00\t3\n", nil
+			default:
+				return name + "\n", nil
+			}
+		}
+		if ok, err := DatabaseExists(name); err != nil || !ok {
+			t.Errorf("DatabaseExists(%q) = %v, %v", name, ok, err)
+		}
+		dbs, err := ListDatabases()
+		if err != nil || len(dbs) != 1 || dbs[0].Name != name || dbs[0].User != "owner" {
+			t.Errorf("listing %q = %+v, %v", name, dbs, err)
+		}
+	}
+}

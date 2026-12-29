@@ -2,6 +2,7 @@ package cache
 
 import (
 	"encoding/binary"
+	"math"
 	"net/http"
 	"time"
 )
@@ -51,15 +52,24 @@ func (r *CachedResponse) IsFresh() bool {
 	return time.Since(r.Created) < r.TTL
 }
 
+// lifetime caps the total at the largest representable expiry instead of
+// letting a long grace period turn a fresh entry into an expired one.
+func (r *CachedResponse) lifetime() time.Duration {
+	if r.GraceTTL > 0 && r.TTL > math.MaxInt64-r.GraceTTL {
+		return math.MaxInt64
+	}
+	return r.TTL + r.GraceTTL
+}
+
 // IsStale returns true if expired but within grace period.
 func (r *CachedResponse) IsStale() bool {
 	age := time.Since(r.Created)
-	return age >= r.TTL && age < r.TTL+r.GraceTTL
+	return age >= r.TTL && age < r.lifetime()
 }
 
 // IsExpired returns true if beyond TTL + grace.
 func (r *CachedResponse) IsExpired() bool {
-	return time.Since(r.Created) >= r.TTL+r.GraceTTL
+	return time.Since(r.Created) >= r.lifetime()
 }
 
 // Serialize encodes the response for disk storage.
