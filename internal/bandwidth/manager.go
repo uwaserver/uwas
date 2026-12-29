@@ -157,6 +157,34 @@ func (m *Manager) UpdateDomains(domains []config.Domain) {
 	}
 }
 
+// CarryUsage lets a site that is about to be renamed keep its counters and its
+// block: the next UpdateDomains finds them under the new name and drops the old
+// one. Without it a rename started the month again (F73804). undo takes it back
+// when the rename does not happen.
+func (m *Manager) CarryUsage(from, to string) (undo func()) {
+	from, to = hostKey(from), hostKey(to)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	usage, ok := m.usage[from]
+	if !ok || from == to {
+		return func() {}
+	}
+	prev, had := m.usage[to]
+	m.usage[to] = usage
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.usage[to] != usage {
+			return
+		}
+		if had {
+			m.usage[to] = prev
+		} else {
+			delete(m.usage, to)
+		}
+	}
+}
+
 // resolveLocked maps a request host to the key of the domain that serves it.
 // Caller holds m.mu.
 func (m *Manager) resolveLocked(host string) string {

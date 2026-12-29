@@ -1041,6 +1041,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	h.followPHP(&d, oldHost, oldType)
 
+	// Before the change is applied: that drops what is kept under the old name.
+	h.carryBandwidth(oldHost, d.Host)
 	perr := h.notifyChange()
 	// The domain is now saved under its new host; the file under the old one
 	// would bring the old site back at the next start (F64100). It goes only
@@ -1103,6 +1105,15 @@ func (h *Handler) followPHP(d *config.Domain, oldHost, oldType string) bool {
 		}
 	}
 	return changed
+}
+
+// carryBandwidth keeps the bandwidth usage of a site renamed from oldHost to
+// newHost (F73804). undo is for a rename that is refused afterwards.
+func (h *Handler) carryBandwidth(oldHost, newHost string) (undo func()) {
+	if b, ok := h.deps.(interface{ CarryBandwidth(from, to string) func() }); ok {
+		return b.CarryBandwidth(oldHost, newHost)
+	}
+	return func() {}
 }
 
 // moveHostLabels re-labels what is stored under a site's hostname outside the
@@ -1826,7 +1837,12 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "failed to save", http.StatusInternalServerError)
 		return
 	}
+	undoCarry := func() {}
+	if before != nil {
+		undoCarry = h.carryBandwidth(before.Host, probe.Host)
+	}
 	if err := h.deps.Reload(); err != nil {
+		undoCarry()
 		var restoreErr error
 		if prevErr == nil {
 			restoreErr = h.deps.AtomicWriteFile(path, prev, 0600)

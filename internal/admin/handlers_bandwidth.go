@@ -10,6 +10,15 @@ import (
 // SetBandwidthManager sets the bandwidth manager for bandwidth monitoring and limits.
 func (s *Server) SetBandwidthManager(m *bandwidth.Manager) { s.bwMgr = m }
 
+// CarryBandwidth keeps the usage of a site that is about to be renamed; undo
+// takes it back when the rename fails.
+func (d *domainDeps) CarryBandwidth(from, to string) (undo func()) {
+	if d.s.bwMgr == nil {
+		return func() {}
+	}
+	return d.s.bwMgr.CarryUsage(from, to)
+}
+
 func (s *Server) handleBandwidthList(w http.ResponseWriter, r *http.Request) {
 	if s.bwMgr == nil {
 		jsonResponse(w, []any{})

@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache: starting or changing a canary rollout drops the pages cached before it; visitors kept getting those (F73789).
 - Cache: refreshing the entry of a `HEAD` request no longer stores a page body in it (F73790).
 - Cache: a slow read from Redis or disk (F73791), or a refresh that failed (F73792), no longer removes a newer copy of the page.
+- Renaming a site keeps its bandwidth usage; the counters started again at zero, which also opened a site that was blocked at its limit (F73804).
+- Apps can no longer be created with the names `logs` and `run`, whose directories hold the log and port files of all apps (F73805).
 
 ## [0.11.49] - 2026-12-29
 

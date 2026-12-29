@@ -464,6 +464,12 @@ func isValidAppName(s string) bool {
 	return true
 }
 
+// ReservedName reports whether name is a directory UWAS keeps next to the app
+// directories, for the logs and the port files of all apps. Only creating an app
+// is refused (F73805): one that has the name already must stay manageable, so
+// this is not part of Validate.
+func ReservedName(name string) bool { return name == "logs" || name == "run" }
+
 // SanitizeName lowercases and replaces unsafe chars in a user-supplied
 // label so the result passes isValidAppName. Used by import flows that
 // take an arbitrary string (e.g., a legacy hostname being migrated to

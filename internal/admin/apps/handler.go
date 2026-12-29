@@ -259,6 +259,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.Name = apps.SanitizeName(a.Name)
+	if apps.ReservedName(a.Name) {
+		jsonError(w, fmt.Sprintf("app name %q is reserved: UWAS keeps the %s files of all apps in that directory", a.Name, a.Name), http.StatusBadRequest)
+		return
+	}
 
 	if mgr.Store().Exists(a.Name) {
 		jsonError(w, "app already exists: "+a.Name, http.StatusConflict)
