@@ -31,6 +31,7 @@ const maxConcurrentRevalidations = 32
 // than cloning the request and cannot go stale underneath us.
 type staleJob struct {
 	stale      *cache.CachedResponse
+	store      func(*cache.CachedResponse) bool
 	key        string
 	method     string
 	host       string
@@ -102,13 +103,12 @@ func (s *Server) scheduleRevalidate(domain *config.Domain, job staleJob) {
 	// The caller looked the entry up before the guard was taken; a refresh that
 	// finished in between has already made it fresh, so a second one would hit
 	// the origin for nothing.
-	entry, status := s.cache.GetByKey(job.key)
-	if status != cache.StatusStale {
+	job.stale, job.store = s.cache.BeginRefresh(job.key)
+	if job.stale == nil {
 		s.revalActive.Add(-1)
 		s.revalidating.Delete(job.key)
 		return
 	}
-	job.stale = entry
 
 	// Not logger.SafeGo: that restarts its function after a panic, which is
 	// right for a supervisor and wrong for a one-shot refresh — a panicking
@@ -208,7 +208,7 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 
 	isESI := s.prepareCacheEntry(domain, req, hdrs, body)
 
-	stored := s.cache.SetByKey(job.key, &cache.CachedResponse{
+	entry := &cache.CachedResponse{
 		StatusCode:  result.StatusCode,
 		Headers:     hdrs,
 		Body:        body,
@@ -217,7 +217,13 @@ func (s *Server) runRevalidate(domain *config.Domain, job staleJob) {
 		GraceTTL:    job.grace,
 		Tags:        job.tags,
 		ESITemplate: isESI,
-	})
+	}
+	var stored bool
+	if job.store != nil {
+		stored = job.store(entry)
+	} else {
+		stored = s.cache.SetByKey(job.key, entry)
+	}
 	if !stored {
 		// The Vary became one the key cannot express: the old entry was served,
 		// and refreshed on every hit, until its grace ran out (F73111).

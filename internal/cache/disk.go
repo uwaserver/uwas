@@ -116,6 +116,9 @@ func (dc *DiskCache) Set(key string, resp *CachedResponse) error {
 	var oldSize int64
 	if info, err := os.Stat(path); err == nil {
 		oldSize = diskCost(info.Size())
+	} else if !os.IsNotExist(err) {
+		// An unreadable path may still contain the previous response.
+		return err
 	}
 
 	currentBytes := dc.usedBytes.Load()
@@ -125,7 +128,10 @@ func (dc *DiskCache) Set(key string, resp *CachedResponse) error {
 	if dc.maxBytes > 0 && projectedBytes > dc.maxBytes {
 		// Silently skip if over limit, but not leave the older response this one
 		// replaces: it was served again once memory dropped the newer (F72911).
-		if oldSize > 0 && os.Remove(path) == nil {
+		if oldSize > 0 {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 			dc.subtractUsedBytes(oldSize)
 		}
 		return nil
@@ -207,6 +213,26 @@ func (dc *DiskCache) PurgeAll() error {
 		}
 	}
 	if firstErr != nil {
+		// RemoveAll can delete some files even when it returns an error.
+		// Keep the previous charge if we cannot count all survivors.
+		var remaining int64
+		err := filepath.WalkDir(dc.baseDir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || d.Type()&os.ModeSymlink != 0 || filepath.Ext(path) != ".cache" {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			remaining += diskCost(info.Size())
+			return nil
+		})
+		if err == nil {
+			dc.usedBytes.Store(remaining)
+		}
 		return firstErr
 	}
 	dc.usedBytes.Store(0)
@@ -304,13 +330,19 @@ func (dc *DiskCache) cleanExpired() {
 		if filepath.Ext(path) != ".cache" || !deadCacheFile(path) {
 			return nil
 		}
-		dc.mu.Lock()
-		defer dc.mu.Unlock()
-		if info, err := os.Lstat(path); err == nil && deadCacheFile(path) && os.Remove(path) == nil {
-			dc.subtractUsedBytes(diskCost(info.Size()))
-		}
+		dc.removeIfDead(path)
 		return nil
 	})
+}
+
+// A lookup or sweep can observe an expired entry just before Set replaces
+// it. Check the current file under the write lock before removing it.
+func (dc *DiskCache) removeIfDead(path string) {
+	dc.mu.Lock()
+	defer dc.mu.Unlock()
+	if info, err := os.Lstat(path); err == nil && deadCacheFile(path) && os.Remove(path) == nil {
+		dc.subtractUsedBytes(diskCost(info.Size()))
+	}
 }
 
 // deadCacheFile reports whether the entry stored at path is expired or corrupt.

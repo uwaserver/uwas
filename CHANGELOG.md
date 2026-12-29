@@ -86,9 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache: starting or changing a canary rollout drops the pages cached before it; visitors kept getting those (F73789).
 - Cache: refreshing the entry of a `HEAD` request no longer stores a page body in it (F73790).
 - Cache: a slow read from Redis or disk (F73791), or a refresh that failed (F73792), no longer removes a newer copy of the page.
-- Renaming a site keeps its bandwidth usage; the counters started again at zero, which also opened a site that was blocked at its limit (F73804).
+- Renaming a site keeps its bandwidth usage; the counters started again at zero, which also opened a site that was blocked at its limit (F73804, bandwidth).
 - Apps can no longer be created with the names `logs` and `run`, whose directories hold the log and port files of all apps (F73805).
 - PHP: after a patch update such as 8.2.20 to 8.2.21, sites with a PHP worker of their own moved to the first detected PHP version at the next start (F73806).
+- Cache: a page refreshed in the background no longer comes back after it was purged or replaced meanwhile (F73793).
+- Cache: disk and Redis keep the newest copy of a page when it is stored several times in a row (F73794, F73795), and an older copy is no longer served when storing the newer one failed or was skipped (F73796, F73797, F73798; F73804, disk cache).
+- Disk cache: a lookup of an expired page no longer deletes the copy that just replaced it (F73799), and a purge that could delete only part of the files no longer counts the deleted ones as used space (F73800).
 
 ## [0.11.49] - 2026-12-29
 

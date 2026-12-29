@@ -112,13 +112,13 @@ func memoryCost(key string, resp *CachedResponse) int64 {
 
 // Set stores a response in the cache.
 func (mc *MemoryCache) Set(key string, resp *CachedResponse) {
-	mc.set(key, resp, false)
+	mc.set(key, resp, false, nil)
 }
 
 // set returns the response to serve even when it cannot fit in memory.
-// A lower-tier read starts on an L1 miss. If a live entry appeared while
-// the read was in flight, keep it under the same lock as the insertion.
-func (mc *MemoryCache) set(key string, resp *CachedResponse, promotion bool) *CachedResponse {
+// A promotion expects a miss and a refresh expects its stale entry.
+// Check for a live replacement under the same lock as the insertion.
+func (mc *MemoryCache) set(key string, resp *CachedResponse, conditional bool, expected *CachedResponse) *CachedResponse {
 	size := memoryCost(key, resp)
 	s := mc.getShard(key)
 
@@ -127,7 +127,7 @@ func (mc *MemoryCache) set(key string, resp *CachedResponse, promotion bool) *Ca
 
 	// If key exists, remove old entry first
 	if old, ok := s.items[key]; ok {
-		if promotion && !old.resp.IsExpired() {
+		if conditional && old.resp != expected && !old.resp.IsExpired() {
 			return old.resp
 		}
 		mc.usedBytes.Add(-old.size)

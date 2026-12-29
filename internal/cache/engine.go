@@ -22,6 +22,7 @@ type Engine struct {
 	logger   *logger.Logger
 	varyKeys []string      // precomputed: ["Accept-Encoding", ...configuredVaryHeaders]
 	writeSem chan struct{} // bounds concurrent L2/L3 writes
+	writes   [shardCount]tierWrites
 	// varyByQuery mirrors global.cache.vary_by_query. It defaults to true —
 	// the key has always included the query string — so an operator has to
 	// ask for the collapse explicitly.
@@ -160,36 +161,25 @@ func (e *Engine) GetByKey(key string) (*CachedResponse, string) {
 		return resp, status
 	}
 	gen := e.purgeGen.Load()
+	q := &e.writes[shardIdx(key)]
 	if e.disk != nil {
 		resp, err := e.disk.Get(key)
-		if err == nil && resp != nil {
+		if err == nil && resp != nil && q.readable(tierKey{key: key}, resp.Created) {
 			if resp.IsFresh() || resp.IsStale() {
-				e.writeIfCurrent(gen, func() { resp = e.memory.set(key, resp, true) })
+				e.writeIfCurrent(gen, func() { resp = e.memory.set(key, resp, true, nil) })
 				if resp.IsFresh() {
 					return resp, StatusHit
 				}
 				return resp, StatusStale
 			}
-			e.disk.Delete(key)
+			e.disk.removeIfDead(e.disk.path(key))
 		}
 	}
 	if e.redis != nil {
 		resp, err := e.redis.Get(key)
-		if err == nil && resp != nil {
+		if err == nil && resp != nil && q.readable(tierKey{key: key, redis: true}, resp.Created) {
 			if resp.IsFresh() || resp.IsStale() {
-				fromRedis := resp
-				e.writeIfCurrent(gen, func() { resp = e.memory.set(key, resp, true) })
-				// Async promote to disk so subsequent L2 hits avoid Redis round-trips.
-				if e.disk != nil && resp == fromRedis {
-					select {
-					case e.writeSem <- struct{}{}:
-						go func() {
-							defer func() { <-e.writeSem }()
-							e.writeIfCurrent(gen, func() { _ = e.disk.Set(key, resp) })
-						}()
-					default:
-					}
-				}
+				e.writeIfCurrent(gen, func() { resp = e.store(key, resp, gen, redisPromotion, nil) })
 				if resp.IsFresh() {
 					return resp, StatusHit
 				}
@@ -198,6 +188,27 @@ func (e *Engine) GetByKey(key string) (*CachedResponse, string) {
 		}
 	}
 	return nil, StatusMiss
+}
+
+// BeginRefresh returns the stale entry and a writer bound to this read.
+// A purge invalidates the writer, even if the key is empty again by the
+// time the origin answers. A concurrent fill wins under the L1 shard lock.
+// As with SetByKey, false means the response has an unsupported Vary.
+func (e *Engine) BeginRefresh(key string) (*CachedResponse, func(*CachedResponse) bool) {
+	gen := e.purgeGen.Load()
+	stale, status := e.GetByKey(key)
+	if status != StatusStale {
+		return nil, nil
+	}
+	return stale, func(resp *CachedResponse) bool {
+		if !e.varyCoveredByKey(resp.Headers) {
+			return false
+		}
+		e.writeIfCurrent(gen, func() {
+			e.store(key, resp, gen, refreshWrite, stale)
+		})
+		return true
+	}
 }
 
 // SetByKey stores resp under an explicit key. It reports false, storing nothing and leaving
@@ -210,36 +221,140 @@ func (e *Engine) SetByKey(key string, resp *CachedResponse) bool {
 		return false
 	}
 	gen := e.purgeGen.Load() // before the L1 store a purge may then remove
-	e.memory.Set(key, resp)
-	if e.disk != nil {
-		select {
-		case e.writeSem <- struct{}{}:
-			go func() {
-				defer func() { <-e.writeSem }()
-				e.writeIfCurrent(gen, func() {
-					if err := e.disk.Set(key, resp); err != nil {
-						e.logger.Warn("disk cache write failed", "key", key, "error", err)
-					}
-				})
-			}()
-		default:
-		}
-	}
-	if e.redis != nil {
-		select {
-		case e.writeSem <- struct{}{}:
-			go func() {
-				defer func() { <-e.writeSem }()
-				e.writeIfCurrent(gen, func() {
-					if err := e.redis.Set(key, resp, resp.lifetime()); err != nil {
-						e.logger.Warn("redis cache write failed", "key", key, "error", err)
-					}
-				})
-			}()
-		default:
-		}
-	}
+	e.store(key, resp, gen, originWrite, nil)
 	return true
+}
+
+type writeSource uint8
+
+const (
+	originWrite writeSource = iota
+	refreshWrite
+	redisPromotion
+)
+
+type tierKey struct {
+	key   string
+	redis bool
+}
+
+type tierWrites struct {
+	mu          sync.Mutex
+	pending     map[tierKey]func() bool
+	failed      map[tierKey]time.Time
+	failedBytes int
+	cutoff      time.Time
+}
+
+// A failed or skipped replacement leaves the old file or Redis value
+// readable. Remember the failure even when the new L1 entry is evicted.
+// A later successful write clears it. A newer external fill is also usable.
+func (q *tierWrites) readable(k tierKey, created time.Time) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return created.After(q.cutoff) && created.After(q.failed[k])
+}
+
+// Bound retained keys during a long outage. On overflow, reject older
+// copies in this shard instead of forgetting which ones are obsolete.
+func (q *tierWrites) recordLocked(k tierKey, ok bool) {
+	const budget = 16 << 10
+	cost := len(k.key) + 64
+	_, exists := q.failed[k]
+	if ok {
+		if exists {
+			delete(q.failed, k)
+			q.failedBytes -= cost
+		}
+		return
+	}
+	now := time.Now()
+	if !exists {
+		if q.failedBytes+cost > budget {
+			clear(q.failed)
+			q.failedBytes = 0
+			q.cutoff = now
+			return
+		}
+		if q.failed == nil {
+			q.failed = make(map[tierKey]time.Time)
+		}
+		q.failedBytes += cost
+	}
+	q.failed[k] = now
+}
+
+// Publish to memory and enqueue the copies in the same order. No shard
+// lock is held during disk or Redis I/O.
+func (e *Engine) store(key string, resp *CachedResponse, gen uint64, source writeSource, expected *CachedResponse) *CachedResponse {
+	if e.disk == nil && e.redis == nil {
+		return e.memory.set(key, resp, source != originWrite, expected)
+	}
+	q := &e.writes[shardIdx(key)]
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if current := e.memory.set(key, resp, source != originWrite, expected); current != resp {
+		return current
+	}
+	if e.disk != nil {
+		e.enqueueLocked(q, tierKey{key: key}, gen, func() bool {
+			err := e.disk.Set(key, resp)
+			if err != nil && source != redisPromotion {
+				e.logger.Warn("disk cache write failed", "key", key, "error", err)
+			}
+			return err == nil
+		})
+	}
+	if e.redis != nil && source != redisPromotion {
+		e.enqueueLocked(q, tierKey{key: key, redis: true}, gen, func() bool {
+			err := e.redis.Set(key, resp, resp.lifetime())
+			if err != nil {
+				e.logger.Warn("redis cache write failed", "key", key, "error", err)
+			}
+			return err == nil
+		})
+	}
+	return resp
+}
+
+// A running worker owns its slot until its latest replacement is written.
+// A nil pending function means the worker has no successor yet.
+func (e *Engine) enqueueLocked(q *tierWrites, k tierKey, gen uint64, store func() bool) {
+	write := func() bool {
+		ok := false
+		e.writeIfCurrent(gen, func() { ok = store() })
+		return ok
+	}
+	if _, active := q.pending[k]; active {
+		q.pending[k] = write
+		return
+	}
+	select {
+	case e.writeSem <- struct{}{}:
+	default:
+		q.recordLocked(k, false)
+		return
+	}
+	if q.pending == nil {
+		q.pending = make(map[tierKey]func() bool)
+	}
+	q.pending[k] = nil
+	go func() {
+		for {
+			ok := write()
+			q.mu.Lock()
+			q.recordLocked(k, ok)
+			write = q.pending[k]
+			if write == nil {
+				delete(q.pending, k)
+				<-e.writeSem
+				q.mu.Unlock()
+				return
+			}
+			q.pending[k] = nil
+			q.mu.Unlock()
+		}
+	}()
 }
 
 // varyCoveredByKey reports whether every header named in the response's Vary
