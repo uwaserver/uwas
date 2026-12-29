@@ -28,7 +28,7 @@ import (
 func TestArchiveAndUpload_TempFileError(t *testing.T) {
 	t.Setenv("TMPDIR", "/nonexistent/tmpdir/xyz")
 	mp := newMemoryProvider("mem")
-	_, err := archiveAndUpload(context.Background(), mp, "test-*.tar.gz", "out.tar.gz",
+	_, err := archiveAndUpload(context.Background(), mp, "", "out.tar.gz",
 		func(tw *tar.Writer) error { return nil },
 	)
 	if err == nil || !strings.Contains(err.Error(), "create temp file") {
@@ -43,7 +43,7 @@ func TestArchiveAndUpload_FinalizeTarError(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("TMPDIR", tmpDir)
 
-	_, err := archiveAndUpload(context.Background(), mp, "test-*.tar.gz", "out.tar.gz",
+	_, err := archiveAndUpload(context.Background(), mp, "", "out.tar.gz",
 		func(tw *tar.Writer) error {
 			hdr := &tar.Header{Name: "test.txt", Size: 100, Mode: 0644}
 			if err := tw.WriteHeader(hdr); err != nil {
@@ -64,7 +64,7 @@ func TestArchiveAndUpload_FinalizeTarError(t *testing.T) {
 func TestArchiveAndUpload_StatError(t *testing.T) {
 	// Make the provider's Upload return an error.
 	mp2 := &failingProvider{pname: "failing"}
-	_, err := archiveAndUpload(context.Background(), mp2, "test-*.tar.gz", "out.tar.gz",
+	_, err := archiveAndUpload(context.Background(), mp2, "", "out.tar.gz",
 		func(tw *tar.Writer) error {
 			hdr := &tar.Header{Name: "test.txt", Size: 5, Mode: 0644}
 			if err := tw.WriteHeader(hdr); err != nil {
@@ -88,7 +88,7 @@ func TestArchiveAndUpload_StatError(t *testing.T) {
 
 func TestArchiveAndUpload_UploadError(t *testing.T) {
 	mp := newMemoryProvider("mem")
-	_, err := archiveAndUpload(context.Background(), mp, "test-*.tar.gz", "out.tar.gz",
+	_, err := archiveAndUpload(context.Background(), mp, "", "out.tar.gz",
 		func(tw *tar.Writer) error { return fmt.Errorf("add entries failed") },
 	)
 	if err == nil || !strings.Contains(err.Error(), "add entries failed") {

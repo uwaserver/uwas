@@ -1039,6 +1039,33 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		h.deps.RemoveDomainFile(rh)
 	}
 
+	h.followPHP(&d, oldHost, oldType)
+
+	perr := h.notifyChange()
+	// The domain is now saved under its new host; the file under the old one
+	// would bring the old site back at the next start (F64100). It goes only
+	// once the new file is written, so a failed save loses nothing.
+	if perr == nil && !strings.EqualFold(oldHost, d.Host) {
+		h.deps.RemoveDomainFile(oldHost)
+	}
+	if perr == nil {
+		h.moveHostLabels(oldHost, d.Host)
+	}
+	h.deps.RecordAudit(r, "domain.update", persistDetail("domain: "+host, perr), perr == nil)
+	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": d.Host, "type": d.Type, "root": d.Root})
+	if perr != nil {
+		jsonError(w, "domain updated but could not be persisted: "+perr.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonResponse(w, d)
+}
+
+// followPHP moves, starts or stops the PHP worker of the saved domain d after an
+// edit that changed its host from oldHost or its type from oldType, and puts the
+// worker's address into d and the live configuration. It reports whether it
+// changed the configuration.
+func (h *Handler) followPHP(d *config.Domain, oldHost, oldType string) bool {
+	changed := false
 	// The PHP worker, its overrides and cgroup are keyed by host: after a
 	// rename they stayed under the old one, so deleting the renamed domain
 	// stopped nothing and the worker outlived it (F65100).
@@ -1049,6 +1076,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			if i := findDomainIndex(cfg.Domains, d.Host); i >= 0 && cfg.Domains[i].Host == d.Host {
 				cfg.Domains[i].PHP.FPMAddress = addr
 				d.PHP.FPMAddress = addr
+				changed = true
 			}
 			h.deps.UnlockConfig()
 		}
@@ -1058,12 +1086,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	// Add gives one; one that is no longer php loses its worker as Delete
 	// drops it (F51100). Both were left to the next start (F72501, F72502).
 	if d.Type == "php" && oldType != "php" {
-		if h.assignPHP(&d) {
+		if h.assignPHP(d) {
 			h.deps.LockConfig()
 			cfg := h.deps.ConfigPtr()
 			if i := findDomainIndex(cfg.Domains, d.Host); i >= 0 && cfg.Domains[i].Host == d.Host {
 				cfg.Domains[i].PHP.FPMAddress = d.PHP.FPMAddress
 				cfg.Domains[i].PHP.Version = d.PHP.Version
+				changed = true
 			}
 			h.deps.UnlockConfig()
 		}
@@ -1073,39 +1102,57 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			mgr.UnassignDomain(oldHost)
 		}
 	}
+	return changed
+}
 
-	perr := h.notifyChange()
-	// The domain is now saved under its new host; the file under the old one
-	// would bring the old site back at the next start (F64100). It goes only
-	// once the new file is written, so a failed save loses nothing.
-	if perr == nil && !strings.EqualFold(oldHost, d.Host) {
-		h.deps.RemoveDomainFile(oldHost)
+// moveHostLabels re-labels what is stored under a site's hostname outside the
+// configuration, once a rename from oldHost to newHost is saved.
+func (h *Handler) moveHostLabels(oldHost, newHost string) {
+	if oldHost == newHost {
+		return
 	}
 	// Cron jobs and their history are labelled with the host: after a rename
 	// they kept the old one, so deleting the renamed domain with cleanup left
-	// them running (F65401). Re-labelled with the saved rename, as above.
-	if perr == nil && oldHost != d.Host {
-		if err := cronjob.RenameDomain(oldHost, d.Host); err != nil {
-			h.deps.LogWarn("cron jobs not moved to renamed domain", "from", oldHost, "to", d.Host, "error", err)
-		}
-		if mon := h.deps.CronMonitor(); mon != nil {
-			mon.RenameDomain(oldHost, d.Host)
-		}
-		// The users the site is assigned to keep it under its new name; they
-		// lost it when an admin renamed it (F73505).
-		if u, ok := h.deps.(interface{ RenameUserDomain(from, to string) error }); ok {
-			if err := u.RenameUserDomain(oldHost, d.Host); err != nil {
-				h.deps.LogWarn("user assignments not moved to renamed domain", "from", oldHost, "to", d.Host, "error", err)
-			}
+	// them running (F65401).
+	if err := cronjob.RenameDomain(oldHost, newHost); err != nil {
+		h.deps.LogWarn("cron jobs not moved to renamed domain", "from", oldHost, "to", newHost, "error", err)
+	}
+	if mon := h.deps.CronMonitor(); mon != nil {
+		mon.RenameDomain(oldHost, newHost)
+	}
+	// The users the site is assigned to keep it under its new name; they
+	// lost it when an admin renamed it (F73505).
+	if u, ok := h.deps.(interface{ RenameUserDomain(from, to string) error }); ok {
+		if err := u.RenameUserDomain(oldHost, newHost); err != nil {
+			h.deps.LogWarn("user assignments not moved to renamed domain", "from", oldHost, "to", newHost, "error", err)
 		}
 	}
-	h.deps.RecordAudit(r, "domain.update", persistDetail("domain: "+host, perr), perr == nil)
-	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": d.Host, "type": d.Type, "root": d.Root})
-	if perr != nil {
-		jsonError(w, "domain updated but could not be persisted: "+perr.Error(), http.StatusInternalServerError)
-		return
+}
+
+// followRawEdit does for a domain saved in the raw editor what Update does after
+// a rename or a change of type (F73570). prev is the domain as it was.
+func (h *Handler) followRawEdit(prev config.Domain, host string) error {
+	domains := h.deps.ConfigDomains()
+	i := findDomainIndex(domains, host)
+	if i < 0 || prev.Host == domains[i].Host && prev.Type == domains[i].Type {
+		return nil
 	}
-	jsonResponse(w, d)
+	d := domains[i]
+	oldType := prev.Type
+	if d.Type == "php" && d.PHP.FPMAddress != "" {
+		oldType = "php" // an address written in the file is the operator's choice
+	}
+	changed := h.followPHP(&d, prev.Host, oldType)
+	if !domainutil.SameHostname(prev.Host, d.Host) {
+		h.deps.LockConfig()
+		changed = retargetRedirectAliases(h.deps.ConfigPtr().Domains, prev.Host, d.Host) || changed
+		h.deps.UnlockConfig()
+	}
+	h.moveHostLabels(prev.Host, d.Host)
+	if changed {
+		return h.notifyChange()
+	}
+	return nil
 }
 
 // assignPHP gives the php domain d a worker and sets d.PHP.FPMAddress and
@@ -1209,13 +1256,16 @@ func (h *Handler) movePHPAssignment(oldHost, newHost, root string) string {
 
 // retargetRedirectAliases points the redirect aliases of a renamed site at its
 // new host. They went on redirecting to the old one, which nothing answers any
-// more (F73504). A target with a path is not an alias and is left alone.
-func retargetRedirectAliases(domains []config.Domain, oldHost, newHost string) {
+// more (F73504). A target with a path is not an alias and is left alone. It
+// reports whether there was one.
+func retargetRedirectAliases(domains []config.Domain, oldHost, newHost string) (changed bool) {
 	for i, d := range domains {
 		if domainutil.IsCanonicalRedirectAliasDomain(d, d.Host, oldHost) {
 			domains[i].Redirect.Target = "https://" + domainutil.CanonicalDomainHostname(newHost)
+			changed = true
 		}
 	}
+	return changed
 }
 
 // implicitWWWRedirectHosts returns the hosts of the implicit www redirect
@@ -1762,6 +1812,10 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "failed to save", http.StatusInternalServerError)
 		return
 	}
+	var before *config.Domain
+	if domains := h.deps.ConfigDomains(); findDomainIndex(domains, host) >= 0 {
+		before = &domains[findDomainIndex(domains, host)]
+	}
 	if err := h.deps.AtomicWriteFile(path, data, 0600); err != nil {
 		jsonError(w, "failed to save", http.StatusInternalServerError)
 		return
@@ -1783,8 +1837,16 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "reload failed, previous domain file restored: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.deps.RecordAudit(r, "domain.raw_update", "domain: "+host, true)
+	var followErr error
+	if before != nil {
+		followErr = h.followRawEdit(*before, probe.Host)
+	}
+	h.deps.RecordAudit(r, "domain.raw_update", persistDetail("domain: "+host, followErr), followErr == nil)
 	h.deps.WebhookFire(webhook.EventDomainUpdate, map[string]any{"host": probe.Host, "type": probe.Type, "root": probe.Root})
+	if followErr != nil {
+		jsonError(w, "domain saved, but the settings that follow its new name or type could not be stored: "+followErr.Error(), http.StatusInternalServerError)
+		return
+	}
 	jsonResponse(w, map[string]string{"status": "saved"})
 }
 

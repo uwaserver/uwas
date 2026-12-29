@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/uwaserver/uwas/internal/backup"
+	"github.com/uwaserver/uwas/internal/database"
 	"github.com/uwaserver/uwas/internal/webhook"
 )
 
@@ -213,7 +214,7 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Try to detect DB name from wp-config.php
-	var dbName string
+	var dbName, container string
 	wpConfig := wpConfigPath(webRoot)
 	data, err := readWPConfig(wpConfig)
 	if err != nil {
@@ -228,9 +229,22 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "cannot determine DB_NAME from wp-config.php (not a string literal); database would be missing from the backup", http.StatusUnprocessableEntity)
 			return
 		}
+		// The database may be in a UWAS container, or on a server of its own. The
+		// local server was asked for it all the same, which failed, or answered
+		// with another site's database of that name (F73550).
+		if dbHost, unresolved := wpConfigDefine(string(data), "DB_HOST"); dbName != "" && !unresolved {
+			c, native := locateSiteDatabase(dbHost)
+			container = c.Name
+			if container == "" && !native && os.Getenv("UWAS_DB_HOST") == "" {
+				msg := "the site's database is on " + dbHost + ", which UWAS cannot back up; it would be missing from the backup"
+				h.deps.RecordAudit(r, "backup.domain", req.Domain+": "+msg, false)
+				jsonError(w, msg, http.StatusUnprocessableEntity)
+				return
+			}
+		}
 	}
 
-	info, err := mgr.CreateDomainBackup(req.Domain, webRoot, dbName, req.Provider)
+	info, err := mgr.CreateDomainBackupFrom(req.Domain, webRoot, container, dbName, req.Provider)
 	if err != nil {
 		h.deps.RecordAudit(r, "backup.domain", req.Domain+": "+err.Error(), false)
 		jsonError(w, err.Error(), errStatus(err))
@@ -293,21 +307,28 @@ func readWPConfig(path string) ([]byte, error) {
 var (
 	wpBlockCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	wpLineCommentRe  = regexp.MustCompile(`(?m)^\s*(//|#).*$`)
-	wpDBNameDefRe    = regexp.MustCompile(`define\s*\(\s*['"]DB_NAME['"]\s*,`)
-	wpDBNameRe       = regexp.MustCompile(`define\s*\(\s*['"]DB_NAME['"]\s*,\s*(?:'([^']*)'|"([^"]*)")\s*\)`)
 )
 
-// wpConfigDBName returns the DB_NAME PHP would use: the first define() outside
-// comments, with either quote style. unresolved reports a live DB_NAME define
-// whose value is not a string literal (e.g. getenv()), which can't be resolved.
+// locateSiteDatabase is a var so that tests need no docker.
+var locateSiteDatabase = database.LocateSiteDatabase
+
+// wpConfigDBName returns the DB_NAME PHP would use; see wpConfigDefine.
 func wpConfigDBName(src string) (name string, unresolved bool) {
+	return wpConfigDefine(src, "DB_NAME")
+}
+
+// wpConfigDefine returns the value PHP would use for key: the first define()
+// outside comments, with either quote style. unresolved reports a live define
+// whose value is not a string literal (e.g. getenv()), which can't be resolved.
+func wpConfigDefine(src, key string) (value string, unresolved bool) {
 	src = wpBlockCommentRe.ReplaceAllString(src, "")
 	src = wpLineCommentRe.ReplaceAllString(src, "")
-	loc := wpDBNameDefRe.FindStringIndex(src)
+	start := `define\s*\(\s*['"]` + regexp.QuoteMeta(key) + `['"]\s*,`
+	loc := regexp.MustCompile(start).FindStringIndex(src)
 	if loc == nil {
 		return "", false
 	}
-	m := wpDBNameRe.FindStringSubmatchIndex(src)
+	m := regexp.MustCompile(start + `\s*(?:'([^']*)'|"([^"]*)")\s*\)`).FindStringSubmatchIndex(src)
 	if m == nil || m[0] != loc[0] {
 		return "", true
 	}
@@ -344,6 +365,15 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	skipped, err := mgr.RestoreBackupReport(req.Name, req.Provider)
+	// The configuration comes first in the archive, so a restore that ended
+	// early may have replaced it as well.
+	var reloadErr error
+	if err == nil || errStatus(err) == http.StatusInternalServerError {
+		reloadErr = h.reloadRestored()
+	}
+	if reloadErr != nil {
+		h.deps.RecordAudit(r, "backup.restore", "name: "+req.Name+", the restored configuration was not loaded: "+reloadErr.Error(), false)
+	}
 	if err != nil {
 		h.deps.RecordAudit(r, "backup.restore", "name: "+req.Name+", error: "+err.Error(), false)
 		jsonError(w, err.Error(), errStatus(err))
@@ -358,7 +388,26 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 	if len(skipped) > 0 {
 		resp["skipped"] = skipped
 	}
+	if reloadErr != nil {
+		resp["reload_error"] = reloadErr.Error()
+	}
 	jsonResponse(w, resp)
+}
+
+// configReloader is implemented by Deps that can load the config file again.
+// It is optional, like schedulePersister.
+type configReloader interface {
+	ReloadConfig() error
+}
+
+// reloadRestored puts the restored configuration into effect. Until it was
+// loaded the server kept the old one in memory, and the next change made in the
+// panel wrote that over the restored files (F73558).
+func (h *Handler) reloadRestored() error {
+	if rl, ok := h.deps.(configReloader); ok {
+		return rl.ReloadConfig()
+	}
+	return nil
 }
 
 // Delete removes a backup archive. Requires PIN confirmation.

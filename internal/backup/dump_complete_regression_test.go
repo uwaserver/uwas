@@ -31,11 +31,11 @@ func TestDumpsAreComplete(t *testing.T) {
 			t.Skipf("host has its own %s", p)
 		}
 		rec := fakeMySQLClient(t, bin)
-		if _, err := dumpDatabaseReal("wp_site"); err != nil {
+		if _, err := testDumpOne("wp_site"); err != nil {
 			t.Fatal(err)
 		}
 		one := strings.Split(readRecord(t, rec), "\n")
-		if _, err := dumpAllDatabasesReal(); err != nil {
+		if _, err := testDumpAll(); err != nil {
 			t.Fatal(err)
 		}
 		all := strings.Split(readRecord(t, rec), "\n")
@@ -173,8 +173,8 @@ func TestDumpFallsBackForLimitedAccount(t *testing.T) {
 
 	// Both attempts fail: the first error is reported, no dump is returned.
 	for name, run := range map[string]func() ([]byte, error){
-		"full":   dumpAllDatabasesReal,
-		"single": func() ([]byte, error) { return dumpDatabaseReal("shop") },
+		"full":   testDumpAll,
+		"single": func() ([]byte, error) { return testDumpOne("shop") },
 	} {
 		rec := limitedDumpClient(t, true)
 		out, err := run()

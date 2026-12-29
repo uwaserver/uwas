@@ -16,9 +16,9 @@ import (
 // publishing an archive that looks complete without the database.
 func TestCreateDomainBackupFailsWhenDumpFails(t *testing.T) {
 	orig := dumpDatabaseFunc
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		return nil, fmt.Errorf("mysqldump exploded")
-	}
+	})
 	defer func() { dumpDatabaseFunc = orig }()
 
 	webRoot := t.TempDir()

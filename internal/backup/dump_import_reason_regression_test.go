@@ -22,12 +22,12 @@ func TestDumpAndImportErrorsCarryTheClientsReason(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", bin)
-	_, one := dumpDatabaseReal("shop")
-	_, all := dumpAllDatabasesReal()
+	_, one := testDumpOne("shop")
+	_, all := testDumpAll()
 	for name, err := range map[string]error{
 		"dump of one database": one,
 		"dump of all":          all,
-		"import":               importDatabaseDumpReal([]byte("x"), logger.New("error", "text")),
+		"import":               testImport([]byte("x"), logger.New("error", "text")),
 	} {
 		if err == nil || !strings.Contains(err.Error(), "exit status 2") {
 			t.Fatalf("control: %s: %v", name, err)

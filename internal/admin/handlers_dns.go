@@ -315,6 +315,29 @@ func (s *Server) handleDNSRecordUpdate(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, updated)
 }
 
+// The server's own addresses, replaceable in tests.
+var (
+	dnsPublicIP = serverip.PublicIP
+	dnsLocalIPs = serverip.DetectAll
+)
+
+// dnsSyncAddress is the address a sync points the domain at and the type of its
+// record. A lookup service reached over IPv6 answers with the IPv6 address,
+// which no A record can hold (F73533): the server's public IPv4 address is used
+// if it has one on an interface, else the AAAA record is synced.
+func dnsSyncAddress() (ip, recType string) {
+	ip = dnsPublicIP()
+	if !strings.Contains(ip, ":") {
+		return ip, "A"
+	}
+	for _, l := range dnsLocalIPs() {
+		if l.Version == 4 && serverip.IsPublicAddr(net.ParseIP(l.IP)) {
+			return l.IP, "A"
+		}
+	}
+	return ip, "AAAA"
+}
+
 func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
@@ -331,13 +354,13 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get server's public IP
-	ip := serverip.PublicIP()
+	ip, recType := dnsSyncAddress()
 	if ip == "" {
 		jsonError(w, "could not detect server IP", http.StatusInternalServerError)
 		return
 	}
 
-	// Find zone and sync A record
+	// Find zone and sync the address record
 	zone, err := cf.FindZoneByDomain(domain)
 	if err != nil {
 		jsonError(w, "zone not found: "+err.Error(), http.StatusNotFound)
@@ -348,7 +371,7 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "list records: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// The domain's A records. A name may have several (load balancing), so the
+	// The domain's A (or AAAA) records. A name may have several (load balancing), so the
 	// ones that point elsewhere are reported, not removed (F73255).
 	var current []dnsmanager.Record
 	for _, rec := range records {
@@ -361,11 +384,11 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		// so a subdomain record is also matched by its expanded spelling.
 		relative := rec.Name != "@" && rec.Name != "" &&
 			sameConfiguredHost(rec.Name+"."+strings.TrimSuffix(zone.Name, "."), domain)
-		if rec.Type == "A" && (sameConfiguredHost(rec.Name, domain) || apex || relative) {
+		if rec.Type == recType && (sameConfiguredHost(rec.Name, domain) || apex || relative) {
 			current = append(current, rec)
 		}
 	}
-	pointsHere := func(rec dnsmanager.Record) bool { return rec.Content == ip }
+	pointsHere := func(rec dnsmanager.Record) bool { return net.ParseIP(rec.Content).Equal(net.ParseIP(ip)) }
 	switch {
 	case slices.ContainsFunc(current, pointsHere):
 		// Rewriting another record to the same address would be a duplicate.
@@ -374,20 +397,20 @@ func (s *Server) handleDNSSync(w http.ResponseWriter, r *http.Request) {
 		rec.Content = ip
 		if _, err := cf.UpdateRecord(zone.ID, rec.ID, rec); err != nil {
 			s.recordAuditR(r, "dns.sync", domain, false)
-			jsonError(w, "update A record: "+err.Error(), http.StatusInternalServerError)
+			jsonError(w, "update "+recType+" record: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		current = current[1:]
 	default:
-		if _, err := cf.CreateRecord(zone.ID, dnsmanager.Record{Type: "A", Name: domain, Content: ip, TTL: 1}); err != nil {
+		if _, err := cf.CreateRecord(zone.ID, dnsmanager.Record{Type: recType, Name: domain, Content: ip, TTL: 1}); err != nil {
 			s.recordAuditR(r, "dns.sync", domain, false)
-			jsonError(w, "create A record: "+err.Error(), http.StatusInternalServerError)
+			jsonError(w, "create "+recType+" record: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
 	s.recordAuditR(r, "dns.sync", domain+" → "+ip, true)
 	s.logger.Info("DNS synced", "domain", domain, "ip", ip)
-	resp := map[string]any{"status": "synced", "domain": domain, "ip": ip}
+	resp := map[string]any{"status": "synced", "domain": domain, "ip": ip, "type": recType}
 	var others []string
 	for _, rec := range current {
 		if !pointsHere(rec) {

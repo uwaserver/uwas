@@ -168,7 +168,13 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 			newBreakers[d.Host] = nb
 		}
 		if d.Proxy.Canary.Enabled && len(d.Proxy.Canary.Upstreams) > 0 {
-			canary := proxyhandler.NewCanaryRouter(d.Proxy.Canary, d.Proxy.Algorithm, s.logger)
+			// Apps are valid here as in proxy.upstreams (F73578).
+			cfg := d.Proxy.Canary
+			cfg.Upstreams = append([]config.Upstream(nil), cfg.Upstreams...)
+			for i := range cfg.Upstreams {
+				cfg.Upstreams[i].Address = s.resolveAppsUpstream(cfg.Upstreams[i].Address)
+			}
+			canary := proxyhandler.NewCanaryRouter(cfg, d.Proxy.Algorithm, s.logger)
 			if old := oldCanaries[d.Host]; old != nil && d.Proxy.HealthCheck.Path != "" {
 				carryBackendState(old.CanaryPool(), canary.CanaryPool())
 			}
@@ -180,7 +186,7 @@ func (s *Server) rebuildProxyPools(domains []config.Domain) {
 		if d.Proxy.Mirror.Enabled && d.Proxy.Mirror.Backend != "" {
 			newMirrors[d.Host] = proxyhandler.NewMirror(proxyhandler.MirrorConfig{
 				Enabled:               d.Proxy.Mirror.Enabled,
-				Backend:               d.Proxy.Mirror.Backend,
+				Backend:               s.resolveAppsUpstream(d.Proxy.Mirror.Backend),
 				Percent:               d.Proxy.Mirror.Percent,
 				MaxBodyBytes:          d.Proxy.Mirror.MaxBodyBytes,
 				AllowPrivateUpstreams: d.Proxy.AllowPrivateUpstreams,

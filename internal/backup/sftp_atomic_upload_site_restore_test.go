@@ -54,7 +54,7 @@ func TestSFTPUploadFailureLeavesNoArchive(t *testing.T) {
 // and that two roots sharing their last two path elements stay separate.
 func TestFullBackupRestoresSiteRootsInPlace(t *testing.T) {
 	origDump := dumpAllDatabasesFunc
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, nil }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, nil })
 	defer func() { dumpAllDatabasesFunc = origDump }()
 
 	m, _ := testManager(t)

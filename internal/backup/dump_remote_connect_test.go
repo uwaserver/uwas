@@ -58,8 +58,8 @@ func readRecord(t *testing.T, path string) string {
 func TestDumpUsesRemoteConnectionSettings(t *testing.T) {
 	setRemoteDBEnv(t)
 	for name, run := range map[string]func() error{
-		"single database": func() error { _, err := dumpDatabaseReal("wp_site"); return err },
-		"all databases":   func() error { _, err := dumpAllDatabasesReal(); return err },
+		"single database": func() error { _, err := testDumpOne("wp_site"); return err },
+		"all databases":   func() error { _, err := testDumpAll(); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := fakeMySQLClient(t, "mysqldump")
@@ -85,7 +85,7 @@ func TestDumpUsesRemoteConnectionSettings(t *testing.T) {
 func TestImportUsesRemoteConnectionSettings(t *testing.T) {
 	setRemoteDBEnv(t)
 	rec := fakeMySQLClient(t, "mysql")
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
+	if err := testImport([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
 		t.Fatal(err)
 	}
 	got := readRecord(t, rec)
@@ -103,7 +103,7 @@ func TestDumpWithoutRemoteSettingsIsUnchanged(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	rec := fakeMySQLClient(t, "mysqldump")
-	if _, err := dumpDatabaseReal("wp_site"); err != nil {
+	if _, err := testDumpOne("wp_site"); err != nil {
 		t.Fatal(err)
 	}
 	got := readRecord(t, rec)

@@ -338,7 +338,8 @@ func (s *Server) domainHealthURL(dom config.Domain) (string, string, bool) {
 }
 
 func (s *Server) appDomainHealthURL(dom config.Domain) (string, string) {
-	if s.appsMgr == nil || len(dom.Proxy.Upstreams) == 0 {
+	// A site that is no longer a proxy keeps its upstreams in the file (F73575).
+	if s.appsMgr == nil || config.DomainType(dom.Type) != config.DomainTypeProxy || len(dom.Proxy.Upstreams) == 0 {
 		return "", ""
 	}
 	for _, upstream := range dom.Proxy.Upstreams {
@@ -346,7 +347,7 @@ func (s *Server) appDomainHealthURL(dom config.Domain) (string, string) {
 		if addr == "" || !strings.HasPrefix(strings.ToLower(addr), "apps://") {
 			continue
 		}
-		ref := strings.TrimPrefix(addr, "apps://")
+		ref := addr[len("apps://"):]
 		if idx := strings.IndexAny(ref, "/?#"); idx >= 0 {
 			ref = ref[:idx]
 		}

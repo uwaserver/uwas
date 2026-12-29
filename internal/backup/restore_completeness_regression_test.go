@@ -32,7 +32,7 @@ func fileText(path string) string {
 func noDBDump(t *testing.T) {
 	t.Helper()
 	orig := dumpAllDatabasesFunc
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, nil }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, nil })
 	t.Cleanup(func() { dumpAllDatabasesFunc = orig })
 }
 

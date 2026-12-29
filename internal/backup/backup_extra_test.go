@@ -37,9 +37,9 @@ func TestCreateBackupFullArchive(t *testing.T) {
 		dumpAllDatabasesFunc = oldAll
 		dockerDumpFn = oldDocker
 	}()
-	dumpAllDatabasesFunc = func() ([]byte, error) {
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) {
 		return []byte("-- native dump"), nil
-	}
+	})
 	SetDockerDumpFunc(func() (map[string][]byte, error) {
 		return map[string][]byte{
 			"app1": []byte("-- docker app1 dump"),
@@ -149,9 +149,9 @@ func tarEntryNames(t *testing.T, data []byte) []string {
 func TestCreateBackupDBDumpError(t *testing.T) {
 	old := dumpAllDatabasesFunc
 	defer func() { dumpAllDatabasesFunc = old }()
-	dumpAllDatabasesFunc = func() ([]byte, error) {
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) {
 		return nil, fmt.Errorf("mysql down")
-	}
+	})
 
 	m, mp := testManager(t)
 	tmpDir := t.TempDir()
@@ -404,9 +404,9 @@ func TestRestoreBackupWriteError(t *testing.T) {
 func TestRestoreBackupDBImportError(t *testing.T) {
 	old := importDatabaseDumpFunc
 	defer func() { importDatabaseDumpFunc = old }()
-	importDatabaseDumpFunc = func(data []byte, l *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func(data []byte, l *logger.Logger) error {
 		return fmt.Errorf("import boom")
-	}
+	})
 
 	m, _ := testManager(t)
 	mp := newMemoryProvider("mem")
@@ -431,10 +431,10 @@ func TestRestoreBackupDBDirEntry(t *testing.T) {
 	called := false
 	old := importDatabaseDumpFunc
 	defer func() { importDatabaseDumpFunc = old }()
-	importDatabaseDumpFunc = func(data []byte, l *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func(data []byte, l *logger.Logger) error {
 		called = true
 		return nil
-	}
+	})
 
 	m, _ := testManager(t)
 	mp := newMemoryProvider("mem")
@@ -584,9 +584,9 @@ func TestCreateBackupGuards(t *testing.T) {
 func TestCreateDomainBackupFullArchive(t *testing.T) {
 	old := dumpDatabaseFunc
 	defer func() { dumpDatabaseFunc = old }()
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		return []byte("-- dump " + dbName), nil
-	}
+	})
 
 	m, mp := testManager(t)
 	tmpDir := t.TempDir()
@@ -635,7 +635,7 @@ func TestCreateDomainBackupFullArchive(t *testing.T) {
 func TestArchiveAndUploadAddEntriesError(t *testing.T) {
 	mp := newMemoryProvider("mem")
 	ctx := context.Background()
-	_, err := archiveAndUpload(ctx, mp, "uwas-*.tar.gz", "x.tar.gz", func(tw *tar.Writer) error {
+	_, err := archiveAndUpload(ctx, mp, "", "x.tar.gz", func(tw *tar.Writer) error {
 		return fmt.Errorf("boom")
 	})
 	if err == nil || !strings.Contains(err.Error(), "boom") {
@@ -649,7 +649,7 @@ func TestArchiveAndUploadAddEntriesError(t *testing.T) {
 func TestArchiveAndUploadUploadError(t *testing.T) {
 	fp := &failingProvider{pname: "fail"}
 	ctx := context.Background()
-	_, err := archiveAndUpload(ctx, fp, "uwas-*.tar.gz", "x.tar.gz", func(tw *tar.Writer) error {
+	_, err := archiveAndUpload(ctx, fp, "", "x.tar.gz", func(tw *tar.Writer) error {
 		return nil
 	})
 	if err == nil || !strings.Contains(err.Error(), "upload backup") {
@@ -968,7 +968,7 @@ func TestDumpDatabaseRealWithFakeBin(t *testing.T) {
 	writeFakeBin(t, dir, "mysqldump", "-- dump output", 0)
 	prependPath(t, dir)
 
-	out, err := dumpDatabaseReal("validdb")
+	out, err := testDumpOne("validdb")
 	if err != nil {
 		t.Fatalf("dumpDatabaseReal: %v", err)
 	}
@@ -982,9 +982,9 @@ func TestDumpAllDatabasesRealWithFakeBin(t *testing.T) {
 	writeFakeBin(t, dir, "mysqldump", "-- all dbs", 0)
 	prependPath(t, dir)
 
-	out, err := dumpAllDatabasesReal()
+	out, err := testDumpAll()
 	if err != nil {
-		t.Fatalf("dumpAllDatabasesReal: %v", err)
+		t.Fatalf("testDumpAll: %v", err)
 	}
 	if string(out) != "-- all dbs" {
 		t.Errorf("output = %q", string(out))
@@ -996,7 +996,7 @@ func TestDumpAllDatabasesRealCmdError(t *testing.T) {
 	writeFakeBin(t, dir, "mysqldump", "boom", 1) // non-zero exit
 	prependPath(t, dir)
 
-	if _, err := dumpAllDatabasesReal(); err == nil {
+	if _, err := testDumpAll(); err == nil {
 		t.Fatal("expected command error from non-zero exit")
 	}
 }
@@ -1007,7 +1007,7 @@ func TestImportDatabaseDumpRealWithFakeBin(t *testing.T) {
 	prependPath(t, dir)
 
 	log := logger.New("error", "text")
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), log); err != nil {
+	if err := testImport([]byte("SELECT 1;"), log); err != nil {
 		t.Fatalf("importDatabaseDumpReal: %v", err)
 	}
 }
@@ -1018,7 +1018,7 @@ func TestImportDatabaseDumpRealCmdError(t *testing.T) {
 	prependPath(t, dir)
 
 	log := logger.New("error", "text")
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), log); err == nil {
+	if err := testImport([]byte("SELECT 1;"), log); err == nil {
 		t.Fatal("expected import error from non-zero exit")
 	}
 }

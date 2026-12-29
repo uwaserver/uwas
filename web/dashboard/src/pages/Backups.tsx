@@ -385,8 +385,9 @@ export default function Backups() {
       const skipped = res?.skipped ?? [];
       setRestoreTarget(null);
       showStatus({
-        ok: skipped.length === 0,
-        message: `Backup restored: ${restoreTarget.name}. A reload may be required for changes to take effect.` +
+        ok: skipped.length === 0 && !res?.reload_error,
+        message: `Backup restored: ${restoreTarget.name}.` +
+          (res?.reload_error ? ` The restored configuration was not loaded: ${res.reload_error}. Fix it and reload before you change anything here, or the old one is saved over it.` : '') +
           (skipped.length ? ` Not restored: ${skipped.join('; ')}.` : ''),
       });
       await load(false);

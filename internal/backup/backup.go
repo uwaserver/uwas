@@ -312,7 +312,8 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 	// fill the disk with old backups by keeping such a file (F73462).
 	var notes []string
 
-	size, err := archiveAndUpload(ctx, p, "uwas-backup-*.tar.gz", filename, func(tw *tar.Writer) error {
+	spoolDir := m.stagingDir()
+	size, err := archiveAndUpload(ctx, p, spoolDir, filename, func(tw *tar.Writer) error {
 		// Config file (top-level uwas.yaml).
 		if err := addFileToTar(tw, configPath, "config/"+filepath.Base(configPath)); err != nil {
 			return fmt.Errorf("add config to archive: %w", err)
@@ -354,7 +355,7 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 				continue
 			}
 			if info, err := os.Stat(root); err == nil && info.IsDir() {
-				if err := addDirToTarWith(tw, root, "sites/"+siteArchiveDir(siteBase, root), m.logger, noteSparse(&notes, root)); err != nil {
+				if err := addDirToTarWith(tw, root, "sites/"+siteArchiveDir(siteBase, root), m.logger, noteLeftOut(&notes, root)); err != nil {
 					m.logger.Warn("backup: failed to add domain root", "root", root, "error", err)
 					incomplete("the files of "+root+" are incomplete", err)
 				}
@@ -366,8 +367,11 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 
 		// MySQL/MariaDB native dump (best-effort, but never silent: a failed
 		// dump would otherwise produce a DB-less backup reported as success).
-		dbDump, dumpErr := dumpAllDatabases()
-		dumpErr = m.acceptReducedDump(dumpErr, &notes)
+		dbDump, dumpErr := newSpool(spoolDir)
+		if dumpErr == nil {
+			defer dbDump.discard()
+			dumpErr = m.acceptReducedDump(dumpAllDatabasesFunc(dbDump.File), &notes)
+		}
 		if dumpErr != nil {
 			m.logger.Warn("backup: database dump failed, backup will not contain databases", "error", dumpErr)
 			// No client installed is the files-only host. A client that ran and
@@ -377,20 +381,11 @@ func (m *BackupManager) CreateBackup(provider string) (*BackupInfo, error) {
 				incomplete("the MySQL/MariaDB databases are missing", dumpErr)
 			}
 		}
-		if dumpErr == nil && len(dbDump) > 0 {
-			hdr := &tar.Header{
-				Name:    "databases/native-all-databases.sql",
-				Size:    int64(len(dbDump)),
-				Mode:    0644,
-				ModTime: time.Now(),
-			}
+		if dumpErr == nil {
 			// A write failure here corrupts the whole tar stream (every later
 			// entry desyncs), so abort instead of shipping a truncated archive
 			// reported as success.
-			if err := tw.WriteHeader(hdr); err != nil {
-				return fmt.Errorf("write DB dump tar header: %w", err)
-			}
-			if _, err := tw.Write(dbDump); err != nil {
+			if err := dbDump.addToTar(tw, "databases/native-all-databases.sql"); err != nil {
 				return fmt.Errorf("write DB dump to tar: %w", err)
 			}
 		}
@@ -650,28 +645,30 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 		case hdr.Name == "databases/all-databases.sql" || hdr.Name == "databases/native-all-databases.sql":
 			// Import database dump via mysql
 			if hdr.Typeflag != tar.TypeDir {
-				const maxDumpSize = 2 << 30 // 2GB
-				remaining := maxTotalSize - totalRead
-				readLimit := min(maxDumpSize, remaining)
-				// Read one byte past the tighter of maxDumpSize and remaining
-				// total budget so an oversized dump is rejected before import
-				// rather than truncated or exceeding maxTotalSize (F72711).
-				data, readErr := io.ReadAll(io.LimitReader(tr, readLimit+1))
-				if readErr != nil {
-					return fmt.Errorf("read database dump from backup: %w", readErr)
+				// A dump has no size limit of its own: one over 2 GB was backed
+				// up but could never be restored (F73553). It is spooled, so a
+				// broken archive is noticed before anything is imported.
+				if hdr.Size > maxTotalSize-totalRead {
+					return fmt.Errorf("backup exceeds max total size limit (%d bytes); raise global.backup.max_total_size", maxTotalSize)
 				}
-				if int64(len(data)) > maxDumpSize {
-					return fmt.Errorf("database dump exceeds %d bytes; refusing to import a truncated dump", maxDumpSize)
+				dump, err := newSpool(m.stagingDir())
+				if err != nil {
+					return fmt.Errorf("restore database: %w", err)
 				}
-				totalRead += int64(len(data))
-				if totalRead > maxTotalSize {
-					return fmt.Errorf("backup exceeds max total size limit (%d bytes)", maxTotalSize)
+				defer dump.discard()
+				n, err := io.Copy(dump, tr)
+				totalRead += n
+				if err == nil {
+					_, err = dump.Seek(0, io.SeekStart)
 				}
-				if len(data) > 0 {
+				if err != nil {
+					return fmt.Errorf("read database dump from backup: %w", err)
+				}
+				if n > 0 {
 					// Nothing is read while the client works, however long it
 					// takes; the download is not stalled (F72924).
 					hold()
-					err := importDatabaseDump(data, m.logger)
+					err := importDatabaseDumpFunc(dump, m.logger)
 					touch()
 					if errors.Is(err, errNoImportClient) {
 						skip(hdr.Name + " (no MySQL/MariaDB client on this server)")
@@ -1451,11 +1448,6 @@ func writeTarFile(tw *tar.Writer, f *os.File, info fs.FileInfo, archiveName stri
 // It can be overridden in tests.
 var importDatabaseDumpFunc = importDatabaseDumpReal
 
-// importDatabaseDump imports a SQL dump via the mysql command.
-func importDatabaseDump(data []byte, log *logger.Logger) error {
-	return importDatabaseDumpFunc(data, log)
-}
-
 // mysqlConnectArgs builds the argument list for the mysql CLI based on
 // optional UWAS_DB_HOST / UWAS_DB_PORT environment variables. When unset
 // (the default in production), mysql uses its built-in Unix socket path —
@@ -1501,7 +1493,7 @@ func lookClient(mysqlName, mariadbName string) (string, error) {
 // errNoImportClient: the dump was not imported because this host has no client.
 var errNoImportClient = errors.New("no mysql or mariadb client")
 
-func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
+func importDatabaseDumpReal(data io.Reader, log *logger.Logger) error {
 	mysqlBin, err := lookClient("mysql", "mariadb")
 	if err != nil {
 		// Non-fatal: allow a files-only restore on a host without mysql.
@@ -1512,8 +1504,7 @@ func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
 	// cmd as root, so a tampered archive in remote storage became a shell.
 	cmd := exec.Command(mysqlBin, append([]string{"--binary-mode"}, mysqlConnectArgs()...)...)
 	cmd.Env = mysqlConnectEnv()
-	// bytes.NewReader: a dump can be gigabytes; string(data) copied it whole (F2410).
-	cmd.Stdin = bytes.NewReader(data)
+	cmd.Stdin = data // never held in memory: a dump can be gigabytes (F2410, F73552)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		log.Error("backup restore: mysql import failed", "error", err, "output", string(out))
@@ -1522,12 +1513,19 @@ func importDatabaseDumpReal(data []byte, log *logger.Logger) error {
 		}
 		return fmt.Errorf("mysql import failed: %w", err)
 	}
-	log.Info("backup restore: database imported", "size", len(data))
+	log.Info("backup restore: database imported")
 	return nil
 }
 
 // CreateDomainBackup creates a backup of a single domain (web root + domain config + DB).
 func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider string) (*BackupInfo, error) {
+	return m.CreateDomainBackupFrom(domain, webRoot, "", dbName, provider)
+}
+
+// CreateDomainBackupFrom is CreateDomainBackup for a site whose database is in
+// the UWAS database container of that name; "" is this machine's server
+// (F73550).
+func (m *BackupManager) CreateDomainBackupFrom(domain, webRoot, container, dbName, provider string) (*BackupInfo, error) {
 	p := m.provider(provider)
 	if p == nil {
 		return nil, requestErrorf("unknown backup provider %q", provider)
@@ -1549,10 +1547,11 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 	ctx := context.Background() // bounded by progress inside archiveAndUpload (F9810)
 	var notes []string          // what the backup does not hold (F73462)
 
-	size, err := archiveAndUpload(ctx, p, "uwas-domain-backup-*.tar.gz", filename, func(tw *tar.Writer) error {
+	spoolDir := m.stagingDir()
+	size, err := archiveAndUpload(ctx, p, spoolDir, filename, func(tw *tar.Writer) error {
 		if webRoot != "" {
 			if info, statErr := os.Stat(webRoot); statErr == nil && info.IsDir() {
-				if err := addDirToTarWith(tw, webRoot, "site", m.logger, noteSparse(&notes, webRoot)); err != nil {
+				if err := addDirToTarWith(tw, webRoot, "site", m.logger, noteLeftOut(&notes, webRoot)); err != nil {
 					return fmt.Errorf("archive web root: %w", err)
 				}
 			} else if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
@@ -1583,24 +1582,19 @@ func (m *BackupManager) CreateDomainBackup(domain, webRoot, dbName, provider str
 			}
 		}
 		if dbName != "" {
-			dump, dumpErr := dumpDatabase(dbName)
-			if dumpErr = m.acceptReducedDump(dumpErr, &notes); dumpErr != nil {
+			dump, err := newSpool(spoolDir)
+			if err != nil {
+				return fmt.Errorf("database dump for %s: %w", dbName, err)
+			}
+			defer dump.discard()
+			if dumpErr := m.acceptReducedDump(dumpSiteDatabase(container, dbName, dump.File), &notes); dumpErr != nil {
 				// Surface the failure: a DB-less archive would be presented
 				// as a complete backup (same no-silent-drop rule as
 				// RestoreBackup's skipped entries).
 				return fmt.Errorf("database dump for %s: %w", dbName, dumpErr)
 			}
-			if len(dump) > 0 {
-				hdr := &tar.Header{
-					Name: "database/" + dbName + ".sql", Size: int64(len(dump)),
-					Mode: 0644, ModTime: time.Now(),
-				}
-				if err := tw.WriteHeader(hdr); err != nil {
-					return fmt.Errorf("write database tar header: %w", err)
-				}
-				if _, wErr := tw.Write(dump); wErr != nil {
-					return fmt.Errorf("write database dump to tar: %w", wErr)
-				}
+			if err := dump.addToTar(tw, "database/"+dbName+".sql"); err != nil {
+				return fmt.Errorf("write database dump to tar: %w", err)
 			}
 		}
 		return nil
@@ -1629,24 +1623,33 @@ func backupNameLabel(host string) string {
 // It can be overridden in tests.
 var dumpDatabaseFunc = dumpDatabaseReal
 
-// dumpDatabase dumps a single MySQL database.
-func dumpDatabase(dbName string) ([]byte, error) {
-	return dumpDatabaseFunc(dbName)
+// dumpSiteDatabase writes the dump of a site's database to out: from this
+// machine's server, or from the UWAS database container named.
+func dumpSiteDatabase(container, dbName string, out *os.File) error {
+	if container == "" {
+		return dumpDatabaseFunc(dbName, out)
+	}
+	dump, err := database.DockerDBExport(container, dbName)
+	if err != nil {
+		return err
+	}
+	_, err = out.WriteString(dump)
+	return err
 }
 
-func dumpDatabaseReal(dbName string) ([]byte, error) {
+func dumpDatabaseReal(dbName string, out *os.File) error {
 	if !database.ValidDBIdentifier(dbName) {
-		return nil, fmt.Errorf("invalid database name %q", dbName)
+		return fmt.Errorf("invalid database name %q", dbName)
 	}
 	mysqldump, err := lookClient("mysqldump", "mariadb-dump")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// The same UWAS_DB_* settings the restore honours: without them a remote or
 	// containerized database is never dumped (F39600).
 	// Routines and events are left out of a dump unless asked for (F72921).
 	args := append(mysqlConnectArgs(), "--single-transaction", "--quick")
-	return runDump(mysqldump, args, []string{"--routines", "--events"}, "stored routines, events", dbName)
+	return runDump(out, mysqldump, args, []string{"--routines", "--events"}, "stored routines, events", dbName)
 }
 
 // reducedDumpError comes with a usable dump that lacks what missing names.
@@ -1671,11 +1674,26 @@ func (e *reducedDumpError) Unwrap() error { return e.cause }
 // them: a database without its routines beats a backup without the database
 // (F72921). The dump then comes with a *reducedDumpError. If the retry fails
 // too, the first error is returned. Each attempt has its own output.
-func runDump(bin string, args, extra []string, missing string, tail ...string) ([]byte, error) {
-	run := func(opts ...[]string) ([]byte, error) {
+func runDump(out *os.File, bin string, args, extra []string, missing string, tail ...string) error {
+	run := func(opts ...[]string) error {
+		// Each attempt starts over.
+		if _, err := out.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if err := out.Truncate(0); err != nil {
+			return err
+		}
 		cmd := exec.Command(bin, slices.Concat(opts...)...)
 		cmd.Env = mysqlConnectEnv() // F39600
-		return cmd.Output()
+		cmd.Stdout = out            // not through memory: a database can outgrow it (F73552)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			ee.Stderr = stderr.Bytes()
+		}
+		return err
 	}
 	// The client's own message is the reason; the exit status is not (F73243).
 	withReason := func(err error) error {
@@ -1685,15 +1703,14 @@ func runDump(bin string, args, extra []string, missing string, tail ...string) (
 		}
 		return err
 	}
-	out, err := run(args, extra, tail)
+	err := run(args, extra, tail)
 	if err == nil {
-		return out, nil
+		return nil
 	}
-	out, retryErr := run(args, tail)
-	if retryErr != nil {
-		return nil, withReason(err)
+	if retryErr := run(args, tail); retryErr != nil {
+		return withReason(err)
 	}
-	return out, &reducedDumpError{missing: missing, cause: err}
+	return &reducedDumpError{missing: missing, cause: err}
 }
 
 // acceptReducedDump logs and notes what a reduced dump lacks and clears its
@@ -1723,22 +1740,16 @@ func SetDockerDumpFunc(fn func() (map[string][]byte, error)) {
 	dockerDumpFn = fn
 }
 
-// dumpAllDatabases runs mysqldump --all-databases and returns the SQL dump.
-// Returns nil if mysqldump is not available or MySQL is not running.
-func dumpAllDatabases() ([]byte, error) {
-	return dumpAllDatabasesFunc()
-}
-
-func dumpAllDatabasesReal() ([]byte, error) {
+func dumpAllDatabasesReal(out *os.File) error {
 	mysqldump, err := lookClient("mysqldump", "mariadb-dump")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// Routines and events as in dumpDatabaseReal. The dump holds the grant
 	// tables, which the server it is restored to reads again only after FLUSH
 	// PRIVILEGES: until then the sites' accounts do not exist there (F72922).
 	args := append(mysqlConnectArgs(), "--all-databases", "--single-transaction", "--quick", "--lock-tables=false")
-	return runDump(mysqldump, args, []string{"--routines", "--events", "--flush-privileges"},
+	return runDump(out, mysqldump, args, []string{"--routines", "--events", "--flush-privileges"},
 		"stored routines, events, FLUSH PRIVILEGES")
 }
 
@@ -1758,23 +1769,58 @@ func addDirToTar(tw *tar.Writer, srcDir, archivePrefix string) error {
 	return addDirToTarWith(tw, srcDir, archivePrefix, nil, nil)
 }
 
-// noteSparse returns a callback for addDirToTarWith that notes the skipped
-// sparse files of root.
-func noteSparse(notes *[]string, root string) func(string) {
-	n := 0
-	return func(rel string) {
-		if n++; n == maxSkippedNamed {
-			rel = "and more (see the log)"
-		} else if n > maxSkippedNamed {
-			return
-		}
-		*notes = append(*notes, "mostly empty file left out of "+root+": "+rel)
+// leftOut collects what a walk of one root did not archive: mostly empty files
+// by path, links as one note.
+type leftOut struct {
+	notes *[]string
+	root  string
+	files int
+	links []string // the first few
+	nLink int
+}
+
+func noteLeftOut(notes *[]string, root string) *leftOut { return &leftOut{notes: notes, root: root} }
+
+func (l *leftOut) sparse(rel string) {
+	if l.files++; l.files == maxSkippedNamed {
+		rel = "and more (see the log)"
+	} else if l.files > maxSkippedNamed {
+		return
+	}
+	*l.notes = append(*l.notes, "mostly empty file left out of "+l.root+": "+rel)
+}
+
+// link records a symbolic link. A restored site lacks them, and nothing said so
+// (F73557). node_modules holds a link per command, which npm makes again.
+func (l *leftOut) link(rel, target string) {
+	if slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "node_modules") {
+		return
+	}
+	if l.nLink++; l.nLink <= maxNamedLinks {
+		l.links = append(l.links, rel+" -> "+target)
 	}
 }
 
+func (l *leftOut) done() {
+	if l.nLink == 0 {
+		return
+	}
+	names := strings.Join(l.links, ", ")
+	if more := l.nLink - len(l.links); more > 0 {
+		names += fmt.Sprintf(" and %d more", more)
+	}
+	*l.notes = append(*l.notes, "links are not backed up, recreate them after a restore of "+l.root+": "+names)
+}
+
+// maxNamedLinks bounds the links a backup names per root.
+const maxNamedLinks = 5
+
 // addDirToTarWith is addDirToTar reporting skipped sparse files to log and
-// their paths below srcDir to skipped.
-func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.Logger, skipped func(rel string)) error {
+// their paths below srcDir, with the links it meets, to skipped.
+func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.Logger, skipped *leftOut) error {
+	if skipped != nil {
+		defer skipped.done()
+	}
 	sparseBudget := sparseApparentBudget
 	// WalkDir visits a symlinked root as a lone symlink entry, which the
 	// skip below would drop: a root on a second volume (linked into place)
@@ -1803,8 +1849,11 @@ func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.L
 
 		// Skip symlinks (files and directories) to prevent archiving outside the web root.
 		if d.Type()&fs.ModeSymlink != 0 {
-			if d.IsDir() {
-				return filepath.SkipDir
+			if skipped != nil {
+				if rel, err := filepath.Rel(srcDir, path); err == nil {
+					target, _ := os.Readlink(path)
+					skipped.link(rel, target)
+				}
 			}
 			return nil
 		}
@@ -1850,7 +1899,7 @@ func addDirToTarWith(tw *tar.Writer, srcDir, archivePrefix string, log *logger.L
 						"path", path, "apparent_bytes", info.Size(), "allocated_bytes", alloc)
 				}
 				if skipped != nil {
-					skipped(rel)
+					skipped.sparse(rel)
 				}
 				return nil
 			}
@@ -2067,17 +2116,19 @@ func (m *BackupManager) ScheduleDetail() ScheduleDetail {
 // temp, open gzip+tar, write entries, close, open for upload, upload,
 // cleanup" boilerplate. Refs: refactor.md A25.
 //
+// dir is where the archive is built, "" for the system's temp directory.
+//
 // addEntries is the only per-backup callback; the helper does not
 // inspect what gets written. If addEntries returns an error the upload
 // is skipped and the original error propagates.
 func archiveAndUpload(
 	ctx context.Context,
 	provider StorageProvider,
-	tempPrefix string,
+	dir string,
 	filename string,
 	addEntries func(tw *tar.Writer) error,
 ) (size int64, err error) {
-	tmpFile, err := os.CreateTemp("", tempPrefix)
+	tmpFile, err := os.CreateTemp(dir, stagingPattern)
 	if err != nil {
 		return 0, fmt.Errorf("create temp file: %w", err)
 	}
@@ -2126,6 +2177,14 @@ func archiveAndUpload(
 		return 0, fmt.Errorf("stat backup file: %w", err)
 	}
 	size = stat.Size()
+
+	if local, ok := provider.(*LocalProvider); ok && dir != "" && filepath.Clean(dir) == filepath.Clean(local.dir) {
+		// Built where it belongs: a second copy would need its space twice.
+		if err := local.publish(tmpPath, filename); err != nil {
+			return 0, fmt.Errorf("upload backup: %w", err)
+		}
+		return size, nil
+	}
 
 	f, err := os.Open(tmpPath)
 	if err != nil {

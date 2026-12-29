@@ -87,7 +87,7 @@ var (
 	// execLookPathFn allows tests to intercept exec.LookPath calls.
 	execLookPathFn = exec.LookPath
 	// tempDirFn allows tests to override the temp directory.
-	tempDirFn = os.TempDir
+	tempDirFn = LargeTempDir
 )
 
 // Migrate performs a full site migration from a remote server.
@@ -358,15 +358,15 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 	}
 
 	// Dump via SSH
-	remoteDump := func(extra ...string) ([]byte, error) {
+	remoteDump := func(extra ...string) *exec.Cmd {
 		dumpCmd := buildMysqldumpCmd(dbHost, req.DBUser, req.DBPass, req.DBName, extra...)
 		sshArgs := buildSSHArgs(req.SourcePort, req.SSHKey, req.SourceHost, dumpCmd)
 		if req.SSHPass != "" && req.SSHKey == "" {
 			cmd := execCommandFn("sshpass", append([]string{"-e", "ssh"}, sshArgs...)...)
 			cmd.Env = append(os.Environ(), "SSHPASS="+req.SSHPass)
-			return cmd.Output()
+			return cmd
 		}
-		return execCommandFn("ssh", sshArgs...).Output()
+		return execCommandFn("ssh", sshArgs...)
 	}
 
 	// Unique temp file via CreateTemp — a name built from only (DBName, unix
@@ -379,22 +379,18 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 	// directory-separated DBName would create an unintended subdirectory in the
 	// temp tree. Stripping to alphanum only keeps the prefix tidy and defends
 	// against any future caller that bypasses the identifier check.
-	safePrefix := "uwas-migrate-" + safeMigratePrefix(req.DBName)
-	dumpF, err := os.CreateTemp(tempDirFn(), safePrefix+"-*.sql")
+	dump, err := newDumpFile(req.DBName)
 	if err != nil {
 		log.WriteString(fmt.Sprintf("write dump file: %s\n", err))
 		return "error: write failed"
 	}
-	dumpFile := dumpF.Name()
-	_ = dumpF.Close()
-	defer os.Remove(dumpFile)
+	defer dump.discard()
 
 	// Routines and events are left out of a dump unless asked for. A site's
 	// account often may not read them; then the tables alone are copied (F73041).
-	dump, err := remoteDump("--routines", "--events")
-	if err != nil {
+	if err = dump.fill(remoteDump("--routines", "--events")); err != nil {
 		fullErr := err
-		if dump, err = remoteDump(); err == nil {
+		if err = dump.fill(remoteDump()); err == nil {
 			log.WriteString(fmt.Sprintf("WARNING: stored routines and events are not copied: %s\n", dumpErrorText(fullErr)))
 		}
 	}
@@ -403,11 +399,7 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 		return "error: dump failed"
 	}
 
-	if err := os.WriteFile(dumpFile, dump, 0600); err != nil {
-		log.WriteString(fmt.Sprintf("write dump: %s\n", err))
-		return "error: write failed"
-	}
-	log.WriteString(fmt.Sprintf("Database dump: %d bytes\n", len(dump)))
+	log.WriteString(fmt.Sprintf("Database dump: %d bytes\n", dump.size()))
 
 	// Create local database
 	log.WriteString("Creating local database...\n")
@@ -474,13 +466,7 @@ func migrateDBReal(req MigrateRequest, log *strings.Builder) string {
 		// --binary-mode: the dump comes from the remote host, and the client
 		// would otherwise run "\! cmd" / "system cmd" lines in it as root.
 		importCmd := execCommandFn(bin, "--binary-mode", "-u", "root", req.DBName)
-		dump, err := os.Open(dumpFile)
-		if err != nil {
-			log.WriteString(fmt.Sprintf("import error: cannot open dump %s: %s\n", dumpFile, err))
-			return "error: import failed"
-		}
-		defer dump.Close()
-		importCmd.Stdin = dump
+		importCmd.Stdin = dump.File
 		if out, err := importCmd.CombinedOutput(); err != nil {
 			log.WriteString(fmt.Sprintf("import error: %s — %s\n", err, string(out)))
 			return "error: import failed"
@@ -538,6 +524,11 @@ func migrateRootCount(bin, query string) (string, error) {
 
 // updateWPConfigDB updates database credentials in wp-config.php.
 func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder) error {
+	return updateWPConfigDBHost(path, dbName, dbUser, dbPass, "localhost", log)
+}
+
+// updateWPConfigDBHost is updateWPConfigDB for a database server at dbHost.
+func updateWPConfigDBHost(path, dbName, dbUser, dbPass, dbHost string, log *strings.Builder) error {
 	data, err := readWPConfigNoFollow(path)
 	if err != nil {
 		if isSymlink(path) {
@@ -557,7 +548,7 @@ func updateWPConfigDB(path, dbName, dbUser, dbPass string, log *strings.Builder)
 		{"DB_NAME", dbName},
 		{"DB_USER", dbUser},
 		{"DB_PASSWORD", dbPass},
-		{"DB_HOST", "localhost"},
+		{"DB_HOST", dbHost},
 	} {
 		escapedVal := strings.ReplaceAll(kv[1], "\\", "\\\\")
 		escapedVal = strings.ReplaceAll(escapedVal, "'", "\\'")

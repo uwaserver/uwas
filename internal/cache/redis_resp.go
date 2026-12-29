@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,9 @@ type respClient struct {
 
 // ErrRedisNotFound is returned by Get when the key has no value.
 var ErrRedisNotFound = errors.New("redis: key not found")
+
+// errRedisWrongType is Redis refusing to read a key that is not a string.
+var errRedisWrongType = errors.New("redis: key holds another type of value")
 
 // dialTimeout is short — cache backend should never block request handling.
 const (
@@ -241,6 +245,9 @@ func readReply(r *bufio.Reader) (any, error) {
 	case '+':
 		return string(line[1:]), nil
 	case '-':
+		if strings.HasPrefix(string(line[1:]), "WRONGTYPE") {
+			return nil, errRedisWrongType
+		}
 		return nil, fmt.Errorf("redis: %s", string(line[1:]))
 	case ':':
 		n, err := strconv.ParseInt(string(line[1:]), 10, 64)

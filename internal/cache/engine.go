@@ -278,22 +278,32 @@ func (e *Engine) PurgeKey(key string) {
 	}
 }
 
-// PurgeByTag removes entries matching tags from L1, L2, and L3.
+// PurgeByTag is PurgeTags for callers that cannot act on a failure; it is logged.
 func (e *Engine) PurgeByTag(tags ...string) int {
+	count, _ := e.PurgeTags(tags...)
+	return count
+}
+
+// PurgeTags removes entries matching tags from L1, L2, and L3 and returns how
+// many L1 and L2 held. The error says that Redis may still hold, and go on
+// serving, some of them (F73531).
+func (e *Engine) PurgeTags(tags ...string) (int, error) {
 	e.beginPurge()
 	defer e.endPurge()
 	count := e.memory.PurgeByTag(tags...)
 	if e.disk != nil {
 		count += e.disk.PurgeByTag(tags...)
 	}
+	var redisErr error
 	if e.redis != nil {
 		for _, tag := range tags {
 			if err := e.redis.PurgeByTag(tag); err != nil {
 				e.logger.Warn("redis PurgeByTag failed", "tag", tag, "error", err)
+				redisErr = fmt.Errorf("redis cache: %w", err)
 			}
 		}
 	}
-	return count
+	return count, redisErr
 }
 
 // PurgeAll clears all caches. A tier that fails does not keep the others from

@@ -41,8 +41,8 @@ func TestDumpFindsMariaDBClient(t *testing.T) {
 	}
 	onlyClients(t, "mariadb-dump")
 	for name, run := range map[string]func() ([]byte, error){
-		"single": func() ([]byte, error) { return dumpDatabaseReal("wp_site") },
-		"all":    dumpAllDatabasesReal,
+		"single": func() ([]byte, error) { return testDumpOne("wp_site") },
+		"all":    testDumpAll,
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := run()
@@ -69,7 +69,7 @@ func TestRestoreFindsMariaDBClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
+	if err := testImport([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -84,7 +84,7 @@ func TestMySQLNamedClientsStillUsed(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	onlyClients(t, "mysqldump")
-	if out, err := dumpDatabaseReal("wp_site"); err != nil || !strings.Contains(string(out), "SELECT 1") {
+	if out, err := testDumpOne("wp_site"); err != nil || !strings.Contains(string(out), "SELECT 1") {
 		t.Fatalf("control: mysqldump not used: out=%q err=%v", out, err)
 	}
 }
@@ -94,12 +94,12 @@ func TestNoClientStillReportsError(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	t.Setenv("PATH", t.TempDir())
-	if _, err := dumpAllDatabasesReal(); err == nil {
+	if _, err := testDumpAll(); err == nil {
 		t.Fatal("control: dump with no client installed must fail")
 	}
 	// A files-only restore on a host without a client stays non-fatal: the
 	// restore only names the dump as skipped on this error (F73312).
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); !errors.Is(err, errNoImportClient) {
+	if err := testImport([]byte("SELECT 1;"), logger.New("error", "text")); !errors.Is(err, errNoImportClient) {
 		t.Fatalf("control: restore without a client must stay non-fatal, got %v", err)
 	}
 }

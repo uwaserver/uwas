@@ -97,7 +97,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'global.acme.email', label: 'Email', type: 'text', placeholder: 'admin@example.com' },
       { key: 'global.acme.ca_url', label: 'CA URL', type: 'text', placeholder: 'https://acme-v02.api.letsencrypt.org/directory' },
       { key: 'global.acme.storage', label: 'Storage Path', type: 'text', placeholder: '/var/lib/uwas/certs' },
-      { key: 'global.acme.dns_provider', label: 'DNS Provider', type: 'text', placeholder: 'cloudflare' },
+      { key: 'global.acme.dns_provider', label: 'DNS Provider', type: 'text', placeholder: 'cloudflare', help: 'cloudflare, digitalocean, hetzner or route53. Needed for wildcard certificates and the DNS page.' },
       { key: 'global.acme.on_demand', label: 'On Demand', type: 'toggle' },
       { key: 'global.acme.on_demand_ask', label: 'On Demand Ask URL', type: 'text', placeholder: 'https://example.com/check' },
     ],

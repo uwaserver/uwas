@@ -138,7 +138,8 @@ func (r *RedisCache) PurgeByTag(tag string) error {
 	for _, k := range keys {
 		data, err := r.client.Get(ctx, k) // k is already prefixed
 		if err != nil {
-			if errors.Is(err, ErrRedisNotFound) {
+			// A key of another type is another program's, not a cached page (F73530).
+			if errors.Is(err, ErrRedisNotFound) || errors.Is(err, errRedisWrongType) {
 				continue
 			}
 			return err

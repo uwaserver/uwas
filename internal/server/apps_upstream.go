@@ -33,11 +33,11 @@ import (
 // when a standalone app changes state, but config-reload covers the
 // common cases.
 func (s *Server) resolveAppsUpstream(addr string) string {
-	const prefix = "apps://"
-	if !strings.HasPrefix(addr, prefix) {
+	// The validator accepts the scheme in any case (F73572).
+	scheme, target, ok := strings.Cut(strings.TrimSpace(addr), "://")
+	if !ok || !strings.EqualFold(scheme, "apps") {
 		return addr
 	}
-	target := strings.TrimPrefix(addr, prefix)
 	// Strip any trailing path/query — `apps://name/foo?bar=1` is a
 	// future hook for path-specific routing, but today we only honor
 	// the name part and the proxy preserves the incoming request URI.
@@ -122,14 +122,25 @@ func (s *Server) startRegisteredApps() <-chan struct{} {
 	if s.appsMgr == nil {
 		return nil
 	}
+	s.appsMgr.SetOnPortChange(s.resolveAppPools)
 	if !s.appsToStart() {
 		s.resolveAppPools()
 		return nil
 	}
+	return s.startAppsBounded()
+}
+
+// startAppsBounded starts the apps in the background and waits for them, but no
+// longer than appsStartWait. The returned channel is closed when all are done.
+func (s *Server) startAppsBounded() <-chan struct{} {
 	done := make(chan struct{})
+	s.appStartsMu.Lock()
+	s.appStarts = append(slices.DeleteFunc(s.appStarts, func(d <-chan struct{}) bool { return !inFlight(d) }), done)
+	s.appStartsMu.Unlock()
 	s.logger.SafeGo("apps.start", func() {
 		defer close(done)
-		s.startAppsAndResolve()
+		s.appsMgr.StartAll()
+		s.resolveAppPools()
 	})
 	wait := time.NewTimer(appsStartWait)
 	defer wait.Stop()
@@ -146,44 +157,57 @@ func (s *Server) startRegisteredApps() <-chan struct{} {
 // that tests can shorten it.
 var appsStartWait = 15 * time.Second
 
-// stopApps stops every app, including those startRegisteredApps is still
+// stopApps stops every app, including those a boot or a reload is still
 // starting: an app whose start ends after the first StopAll would outlive the
 // server and keep its port, as in F57000.
 func (s *Server) stopApps() {
 	s.appsMgr.StopAll()
-	if s.appsStarted == nil {
+	s.appStartsMu.Lock()
+	starts := slices.Clone(s.appStarts)
+	s.appStartsMu.Unlock()
+	if !slices.ContainsFunc(starts, inFlight) {
 		return
-	}
-	select {
-	case <-s.appsStarted:
-		return
-	default:
 	}
 	wait := time.NewTimer(appsStopWait)
 	defer wait.Stop()
-	select {
-	case <-s.appsStarted:
-	case <-wait.C:
-		s.logger.Warn("an app start did not end before the shutdown", "waited", appsStopWait)
+	for _, done := range starts {
+		select {
+		case <-done:
+			continue
+		case <-wait.C:
+			s.logger.Warn("an app start did not end before the shutdown", "waited", appsStopWait)
+		}
+		break
 	}
 	s.appsMgr.StopAll()
+}
+
+// inFlight reports whether done is still open.
+func inFlight(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return false
+	default:
+		return true
+	}
 }
 
 // appsStopWait bounds how long a shutdown waits for app starts in flight.
 const appsStopWait = 10 * time.Second
 
 // startAppsAndResolve starts every enabled app that is not running, if there is
-// one, and rebuilds the proxy pools, which route to it only from then on.
+// one, and rebuilds the proxy pools, which route to it only from then on. A
+// reload calls it: one that an image build held up answered the panel's save
+// only minutes later, or not at all (F73577).
 func (s *Server) startAppsAndResolve() {
 	if !s.appsToStart() {
 		return
 	}
-	s.appsMgr.StartAll()
-	s.resolveAppPools()
+	s.startAppsBounded()
 }
 
 func (s *Server) appsToStart() bool {
-	return slices.ContainsFunc(s.appsMgr.Instances(), func(i apps.Instance) bool { return !i.Running && !i.Disabled })
+	return slices.ContainsFunc(s.appsMgr.Instances(), func(i apps.Instance) bool { return !i.Running && !i.Starting && !i.Disabled })
 }
 
 // resolveAppPools rebuilds the proxy pools from the live configuration.

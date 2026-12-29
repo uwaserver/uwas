@@ -209,7 +209,7 @@ export default function DNS() {
       if (selectedRef.current !== selectedDomain) return;
       await handleLoadRecords(); // clears the message, so it is set after
       if (selectedRef.current !== selectedDomain) return;
-      setSyncMsg(`A record synced to ${data.ip}`);
+      setSyncMsg(`${data.type ?? 'A'} record synced to ${data.ip}`);
       setSyncOthers(data.other_records ?? []);
     } catch (e) {
       if (selectedRef.current !== selectedDomain) return;
@@ -562,7 +562,7 @@ export default function DNS() {
           )}
           {syncMsg && syncOthers.length > 0 && (
             <div className="mb-4 rounded-md bg-amber-500/10 px-4 py-2.5 text-sm text-amber-400">
-              {`This name also has A records for ${syncOthers.join(', ')}. Part of its visitors go there: delete them below unless that is intended.`}
+              {`This name also has ${syncMsg.split(' ')[0]} records for ${syncOthers.join(', ')}. Part of its visitors go there: delete them below unless that is intended.`}
             </div>
           )}
 

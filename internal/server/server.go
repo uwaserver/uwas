@@ -225,8 +225,11 @@ type Server struct {
 	// /etc/uwas/apps.d/<name>.yaml; domains reach them via reverse
 	// proxy with `apps://<name>` upstreams.
 	appsMgr *apps.Manager
-	// appsStarted is closed when the app starts of Start are done (F73501).
-	appsStarted <-chan struct{}
+	// appStarts has a channel for every round of app starts, of the boot or of a
+	// reload, that may still be in flight; it is closed when the round is done
+	// (F73501, F73525).
+	appStartsMu sync.Mutex
+	appStarts   []<-chan struct{}
 
 	// cfgLock/persistLock are the admin API's config locks when it is
 	// enabled. Admin and server mutate the same *config.Config, so both must
@@ -1147,7 +1150,7 @@ func (s *Server) Start() error {
 	// Start every registered app from /etc/uwas/apps.d/, then re-resolve
 	// the proxy pools that reference them. A slow app does not hold this up
 	// for long (F73501).
-	s.appsStarted = s.startRegisteredApps()
+	s.startRegisteredApps()
 
 	s.tlsMgr.AllowSelfSigned = true
 	s.tlsMgr.LoadExistingCerts()

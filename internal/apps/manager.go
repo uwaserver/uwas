@@ -61,6 +61,13 @@ type process struct {
 	stopCh    chan struct{}
 	stopped   bool // set by stopLocked; guards close(stopCh) and aborts in-flight restarts
 
+	// starting is the stopCh of the run whose start is in progress, nil when
+	// none is. Building or pulling an image takes minutes (F73573).
+	starting <-chan struct{}
+	// containerMu is held while a start replaces the app's container, whose
+	// name only one can have.
+	containerMu sync.Mutex
+
 	// Crashloop tracking: exponential backoff escalates with each
 	// quick-succession crash so a permanently broken app doesn't
 	// hammer the host at 2s intervals forever. The window resets
@@ -117,6 +124,7 @@ type Instance struct {
 	WorkDir   string            `json:"work_dir,omitempty"`
 	PID       int               `json:"pid,omitempty"`
 	Running   bool              `json:"running"`
+	Starting  bool              `json:"starting,omitempty"` // a start is in progress
 	Disabled  bool              `json:"disabled,omitempty"`
 	Uptime    string            `json:"uptime,omitempty"`
 	StartedAt *time.Time        `json:"started_at,omitempty"`
@@ -170,6 +178,16 @@ type Manager struct {
 	procs    map[string]*process // name → in-memory state
 	nextPort int
 	logger   *logger.Logger
+
+	onPortChange func()
+}
+
+// SetOnPortChange sets what is called, without m's lock, after an app announced
+// another port than the assigned one. Set it before starting apps.
+func (m *Manager) SetOnPortChange(fn func()) {
+	m.mu.Lock()
+	m.onPortChange = fn
+	m.mu.Unlock()
 }
 
 // NewManager constructs a manager backed by the given store. Pass a
@@ -462,7 +480,9 @@ func (m *Manager) Start(name string) error {
 	p.stopped = false
 	stopCh := make(chan struct{})
 	p.stopCh = stopCh
+	p.starting = stopCh
 	m.mu.Unlock()
+	defer m.startEnded(p, stopCh)
 
 	if p.runtimeKind != RuntimeCustom {
 		if err := m.ensureStartPortAvailable(p); err != nil {
@@ -475,6 +495,19 @@ func (m *Manager) Start(name string) error {
 	}
 	return m.startNative(p, stopCh)
 }
+
+// startEnded clears the mark of the start that belongs to stopCh.
+func (m *Manager) startEnded(p *process, stopCh <-chan struct{}) {
+	m.mu.Lock()
+	if p.starting == stopCh {
+		p.starting = nil
+	}
+	m.mu.Unlock()
+}
+
+// isStarting reports whether a start of p is in progress that nothing stopped.
+// Caller holds m.mu.
+func isStarting(p *process) bool { return p.starting != nil && !p.stopped }
 
 // Stop terminates the app's process. Closes stopCh so the monitor
 // goroutine doesn't auto-restart.
@@ -630,7 +663,9 @@ func (m *Manager) StartAll() {
 		if p.app != nil && p.app.Disabled {
 			continue
 		}
-		if m.isRunning(p) {
+		// Started again, an app whose image is still being pulled lost its
+		// container to the first start and stayed down (F73573).
+		if m.isRunning(p) || isStarting(p) {
 			continue
 		}
 		names = append(names, n)
@@ -717,6 +752,7 @@ func (m *Manager) instanceFromProcess(p *process) Instance {
 		Ports:           exposedPortsForProcess(p),
 		WorkDir:         p.workDir,
 		Env:             env,
+		Starting:        isStarting(p),
 		CrashloopGaveUp: p.crashloopGave,
 		RestartCount:    p.restartCount,
 	}
@@ -985,21 +1021,34 @@ func readRuntimePortFile(path string) (int, bool) {
 }
 
 func (m *Manager) adoptDiscoveredPort(p *process, port int) error {
+	changed, err := m.adoptPort(p, port)
+	if changed {
+		m.mu.RLock()
+		notify := m.onPortChange
+		m.mu.RUnlock()
+		if notify != nil {
+			notify()
+		}
+	}
+	return err
+}
+
+func (m *Manager) adoptPort(p *process, port int) (changed bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if p == nil {
-		return fmt.Errorf("apps: discovered port %d but process is gone", port)
+		return false, fmt.Errorf("apps: discovered port %d but process is gone", port)
 	}
 	if m.procs[p.name] != p {
-		return fmt.Errorf("apps: %s discovered port %d but process was replaced or removed", p.name, port)
+		return false, fmt.Errorf("apps: %s discovered port %d but process was replaced or removed", p.name, port)
 	}
 	if p.port == port {
-		return nil
+		return false, nil
 	}
 	for _, other := range m.procs {
 		if other != p && processExposesPort(other, port) {
-			return fmt.Errorf("apps: %s discovered port %d but it is already owned by app %s", p.name, port, other.name)
+			return false, fmt.Errorf("apps: %s discovered port %d but it is already owned by app %s", p.name, port, other.name)
 		}
 	}
 
@@ -1010,14 +1059,36 @@ func (m *Manager) adoptDiscoveredPort(p *process, port int) error {
 		if err := m.store.Save(p.app); err != nil {
 			p.port = oldPort
 			p.app.Port = oldPort
-			return fmt.Errorf("apps: %s discovered port %d but saving app config failed: %w", p.name, port, err)
+			return false, fmt.Errorf("apps: %s discovered port %d but saving app config failed: %w", p.name, port, err)
 		}
 	}
 	if m.logger != nil {
 		m.logger.Info("apps: adopted discovered runtime port", "app", p.name, "old_port", oldPort, "new_port", port)
 	}
-	return nil
+	return true, nil
 }
+
+// watchPortFile adopts the port an app writes to its port file. WaitListening
+// does so only for the starts the panel makes; after a boot, a reload or a
+// crash the site went on to the port of the run before (F73574).
+func (m *Manager) watchPortFile(p *process, cmd *exec.Cmd, path string, wait time.Duration) {
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(portFilePoll) {
+		m.mu.RLock()
+		current := p.cmd == cmd
+		m.mu.RUnlock()
+		if !current {
+			return
+		}
+		if port, ok := readRuntimePortFile(path); ok {
+			if err := m.adoptDiscoveredPort(p, port); err != nil && m.logger != nil {
+				m.logger.Warn("apps: announced port not used", "app", p.name, "error", err)
+			}
+			return
+		}
+	}
+}
+
+const portFilePoll = 200 * time.Millisecond
 
 // State reports the lifecycle phase. Mirrors appmanager.State to keep
 // the proxy diagnostic code uniform across both managers during the
@@ -1182,7 +1253,14 @@ func (m *Manager) startNative(p *process, expectedStopCh <-chan struct{}) error 
 	p.cmd = cmd
 	p.startedAt = time.Now()
 	stopCh := p.stopCh
+	portWait := time.Minute
+	if p.app != nil {
+		portWait = max(portWait, time.Duration(p.app.StartupTimeout)*time.Second)
+	}
 	m.mu.Unlock()
+	if portFile != "" {
+		go m.watchPortFile(p, cmd, portFile, portWait)
+	}
 
 	if m.logger != nil {
 		m.logger.Info("apps: started", "app", p.name, "pid", cmd.Process.Pid, "port", port)
@@ -1374,7 +1452,13 @@ func (m *Manager) autoRestart(p *process, stopCh <-chan struct{}, delay time.Dur
 			return
 		default:
 		}
+		m.mu.Lock()
+		if p.stopCh == stopCh {
+			p.starting = stopCh
+		}
+		m.mu.Unlock()
 		err := start(p, stopCh)
+		m.startEnded(p, stopCh)
 		if err == nil {
 			return
 		}

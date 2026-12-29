@@ -782,7 +782,7 @@ export const fetchBackups = (onErrors?: (errors: Record<string, string>) => void
 export const createBackup = (provider?: string) =>
   api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const restoreBackup = (name: string, provider: string) =>
-  api<{ status: string; skipped?: string[] }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
+  api<{ status: string; skipped?: string[]; reload_error?: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const deleteBackup = (name: string, provider?: string) =>
   api<{ status: string }>(`/api/v1/backups/${encodeURIComponent(name)}?provider=${provider || 'local'}`, { method: 'DELETE' });
 // One site's web root, domain config and (for WordPress) database (#125).
@@ -1167,7 +1167,7 @@ export const fetchDNSRecords = (domain: string) => api<{ zone_id: string; zone: 
 export const createDNSRecord = (domain: string, rec: Partial<DNSRecord>) => api<DNSRecord>(`/api/v1/dns/${encodeURIComponent(domain)}/records`, { method: 'POST', body: JSON.stringify(rec) });
 export const updateDNSRecord = (domain: string, id: string, rec: Partial<DNSRecord>) => api<DNSRecord>(`/api/v1/dns/${encodeURIComponent(domain)}/records/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(rec) });
 export const deleteDNSRecord = (domain: string, id: string) => api<{ status: string }>(`/api/v1/dns/${encodeURIComponent(domain)}/records/${encodeURIComponent(id)}`, { method: 'DELETE' });
-export const syncDNS = (domain: string) => api<{ status: string; ip: string; other_records?: string[] }>(`/api/v1/dns/${encodeURIComponent(domain)}/sync`, { method: 'POST' });
+export const syncDNS = (domain: string) => api<{ status: string; ip: string; type?: string; other_records?: string[] }>(`/api/v1/dns/${encodeURIComponent(domain)}/sync`, { method: 'POST' });
 
 // Security
 export interface SecurityStats { waf_blocked: number; bot_blocked: number; rate_blocked: number; hotlink_blocked: number; total_blocked: number; }

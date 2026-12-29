@@ -68,6 +68,18 @@ func (p *LocalProvider) Upload(ctx context.Context, filename string, data io.Rea
 	return nil
 }
 
+// publish makes the finished archive tmp, which is in p.dir, the backup
+// filename.
+func (p *LocalProvider) publish(tmp, filename string) error {
+	if err := validateLocalBackupFilename(filename); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(p.dir, filename)); err != nil {
+		return fmt.Errorf("publish backup file: %w", err)
+	}
+	return nil
+}
+
 // localUploadReader observes cancellation between source reads and publication.
 type localUploadReader struct {
 	ctx    context.Context

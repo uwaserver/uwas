@@ -56,6 +56,10 @@ var (
 	esiRemoveRe  = regexp.MustCompile(`(?s)<esi:remove>.*?</esi:remove>`)
 )
 
+// esiUnescape decodes an attribute value: ESI tags are XML, which writes "&" in
+// a query string as "&amp;" (F73535). HTML's names ("&copy") are left alone.
+var esiUnescape = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&apos;", "'", "&#38;", "&", "&#038;", "&")
+
 // ESIFragmentFetcher makes internal sub-requests for ESI fragments.
 type ESIFragmentFetcher interface {
 	FetchFragment(host, path string, parentReq *http.Request) (body []byte, statusCode int, headers http.Header, err error)
@@ -140,7 +144,8 @@ func (p *ESIProcessor) process(body []byte, host string, parentReq *http.Request
 			if len(srcMatch) < 3 {
 				return incMatch
 			}
-			src := string(srcMatch[1]) + string(srcMatch[2]) // either quote (F73332)
+			written := string(srcMatch[1]) + string(srcMatch[2]) // either quote (F73332)
+			src := esiUnescape.Replace(written)
 
 			fragmentBody, err := p.fetchFragmentWithin(host, src, parentReq, tags, depth, budget)
 			if err != nil {
@@ -148,7 +153,7 @@ func (p *ESIProcessor) process(body []byte, host string, parentReq *http.Request
 				if p.logger != nil {
 					p.logger.Warn("ESI fragment fetch failed", "host", host, "src", src, "error", err)
 				}
-				return []byte(fmt.Sprintf("<!-- ESI error: %s -->", src))
+				return []byte(fmt.Sprintf("<!-- ESI error: %s -->", written))
 			}
 			return fragmentBody
 		})

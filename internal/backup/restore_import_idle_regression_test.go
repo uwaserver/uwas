@@ -80,13 +80,13 @@ func TestRestoreOutlivesIdleTimeoutDuringImport(t *testing.T) {
 	orig := importDatabaseDumpFunc
 	t.Cleanup(func() { importDatabaseDumpFunc = orig })
 	var importTime time.Duration
-	importDatabaseDumpFunc = func([]byte, *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func([]byte, *logger.Logger) error {
 		select { // the client works until the download is cut off, or finishes
 		case <-p.ctx.Done():
 		case <-time.After(importTime):
 		}
 		return nil
-	}
+	})
 	m, _ := testManager(t)
 	m.providers["ctx"] = p
 	cfg := filepath.Join(t.TempDir(), "uwas.yaml")

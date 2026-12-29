@@ -48,14 +48,20 @@ func (s *Server) collectSoftwareReservedPorts() map[int]string {
 	}
 	if s.appsMgr != nil {
 		for _, inst := range s.appsMgr.Instances() {
-			if inst.Port > 0 {
-				used[inst.Port] = "application " + inst.Name
+			for _, port := range append([]int{inst.Port}, inst.Ports...) {
+				if port > 0 {
+					used[port] = "application " + inst.Name
+				}
 			}
 		}
 		if apps, _, err := s.appsMgr.Store().Load(); err == nil {
 			for _, app := range apps {
-				if app.Port > 0 {
-					used[app.Port] = "application " + app.Name
+				// The additional ports too: an app that is stopped does not
+				// hold them, and could not start afterwards (F73576).
+				for _, port := range append([]int{app.Port}, app.Ports...) {
+					if port > 0 {
+						used[port] = "application " + app.Name
+					}
 				}
 			}
 		}

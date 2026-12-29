@@ -55,6 +55,13 @@ describe('Backups that are not complete', () => {
     await restore();
     expect(screen.getByText(/databases\/docker-shop\.sql/)).toBeTruthy();
   });
+  it('says that the restored configuration was not loaded', async () => { // F73558
+    restored = { status: 'restored', reload_error: 'duplicate host shop.test' };
+    render(<Backups />);
+    await settle();
+    await restore();
+    expect(screen.getByText(/duplicate host shop\.test/)).toBeTruthy();
+  });
   it('an unreachable destination is not an empty one', async () => {
     list = { items: [], total: 0, errors: { s3: 'InvalidAccessKeyId' } };
     render(<Backups />);

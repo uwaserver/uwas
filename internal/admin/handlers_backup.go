@@ -28,6 +28,14 @@ func (d *backupDeps) RecordAudit(r *http.Request, action, detail string, success
 func (d *backupDeps) ParsePagination(r *http.Request) (limit, offset int) {
 	return parsePagination(r)
 }
+
+// ReloadConfig loads the config file again, after a restore replaced it.
+func (d *backupDeps) ReloadConfig() error {
+	if d.s.reloadFn == nil {
+		return nil
+	}
+	return d.s.reloadFn()
+}
 func (d *backupDeps) BackupManager() *backup.BackupManager { return d.s.backupMgr }
 
 // PersistBackupSchedule stores the interval schedule in the config. The cron

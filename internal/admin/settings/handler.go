@@ -975,6 +975,12 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 			}
 			val = nv
 		}
+		// Text: null, a list or an object was saved as Go prints it, "<nil>" (F73534).
+		switch val.(type) {
+		case nil, []any, map[string]any:
+			unreadable = append(unreadable, key)
+			continue
+		}
 		sv := settingString(val)
 		// SettingsGet returns masked secrets (****last4). Never persist those
 		// back — a Save that includes an untouched secret field would otherwise
@@ -1048,7 +1054,13 @@ func (h *Handler) SettingsPut(w http.ResponseWriter, r *http.Request) {
 		case "global.acme.storage":
 			g.ACME.Storage = sv
 		case "global.acme.dns_provider":
-			g.ACME.DNSProvider = sv
+			// The server compares the exact name; any other did nothing (F73536).
+			name := strings.ToLower(strings.TrimSpace(sv))
+			if name != "" && !config.KnownACMEDNSProvider(name) {
+				unreadable = append(unreadable, key+" (one of "+strings.Join(config.ACMEDNSProviderNames(), ", ")+")")
+				continue
+			}
+			g.ACME.DNSProvider = name
 		case "global.acme.on_demand":
 			g.ACME.OnDemand = sv == "true"
 		case "global.acme.on_demand_ask":

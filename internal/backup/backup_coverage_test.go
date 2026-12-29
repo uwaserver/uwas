@@ -526,9 +526,9 @@ func TestCreateDomainBackupWithDBName(t *testing.T) {
 	// database entry, deterministically on any box (mysqldump absent or not).
 	// A failing dump now fails the backup — see TestCreateDomainBackupFailsWhenDumpFails.
 	orig := dumpDatabaseFunc
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		return []byte("-- dump for " + dbName), nil
-	}
+	})
 	defer func() { dumpDatabaseFunc = orig }()
 
 	m, _ := testManager(t)
@@ -641,7 +641,7 @@ func TestScheduleBackupErrorCallsOnBackup(t *testing.T) {
 func TestImportDatabaseDumpNotFound(t *testing.T) {
 	log := logger.New("error", "text")
 	// mysql is not available in test env, so this exercises the "not found" path
-	importDatabaseDumpReal([]byte("SELECT 1;"), log)
+	testImport([]byte("SELECT 1;"), log)
 }
 
 func TestImportDatabaseDumpMocked(t *testing.T) {
@@ -652,12 +652,12 @@ func TestImportDatabaseDumpMocked(t *testing.T) {
 	defer func() { importDatabaseDumpFunc = old }()
 
 	var importedData []byte
-	importDatabaseDumpFunc = func(data []byte, l *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func(data []byte, l *logger.Logger) error {
 		importedData = data
 		return nil
-	}
+	})
 
-	importDatabaseDump([]byte("SELECT 1;"), log)
+	_ = importDatabaseDumpFunc(strings.NewReader("SELECT 1;"), log)
 	if string(importedData) != "SELECT 1;" {
 		t.Errorf("imported data = %q", string(importedData))
 	}
@@ -666,14 +666,14 @@ func TestImportDatabaseDumpMocked(t *testing.T) {
 // --- dumpDatabase / dumpAllDatabases coverage ---
 
 func TestDumpDatabaseNotFound(t *testing.T) {
-	_, err := dumpDatabaseReal("testdb")
+	_, err := testDumpOne("testdb")
 	if err == nil {
 		t.Log("mysqldump was found (unusual in test env)")
 	}
 }
 
 func TestDumpDatabaseRejectsUnsafeName(t *testing.T) {
-	_, err := dumpDatabaseReal("--all-databases")
+	_, err := testDumpOne("--all-databases")
 	if err == nil {
 		t.Fatal("expected invalid database name error")
 	}
@@ -683,7 +683,7 @@ func TestDumpDatabaseRejectsUnsafeName(t *testing.T) {
 }
 
 func TestDumpAllDatabasesNotFound(t *testing.T) {
-	_, err := dumpAllDatabasesReal()
+	_, err := testDumpAll()
 	if err == nil {
 		t.Log("mysqldump was found (unusual in test env)")
 	}
@@ -693,11 +693,11 @@ func TestDumpDatabaseMocked(t *testing.T) {
 	old := dumpDatabaseFunc
 	defer func() { dumpDatabaseFunc = old }()
 
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		return []byte("CREATE TABLE test;"), nil
-	}
+	})
 
-	data, err := dumpDatabase("testdb")
+	data, err := testDumpBytes(func(f *os.File) error { return dumpDatabaseFunc("testdb", f) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -710,11 +710,11 @@ func TestDumpAllDatabasesMocked(t *testing.T) {
 	old := dumpAllDatabasesFunc
 	defer func() { dumpAllDatabasesFunc = old }()
 
-	dumpAllDatabasesFunc = func() ([]byte, error) {
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) {
 		return []byte("-- All databases dump"), nil
-	}
+	})
 
-	data, err := dumpAllDatabases()
+	data, err := testDumpBytes(dumpAllDatabasesFunc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -729,9 +729,9 @@ func TestCreateBackupWithDBDump(t *testing.T) {
 	old := dumpAllDatabasesFunc
 	defer func() { dumpAllDatabasesFunc = old }()
 
-	dumpAllDatabasesFunc = func() ([]byte, error) {
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) {
 		return []byte("-- Full DB dump"), nil
-	}
+	})
 
 	m, mp := testManager(t)
 	tmpDir := t.TempDir()
@@ -777,9 +777,9 @@ func TestCreateDomainBackupWithDBDump(t *testing.T) {
 	old := dumpDatabaseFunc
 	defer func() { dumpDatabaseFunc = old }()
 
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		return []byte("-- Dump of " + dbName), nil
-	}
+	})
 
 	m, mp := testManager(t)
 
@@ -819,10 +819,10 @@ func TestCreateDomainBackupRejectsUnsafeDBName(t *testing.T) {
 	defer func() { dumpDatabaseFunc = old }()
 
 	dumpCalled := false
-	dumpDatabaseFunc = func(dbName string) ([]byte, error) {
+	dumpDatabaseFunc = testDumpHook(func(dbName string) ([]byte, error) {
 		dumpCalled = true
 		return []byte("-- should not run"), nil
-	}
+	})
 
 	m, _ := testManager(t)
 	_, err := m.CreateDomainBackup("example.com", "", "../evil", "mem")
@@ -906,10 +906,10 @@ func TestRestoreBackupWithDBImport(t *testing.T) {
 	defer func() { importDatabaseDumpFunc = oldImport }()
 
 	var importedData []byte
-	importDatabaseDumpFunc = func(data []byte, l *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func(data []byte, l *logger.Logger) error {
 		importedData = data
 		return nil
-	}
+	})
 
 	m, _ := testManager(t)
 	mp := newMemoryProvider("mem")
@@ -1528,10 +1528,10 @@ func TestRestoreBackupSkipsDockerDump(t *testing.T) {
 
 	origImport := importDatabaseDumpFunc
 	t.Cleanup(func() { importDatabaseDumpFunc = origImport })
-	importDatabaseDumpFunc = func(data []byte, log *logger.Logger) error {
+	importDatabaseDumpFunc = testImportHook(func(data []byte, log *logger.Logger) error {
 		t.Error("docker DB dump must not be imported via the native mysql path")
 		return nil
-	}
+	})
 
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)

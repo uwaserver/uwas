@@ -80,6 +80,17 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 		}
 	}
 
+	// A run that was superseded while it pulled the image removes its container
+	// only when `docker run` returns; until then the name is taken (F73573).
+	p.containerMu.Lock()
+	defer p.containerMu.Unlock()
+	m.mu.Lock()
+	superseded = p.stopped || p.stopCh != expectedStopCh
+	m.mu.Unlock()
+	if superseded {
+		return nil
+	}
+
 	cname := containerName(p.name)
 	// Best-effort prior cleanup. A container that exited on its own is kept
 	// for its log until now, and an abrupt daemon kill (OOM, panic, sigkill)

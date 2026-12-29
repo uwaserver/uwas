@@ -20,6 +20,7 @@ import (
 
 	"github.com/uwaserver/uwas/internal/auth"
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/database"
 	"github.com/uwaserver/uwas/internal/domainutil"
 	"github.com/uwaserver/uwas/internal/migrate"
 	"github.com/uwaserver/uwas/internal/pathsafe"
@@ -236,15 +237,24 @@ func detectWordPressDB(req *migrate.CloneRequest) error {
 	if req.SourceDB != "" {
 		return nil
 	}
-	wpCfg := filepath.Join(req.SourceRoot, "wp-config.php")
-	if _, err := os.Lstat(wpCfg); err != nil {
-		return nil
+	base := req.SourceRoot
+	wpCfg := filepath.Join(base, "wp-config.php")
+	exists := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	if !exists(wpCfg) {
+		// Like wp-load.php: one directory up, unless that is a WordPress of its
+		// own (F73560).
+		base = filepath.Dir(filepath.Clean(base))
+		wpCfg = filepath.Join(base, "wp-config.php")
+		if !exists(filepath.Join(req.SourceRoot, "wp-load.php")) || !exists(wpCfg) || exists(filepath.Join(base, "wp-settings.php")) {
+			return nil
+		}
+		req.WPConfig = wpCfg
 	}
 	// The source docroot is tenant-writable and this runs as root: a
 	// wp-config.php symlinked to another site's config would make the clone
 	// dump that site's database with its credentials, and a special file
 	// (FIFO, /dev/zero) would hang or exhaust memory in the read below.
-	if !pathsafe.IsWithinBaseResolved(req.SourceRoot, wpCfg) {
+	if !pathsafe.IsWithinBaseResolved(base, wpCfg) {
 		return fmt.Errorf("wp-config.php resolves outside the source root; set source_db explicitly")
 	}
 	fi, err := os.Stat(wpCfg)
@@ -269,6 +279,20 @@ func detectWordPressDB(req *migrate.CloneRequest) error {
 	if unresolved {
 		return fmt.Errorf("cannot determine DB_NAME from wp-config.php (not a string literal); set source_db explicitly")
 	}
+	// A database in a UWAS container is cloned inside it, one on another server
+	// cannot be. Both were looked for on this machine's server, where the name
+	// may belong to another site, whose data the clone then got (F73551).
+	if dbHost, unresolved := wpConfigDefine(src, "DB_HOST"); name != "" && !unresolved {
+		c, native := locateSiteDatabase(dbHost)
+		if c.Name == "" && !native {
+			return fmt.Errorf("the site's database is on %s, which UWAS cannot copy", dbHost)
+		}
+		if c.Name != "" {
+			// The source's account stays the source's: the clone gets its own.
+			req.SourceDB, req.DBContainer, req.DBHost = name, c.Name, dbHost
+			return nil
+		}
+	}
 	req.SourceDB = name
 	if req.DBUser == "" {
 		req.DBUser, _ = wpConfigDefine(src, "DB_USER")
@@ -278,6 +302,9 @@ func detectWordPressDB(req *migrate.CloneRequest) error {
 	}
 	return nil
 }
+
+// locateSiteDatabase is a var so that tests need no docker.
+var locateSiteDatabase = database.LocateSiteDatabase
 
 // wpConfigMaxBytes bounds how much of wp-config.php detectWordPressDB reads.
 const wpConfigMaxBytes = 1 << 20
@@ -430,7 +457,7 @@ func saveUploadedFile(r *http.Request, fieldName string) (string, *multipart.Fil
 	}
 	defer file.Close()
 
-	tmp, err := os.CreateTemp("", "uwas-cpanel-upload-*.tar.gz")
+	tmp, err := os.CreateTemp(migrate.LargeTempDir(), "uwas-cpanel-upload-*.tar.gz")
 	if err != nil {
 		return "", nil, fmt.Errorf("create temp file: %w", err)
 	}

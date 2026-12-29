@@ -622,18 +622,25 @@ func (s *Server) handleSoftwareDomainConnect(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	oldDomain := inst.Domain
+	// Refused and failed changes are audited too, as an install is (F73571).
+	fail := func(err error) {
+		s.recordAuditR(r, "software.domain.connect", inst.Name+" -> "+host+": "+err.Error(), false)
+	}
 	if err := s.attachSoftwareDomain(host, inst.HostPort); err != nil {
+		fail(err)
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	inst.Domain = host
 	if err := updateSoftwareComposeDomain(inst); err != nil {
+		fail(err)
 		s.detachSoftwareDomain(host, inst.HostPort)
 		inst.Domain = oldDomain
 		jsonError(w, "update compose domain: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err := saveSoftwareInstance(inst); err != nil {
+		fail(err)
 		s.detachSoftwareDomain(host, inst.HostPort)
 		inst.Domain = oldDomain
 		if rollbackErr := updateSoftwareComposeDomain(inst); rollbackErr != nil {
@@ -670,13 +677,18 @@ func (s *Server) handleSoftwareDomainDisconnect(w http.ResponseWriter, r *http.R
 		jsonResponse(w, inst)
 		return
 	}
+	fail := func(err error) {
+		s.recordAuditR(r, "software.domain.disconnect", inst.Name+" -> "+oldDomain+": "+err.Error(), false)
+	}
 	inst.Domain = ""
 	if err := updateSoftwareComposeDomain(inst); err != nil {
+		fail(err)
 		inst.Domain = oldDomain
 		jsonError(w, "update compose domain: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err := saveSoftwareInstance(inst); err != nil {
+		fail(err)
 		inst.Domain = oldDomain
 		if rollbackErr := updateSoftwareComposeDomain(inst); rollbackErr != nil {
 			s.logger.Error("software domain disconnect: save failed and rollback also failed",

@@ -77,7 +77,7 @@ func TestUploadOutlivesIdleTimeoutWhileProgressing(t *testing.T) {
 		ctxErr = ctx.Err()
 		return nil
 	}}
-	_, err := archiveAndUpload(context.Background(), p, "idle-*.tar.gz", "x.tar.gz", func(tw *tar.Writer) error {
+	_, err := archiveAndUpload(context.Background(), p, "", "x.tar.gz", func(tw *tar.Writer) error {
 		return writeRandomEntry(tw, "data.bin", 40*1024)
 	})
 	if err != nil {
@@ -109,7 +109,7 @@ func TestUploadAbandonedWhenStalled(t *testing.T) {
 			return nil
 		}
 	}}
-	_, err := archiveAndUpload(context.Background(), p, "stall-*.tar.gz", "x.tar.gz", func(tw *tar.Writer) error {
+	_, err := archiveAndUpload(context.Background(), p, "", "x.tar.gz", func(tw *tar.Writer) error {
 		return writeRandomEntry(tw, "data.bin", 16*1024)
 	})
 	if err == nil {
@@ -137,7 +137,7 @@ func TestS3UploadKeepsContentLengthThroughProgressReader(t *testing.T) {
 	defer srv.Close()
 
 	p := NewS3Provider(srv.URL, "bkt", "ak", "sk", "us-east-1")
-	size, err := archiveAndUpload(context.Background(), p, "s3-*.tar.gz", "uwas-backup-x.tar.gz", func(tw *tar.Writer) error {
+	size, err := archiveAndUpload(context.Background(), p, "", "uwas-backup-x.tar.gz", func(tw *tar.Writer) error {
 		return writeRandomEntry(tw, "data.bin", 8*1024)
 	})
 	if err != nil {

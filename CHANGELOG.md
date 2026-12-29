@@ -36,6 +36,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard, Cloudflare: purge, connect and disconnect clear the last message first (F73507), and unsaved IP list edits survive tunnel actions (F73508).
 - Dashboard, PHP: Start All and Stop All go on after a failure and name the domains that failed (F73509), settings typed during a save are kept (F73510), and a queued install is shown and cannot be started twice (F73512).
 - Dashboard, PHP Configuration: after a partly failed preset or save, the form shows what was stored (F73511).
+- Raw domain editor: renaming a site or changing its type moves its PHP worker, cron jobs, user assignments and redirect aliases along, as the edit form does (F73570).
+- Apps: saving in the panel waits at most 15 seconds for a slow app (F73577), and a shutdown waits for apps a reload is still starting (F73525). A reload or restart while an image is pulled no longer leaves the app down with "name in use" (F73573).
+- Apps: a port the app announces through `UWAS_PORT_FILE` is followed after a boot, a reload or a crash as well (F73574); `apps://` works for canary and mirror backends (F73578) and in capitals (F73572).
+- Domain health: a site that used to be an app proxy is no longer reported down when the app is stopped (F73575).
+- Software library: refused and failed domain changes are in the audit log (F73571), and the additional ports of a stopped app are not offered to new software (F73576).
+- Site backup and clone of a WordPress whose database is in a UWAS container use that container; the host's own server was asked, which failed or delivered another site's database of the same name (F73550, F73551). A database on a server UWAS cannot reach answers 422; every address of this machine counts as its own server (F73561).
+- Backup, restore, clone and migration no longer hold a native MySQL/MariaDB dump in memory (F73552), and a dump over 2 GB can be restored (F73553). Dumps of database containers still go through memory.
+- Backups are built in the local backup directory, and migration, clone and cPanel files in `/var/tmp`, instead of `/tmp`, which is held in memory on several distributions; `TMPDIR` overrides both (F73556).
+- Backups name the symbolic links they leave out of a site (F73557).
+- Restore: the restored configuration is loaded at once; the next change in the panel wrote the old one over it (F73558).
+- cPanel import: archives that hold the home directory as `homedir.tar` are read (F73554).
+- Clone: a multisite network gets the clone's host name and no longer leads back to the live site (F73555), and a `wp-config.php` above the web root is carried over (F73560). WordPress updates upgrade the sub-sites of such a network too (F73559).
+- Cache: purging a tag or a domain answers 500 when Redis could not be purged, instead of "purged" (F73531), and a key of another program under the same prefix no longer ends the purge (F73530).
+- ESI: `&amp;` in the `src` of an include is decoded (F73535).
+- DNS: "Sync" no longer sends an IPv6 address as an A record; a server without a public IPv4 address syncs AAAA (F73533). Route 53 accepts `@` and names such as `www` (F73532).
+- Settings: a DNS provider name is accepted in any case and refused when unknown (F73536), and a text setting sent as `null`, a list or an object answers 400 instead of being saved as text (F73534).
 
 ## [0.11.48] - 2026-12-28
 

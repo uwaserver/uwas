@@ -23,6 +23,12 @@ type CloneRequest struct {
 	TargetDB     string `json:"target_db"` // target database name (auto if empty)
 	DBUser       string `json:"db_user"`
 	DBPass       string `json:"db_pass"`
+	// DBContainer is the UWAS database container the source database is in, and
+	// DBHost the address of it in wp-config.php; "" is this machine's server.
+	DBContainer string `json:"-"`
+	DBHost      string `json:"-"`
+	// WPConfig is the source's wp-config.php when it is above SourceRoot.
+	WPConfig string `json:"-"`
 }
 
 // CloneResult contains clone operation status.
@@ -107,7 +113,11 @@ func Clone(req CloneRequest) *CloneResult {
 
 	// Auto-generate target DB name
 	if req.SourceDB != "" && req.TargetDB == "" {
-		req.TargetDB = deriveCloneDBName(req.TargetDomain)
+		if req.DBContainer != "" {
+			req.TargetDB = deriveContainerDBName(req.DBContainer, req.TargetDomain)
+		} else {
+			req.TargetDB = deriveCloneDBName(req.TargetDomain)
+		}
 	}
 	if req.SourceDB != "" {
 		if !validMigrateDBIdentifier(req.SourceDB) {
@@ -178,7 +188,12 @@ func Clone(req CloneRequest) *CloneResult {
 	var dbCloneErr error
 	if req.SourceDB != "" {
 		log.WriteString("\n=== Cloning database ===\n")
-		if dbCloneErr = runCloneDB(req.SourceDB, req.TargetDB, dbUser, dbPass, &log); dbCloneErr != nil {
+		if req.DBContainer != "" {
+			dbCloneErr = cloneDBInContainer(req.DBContainer, req.SourceDB, req.TargetDB, dbUser, dbPass, &log)
+		} else {
+			dbCloneErr = runCloneDB(req.SourceDB, req.TargetDB, dbUser, dbPass, &log)
+		}
+		if dbCloneErr != nil {
 			log.WriteString(fmt.Sprintf("DB clone error: %s\n", dbCloneErr))
 			// Non-fatal (files are already cloned), but surface it so the
 			// caller doesn't see an unqualified success.
@@ -191,6 +206,16 @@ func Clone(req CloneRequest) *CloneResult {
 
 	// Step 3: Update wp-config.php in target
 	wpConfig := filepath.Join(req.TargetRoot, "wp-config.php")
+	if req.WPConfig != "" {
+		// Without it the clone asked its first visitor to set up WordPress
+		// (F73560). In the web root it is found first.
+		if err := copyWPConfig(req.WPConfig, wpConfig); err != nil {
+			if result.Error != "" {
+				result.Error += "; "
+			}
+			result.Error += "wp-config.php not copied: " + err.Error()
+		}
+	}
 	if _, err := os.Stat(wpConfig); err == nil {
 		log.WriteString("\n=== Updating target wp-config.php ===\n")
 		// Point the clone at its own database even when the DB clone failed:
@@ -199,7 +224,11 @@ func Clone(req CloneRequest) *CloneResult {
 		// domain) against the source's production database. A missing target
 		// database fails visibly instead (F62001).
 		if req.TargetDB != "" {
-			if configErr := updateWPConfigDB(wpConfig, req.TargetDB, dbUser, dbPass, &log); configErr != nil {
+			dbHost := "localhost"
+			if req.DBContainer != "" {
+				dbHost = req.DBHost
+			}
+			if configErr := updateWPConfigDBHost(wpConfig, req.TargetDB, dbUser, dbPass, dbHost, &log); configErr != nil {
 				if result.Error != "" {
 					result.Error += "; "
 				}
@@ -207,7 +236,16 @@ func Clone(req CloneRequest) *CloneResult {
 			}
 		}
 		// Update siteurl/home to target domain
-		updateWPConfigURLs(wpConfig, req.TargetDomain, &log)
+		if net := readWPNetwork(wpConfig); net != nil {
+			if err := net.move(req, dbCloneErr == nil, wpConfig, &log); err != nil {
+				if result.Error != "" {
+					result.Error += "; "
+				}
+				result.Error += "the multisite network still names " + net.domain(req.SourceDomain) + ": " + err.Error()
+			}
+		} else {
+			updateWPConfigURLs(wpConfig, req.TargetDomain, &log)
+		}
 	}
 
 	// Step 4: Fix permissions
@@ -218,6 +256,23 @@ func Clone(req CloneRequest) *CloneResult {
 	result.Output = log.String()
 	result.Duration = time.Since(start).Round(time.Second).String()
 	return result
+}
+
+// copyWPConfig writes a new dst with the contents of src.
+func copyWPConfig(src, dst string) error {
+	data, err := readWPConfigNoFollow(src)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // discardPartialClone removes what a failed copy left in root. A directory the
@@ -334,18 +389,22 @@ func cloneDBReal(srcDB, dstDB, user, pass string, log *strings.Builder) error {
 
 		// Routines and events are left out of a dump unless asked for. As in the
 		// backups, a dump without them is taken when they cannot be read (F73041).
-		dump, err := execCommandFn(dumpBin, "-u", "root", "--single-transaction", "--routines", "--events", srcDB).Output()
+		dump, err := newDumpFile(srcDB)
 		if err != nil {
+			return fmt.Errorf("dump %s: %w", srcDB, err)
+		}
+		defer dump.discard()
+		if err = dump.fill(execCommandFn(dumpBin, "-u", "root", "--single-transaction", "--routines", "--events", srcDB)); err != nil {
 			log.WriteString(fmt.Sprintf("WARNING: stored routines and events are not copied: %s\n", dumpErrorText(err)))
-			dump, err = execCommandFn(dumpBin, "-u", "root", "--single-transaction", srcDB).Output()
+			err = dump.fill(execCommandFn(dumpBin, "-u", "root", "--single-transaction", srcDB))
 		}
 		if err != nil {
 			return fmt.Errorf("dump %s: %w", srcDB, err)
 		}
-		log.WriteString(fmt.Sprintf("Dump: %d bytes\n", len(dump)))
+		log.WriteString(fmt.Sprintf("Dump: %d bytes\n", dump.size()))
 
 		importCmd := execCommandFn(bin, "--binary-mode", "-u", "root", dstDB) // client commands off, as for every dump import
-		importCmd.Stdin = strings.NewReader(string(dump))
+		importCmd.Stdin = dump.File
 		if out, err := importCmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("import to %s: %w — %s", dstDB, err, string(out))
 		}

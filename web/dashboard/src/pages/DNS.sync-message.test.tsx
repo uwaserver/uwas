@@ -38,6 +38,13 @@ describe('DNS: result of a sync', () => {
     expect(screen.getByText('A record synced to 203.0.113.10')).toBeTruthy();
   });
 
+  it('names the record type of an IPv6 sync (F73533)', async () => {
+    apiMocks.syncDNS.mockResolvedValue({ status: 'synced', type: 'AAAA', ip: '2001:db8::10', other_records: ['2001:db8::1'] });
+    await sync();
+    expect(screen.getByText('AAAA record synced to 2001:db8::10')).toBeTruthy();
+    expect(screen.getByText(/also has AAAA records.*2001:db8::1/)).toBeTruthy();
+  });
+
   it('names the other A records', async () => {
     apiMocks.syncDNS.mockResolvedValue({ status: 'synced', ip: '203.0.113.10', other_records: ['198.51.100.9'] });
     await sync();

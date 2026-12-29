@@ -20,7 +20,7 @@ import (
 func TestRestoreGoesOnAfterAnOversizedFile(t *testing.T) {
 	imported := ""
 	orig := importDatabaseDumpFunc
-	importDatabaseDumpFunc = func(data []byte, _ *logger.Logger) error { imported = string(data); return nil }
+	importDatabaseDumpFunc = testImportHook(func(data []byte, _ *logger.Logger) error { imported = string(data); return nil })
 	t.Cleanup(func() { importDatabaseDumpFunc = orig })
 
 	run := func(video string) (string, []string, error) {
@@ -100,7 +100,7 @@ func TestBackupNamesWhatItLeftOut(t *testing.T) {
 	t.Cleanup(func() { sparseMinApparent, sparseApparentBudget = oldMin, oldBudget })
 	origAll := dumpAllDatabasesFunc
 	t.Cleanup(func() { dumpAllDatabasesFunc = origAll })
-	dumpAllDatabasesFunc = func() ([]byte, error) { return []byte("dump"), nil }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return []byte("dump"), nil })
 
 	m, mp := testManager(t)
 	m.SetKeepCount(1)
@@ -138,11 +138,11 @@ func TestBackupNamesWhatItLeftOut(t *testing.T) {
 	}
 	expect("site without config", site("gone.example"), "gone.example")
 
-	dumpAllDatabasesFunc = func() ([]byte, error) {
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) {
 		return []byte("dump"), &reducedDumpError{missing: "stored routines, events", cause: os.ErrPermission}
-	}
+	})
 	expect("reduced dump", full(), "stored routines")
-	dumpAllDatabasesFunc = func() ([]byte, error) { return []byte("dump"), nil }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return []byte("dump"), nil })
 
 	sparseMinApparent, sparseApparentBudget = 1<<20, 1<<20
 	f, err := os.Create(filepath.Join(root, "hole.img"))

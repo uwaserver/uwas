@@ -14,6 +14,7 @@ import (
 	neturl "net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +25,8 @@ type Route53Provider struct {
 	region    string
 	client    *http.Client
 	baseURL   string
+	// zoneNames maps zone id to zone name, filled when zones are listed.
+	zoneNames sync.Map
 }
 
 // NewRoute53 creates a Route53 DNS provider.
@@ -89,6 +92,7 @@ func (p *Route53Provider) listHostedZones() ([]r53HostedZone, error) {
 		}
 		for _, hz := range resp.HostedZones {
 			id := strings.TrimPrefix(hz.Id, "/hostedzone/")
+			p.zoneNames.Store(id, strings.TrimSuffix(hz.Name, "."))
 			zones = append(zones, r53HostedZone{Zone{ID: id, Name: strings.TrimSuffix(hz.Name, "."), Status: "active"}, hz.PrivateZone})
 		}
 		if !resp.IsTruncated || resp.NextMarker == "" {
@@ -243,6 +247,7 @@ func (p *Route53Provider) listRRSets(zoneID string) ([]r53RRSet, error) {
 // exists; the set is then extended (see r53Replace), keeping its TTL and every
 // sibling value.
 func (p *Route53Provider) CreateRecord(zoneID string, rec Record) (*Record, error) {
+	rec.Name = p.absoluteName(zoneID, rec.Name)
 	name := r53FQDN(rec.Name)
 	raw := r53EncodeValue(rec.Type, mxValue(rec))
 	rec.ID = r53RecordID(name, rec.Type, raw)
@@ -331,6 +336,7 @@ func (p *Route53Provider) UpdateRecord(zoneID, recordID string, rec Record) (*Re
 	if err != nil {
 		return nil, err
 	}
+	rec.Name = p.absoluteName(zoneID, rec.Name)
 	name := r53FQDN(rec.Name)
 	newRaw := r53EncodeValue(rec.Type, mxValue(rec))
 	if !hasValue {
@@ -461,6 +467,26 @@ func (p *Route53Provider) submitChanges(zoneID string, changes ...r53Change) err
 </ChangeResourceRecordSetsRequest>`
 	_, err := p.r53Request("POST", "/hostedzone/"+zoneID+"/rrset", []byte(xmlBody))
 	return err
+}
+
+// absoluteName is the full name, without a trailing dot, of a record called name
+// in the zone. Route 53 takes full names only, while the panel offers "@" and
+// "www" as with the other providers (F73532). A name with a trailing dot is full
+// already, and for a zone never listed the name is kept.
+func (p *Route53Provider) absoluteName(zoneID, name string) string {
+	name = strings.TrimSpace(name)
+	v, _ := p.zoneNames.Load(zoneID)
+	zone, _ := v.(string)
+	full, isFull := strings.CutSuffix(name, ".")
+	switch {
+	case isFull || zone == "":
+		return full
+	case name == "@":
+		return zone
+	case strings.EqualFold(name, zone) || strings.HasSuffix(strings.ToLower(name), "."+strings.ToLower(zone)):
+		return name
+	}
+	return name + "." + zone
 }
 
 func r53FQDN(name string) string {

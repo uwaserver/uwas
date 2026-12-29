@@ -107,6 +107,7 @@ func testManager(t *testing.T) (*BackupManager, *memoryProvider) {
 		Enabled:  true,
 		Provider: "mem",
 		Keep:     3,
+		Local:    config.BackupLocalConfig{Path: t.TempDir()},
 	}
 	m := New(cfg, log)
 	mp := newMemoryProvider("mem")

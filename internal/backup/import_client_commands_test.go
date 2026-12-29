@@ -22,7 +22,7 @@ func TestImportDatabaseDumpDisablesClientCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err := importDatabaseDumpReal([]byte("CREATE TABLE t (i int);\n"), logger.New("error", "text")); err != nil {
+	if err := testImport([]byte("CREATE TABLE t (i int);\n"), logger.New("error", "text")); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(argv)

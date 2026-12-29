@@ -17,7 +17,7 @@ import (
 func TestPruneSkippedWhenDockerDumpFails(t *testing.T) {
 	origDump, origDocker := dumpAllDatabasesFunc, dockerDumpFn
 	t.Cleanup(func() { dumpAllDatabasesFunc, dockerDumpFn = origDump, origDocker })
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, exec.ErrNotFound }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, exec.ErrNotFound })
 
 	m, mp := testManager(t)
 	m.SetKeepCount(1)

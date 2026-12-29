@@ -136,7 +136,7 @@ func TestDatabaseImportPasswordNotOnArgv(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("UWAS_DB_USER", "root")
 	t.Setenv("UWAS_DB_PASSWORD", "s3cr3t-pw")
-	if err := importDatabaseDumpReal([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
+	if err := testImport([]byte("SELECT 1;"), logger.New("error", "text")); err != nil {
 		t.Fatal(err)
 	}
 	argv, _ := os.ReadFile(filepath.Join(rec, "argv"))

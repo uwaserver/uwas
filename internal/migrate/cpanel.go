@@ -94,95 +94,18 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 	tr := tar.NewReader(gz)
 
 	// Temp dir for extraction
-	extractDir, err := os.MkdirTemp("", "uwas-cpanel-*")
+	extractDir, err := os.MkdirTemp(tempDirFn(), "uwas-cpanel-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
 	defer os.RemoveAll(extractDir)
 
-	// Aggregate caps (defense against decompression bombs): the per-file 10GB
-	// limit below does not bound the total, so cap cumulative bytes and entry
-	// count across the whole archive.
-	const (
-		maxTotalExtractBytes int64 = 50 << 30 // 50GB total
-		maxExtractEntries          = 500_000  // entries
-	)
-	var totalBytes int64
-	var entryCount int
-	// Links are not extracted (a symlink in an uploaded archive can point
-	// anywhere on the host); those inside an imported site are reported (F72892).
-	links := map[string]string{}
-
 	// Phase 1: Extract all files
-	for {
-		header, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, invalidArchivef("read tar: %v", err)
-		}
-
-		entryCount++
-		if entryCount > maxExtractEntries {
-			return nil, invalidArchivef("archive exceeds entry-count limit of %d", maxExtractEntries)
-		}
-
-		// Security: prevent path traversal
-		name := filepath.Clean(header.Name)
-		// Block absolute paths (would bypass filepath.Join) and ".." segments
-		// (would escape the extraction directory).
-		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, ".."+string(filepath.Separator)) {
-			continue
-		}
-
-		target := filepath.Join(extractDir, name)
-
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0755); err != nil {
-				result.Errors = append(result.Errors, "mkdir "+name+": "+err.Error())
-				continue
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				result.Errors = append(result.Errors, "mkdir "+name+": "+err.Error())
-				continue
-			}
-			outFile, err := os.Create(target)
-			if err != nil {
-				result.Errors = append(result.Errors, "create "+name+": "+err.Error())
-				continue
-			}
-			// Limit file size to 10GB. Read one byte more than the cap so a
-			// file over it is recognised: stopping exactly at the cap looks
-			// like a clean end of file and delivered the site a silently
-			// truncated file.
-			n, copyErr := io.Copy(outFile, io.LimitReader(tr, maxExtractFileBytes+1))
-			outFile.Close()
-			if copyErr != nil {
-				result.Errors = append(result.Errors, "write "+name+": "+copyErr.Error())
-				continue
-			}
-			if n > maxExtractFileBytes {
-				os.Remove(target)
-				result.Errors = append(result.Errors, fmt.Sprintf("skipped %s: larger than the %d byte per-file limit", name, maxExtractFileBytes))
-				continue
-			}
-			totalBytes += n
-			if totalBytes > maxTotalExtractBytes {
-				return nil, invalidArchivef("archive exceeds aggregate extraction limit of %d bytes", maxTotalExtractBytes)
-			}
-			result.FilesCount++
-			// The copy into the site keeps these bits (F72892). Never writable
-			// for everyone, always usable by the owner.
-			if err := os.Chmod(target, os.FileMode(header.Mode)&0o775|0o600); err != nil {
-				result.Errors = append(result.Errors, "chmod "+name+": "+err.Error())
-			}
-		case tar.TypeSymlink, tar.TypeLink:
-			links[target] = header.Linkname
-		}
+	x := &cpanelExtractor{result: result, links: map[string]string{}}
+	if err := x.extract(tr, extractDir); err != nil {
+		return nil, err
 	}
+	links := x.links
 
 	// Phase 2: Detect cPanel user from directory structure
 	// cpmove archives have: cpmove-{user}/homedir/ or just {user}/homedir/
@@ -206,6 +129,13 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 
 	// Phase 4: Copy web files to target
 	homeDir := filepath.Join(cpRoot, "homedir")
+	if _, err := os.Stat(homeDir); err != nil {
+		// pkgacct may pack the home directory as an archive of its own, and
+		// every site was reported as having no files (F73554).
+		if err := x.extractHome(filepath.Join(cpRoot, "homedir.tar"), homeDir); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := os.Stat(homeDir); err != nil {
 		homeDir = cpRoot // fallback if no homedir subdir
 	}
@@ -338,6 +268,110 @@ func ImportCPanelBackup(backupPath, targetDir string, importDB bool) (*CPanelRes
 	}
 
 	return result, nil
+}
+
+// cpanelExtractor unpacks the archives of one import. The caps (defense against
+// decompression bombs) hold for all of them together: the per-file limit does
+// not bound the total.
+type cpanelExtractor struct {
+	result  *CPanelResult
+	bytes   int64
+	entries int
+	// Links are not extracted (a symlink in an uploaded archive can point
+	// anywhere on the host); those inside an imported site are reported (F72892).
+	links map[string]string
+}
+
+const (
+	maxTotalExtractBytes int64 = 50 << 30 // 50GB total
+	maxExtractEntries          = 500_000  // entries
+)
+
+// extractHome unpacks a homedir.tar into dir, if there is one, and removes it.
+func (x *cpanelExtractor) extractHome(path, dir string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if err := x.extract(tar.NewReader(f), dir); err != nil {
+		return err
+	}
+	_ = os.Remove(path)
+	return nil
+}
+
+// extract unpacks tr below dir.
+func (x *cpanelExtractor) extract(tr *tar.Reader, dir string) error {
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return invalidArchivef("read tar: %v", err)
+		}
+
+		x.entries++
+		if x.entries > maxExtractEntries {
+			return invalidArchivef("archive exceeds entry-count limit of %d", maxExtractEntries)
+		}
+
+		// Security: prevent path traversal
+		name := filepath.Clean(header.Name)
+		// Block absolute paths (would bypass filepath.Join) and ".." segments
+		// (would escape the extraction directory).
+		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, ".."+string(filepath.Separator)) {
+			continue
+		}
+
+		target := filepath.Join(dir, name)
+
+		switch header.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0755); err != nil {
+				x.result.Errors = append(x.result.Errors, "mkdir "+name+": "+err.Error())
+				continue
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+				x.result.Errors = append(x.result.Errors, "mkdir "+name+": "+err.Error())
+				continue
+			}
+			outFile, err := os.Create(target)
+			if err != nil {
+				x.result.Errors = append(x.result.Errors, "create "+name+": "+err.Error())
+				continue
+			}
+			// Limit file size to 10GB. Read one byte more than the cap so a
+			// file over it is recognised: stopping exactly at the cap looks
+			// like a clean end of file and delivered the site a silently
+			// truncated file.
+			n, copyErr := io.Copy(outFile, io.LimitReader(tr, maxExtractFileBytes+1))
+			outFile.Close()
+			if copyErr != nil {
+				x.result.Errors = append(x.result.Errors, "write "+name+": "+copyErr.Error())
+				continue
+			}
+			if n > maxExtractFileBytes {
+				os.Remove(target)
+				x.result.Errors = append(x.result.Errors, fmt.Sprintf("skipped %s: larger than the %d byte per-file limit", name, maxExtractFileBytes))
+				continue
+			}
+			x.bytes += n
+			if x.bytes > maxTotalExtractBytes {
+				return invalidArchivef("archive exceeds aggregate extraction limit of %d bytes", maxTotalExtractBytes)
+			}
+			x.result.FilesCount++
+			// The copy into the site keeps these bits (F72892). Never writable
+			// for everyone, always usable by the owner.
+			if err := os.Chmod(target, os.FileMode(header.Mode)&0o775|0o600); err != nil {
+				x.result.Errors = append(x.result.Errors, "chmod "+name+": "+err.Error())
+			}
+		case tar.TypeSymlink, tar.TypeLink:
+			x.links[target] = header.Linkname
+		}
+	}
 }
 
 // maxReportedLinks bounds the per-site list of links an import left out.

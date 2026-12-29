@@ -55,6 +55,25 @@ func validWPUsername(username string) error {
 	return nil
 }
 
+// wpConfigFile is the wp-config.php the WordPress in webRoot loads: like
+// wp-load.php it looks one directory up when webRoot has none, unless that is a
+// WordPress of its own (F73559).
+func wpConfigFile(webRoot string) string {
+	inRoot := filepath.Join(webRoot, "wp-config.php")
+	if _, err := osStatFn(inRoot); err == nil {
+		return inRoot
+	}
+	parent := filepath.Dir(filepath.Clean(webRoot))
+	above := filepath.Join(parent, "wp-config.php")
+	if _, err := osStatFn(above); err != nil {
+		return inRoot
+	}
+	if _, err := osStatFn(filepath.Join(parent, "wp-settings.php")); err == nil {
+		return inRoot
+	}
+	return above
+}
+
 // --- WP-CLI Actions ---
 
 // UpdateCore updates WordPress core. Uses WP-CLI if available, otherwise
@@ -70,7 +89,7 @@ func UpdateCore(webRoot string) (string, error) {
 		dbArgs := []string{"core", "update-db"}
 		// Without --network only the main site of a multisite is upgraded;
 		// wp-cli refuses the flag on a single site (F73430).
-		if cfg, err := osReadFileFn(filepath.Join(webRoot, "wp-config.php")); err == nil && containsDefineTrue(string(cfg), "MULTISITE") {
+		if cfg, err := osReadFileFn(wpConfigFile(webRoot)); err == nil && containsDefineTrue(string(cfg), "MULTISITE") {
 			dbArgs = append(dbArgs, "--network")
 		}
 		dbOut, err := wpCLI(webRoot, dbArgs...)

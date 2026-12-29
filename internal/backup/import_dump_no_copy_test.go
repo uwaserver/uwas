@@ -31,7 +31,7 @@ func TestImportDatabaseDumpRealStreamsWithoutCopy(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := importDatabaseDumpReal(data, log); err != nil {
+	if err := testImport(data, log); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	runtime.ReadMemStats(&after)
@@ -47,7 +47,7 @@ func TestImportDatabaseDumpRealStreamsWithoutCopy(t *testing.T) {
 	}
 
 	// Edge: an empty dump is still delivered (and succeeds) without error.
-	if err := importDatabaseDumpReal(nil, log); err != nil {
+	if err := testImport(nil, log); err != nil {
 		t.Errorf("empty dump: %v", err)
 	}
 }

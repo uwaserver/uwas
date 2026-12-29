@@ -36,14 +36,14 @@ func TestPruneSkippedWhenDatabaseDumpFails(t *testing.T) {
 		return len(items), names
 	}
 
-	dumpAllDatabasesFunc = func() ([]byte, error) { return []byte("-- dump\n"), nil }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return []byte("-- dump\n"), nil })
 	first, err := m.CreateBackup("mem")
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(5 * time.Millisecond)
 
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, errors.New("exit status 2") }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, errors.New("exit status 2") })
 	if _, err := m.CreateBackup("mem"); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPruneSkippedWhenDatabaseDumpFails(t *testing.T) {
 
 	// Control: no client installed is the files-only host; retention applies.
 	time.Sleep(5 * time.Millisecond)
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, exec.ErrNotFound }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, exec.ErrNotFound })
 	if _, err := m.CreateBackup("mem"); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +69,6 @@ func noDBClient(t *testing.T) {
 	t.Helper()
 	origDump, origDocker := dumpAllDatabasesFunc, dockerDumpFn
 	t.Cleanup(func() { dumpAllDatabasesFunc, dockerDumpFn = origDump, origDocker })
-	dumpAllDatabasesFunc = func() ([]byte, error) { return nil, exec.ErrNotFound }
+	dumpAllDatabasesFunc = testDumpAllHook(func() ([]byte, error) { return nil, exec.ErrNotFound })
 	dockerDumpFn = nil
 }
