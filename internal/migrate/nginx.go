@@ -58,6 +58,7 @@ func (v *nginxVars) set(line string) {
 }
 
 var nginxVarRe = regexp.MustCompile(`\$(?:\{\w+\}|\w+)`)
+var nginxRedirectQueryRe = regexp.MustCompile(`\$is_args\$(?:args|query_string)\b`)
 
 // expand replaces the variables in s that have one known value.
 func (v nginxVars) expand(s string) string {
@@ -635,6 +636,15 @@ func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 			d.Proxy = buildProxyConfig(mainProxyOnly(nc))
 		case "redirect":
 			d.Redirect = buildRedirectConfig(nc)
+			// A return of the server answers before any location is looked at;
+			// one in "location /" leaves the other locations theirs (F73854).
+			if code, _ := parseReturnDirective(nc.Return); !isRedirectCode(code) {
+				for _, i := range nginxLocationOrder(nc.Locations) {
+					if lc, ok, _ := locationRedirectConfig(nc.Locations[i]); ok {
+						d.Locations = append(d.Locations, lc)
+					}
+				}
+			}
 		}
 
 		// try_files / SPA mode
@@ -1222,9 +1232,11 @@ func domainsToYAML(domains []config.Domain) string {
 				fmt.Fprintf(&b, "      key: %s\n", yamlScalar(d.SSL.Key))
 			}
 		}
-		if d.Type == "php" && d.PHP.FPMAddress != "" {
+		if d.Type == "php" && (d.PHP.FPMAddress != "" || len(d.PHP.IndexFiles) > 0) {
 			b.WriteString("    php:\n")
-			fmt.Fprintf(&b, "      fpm_address: %s\n", yamlScalar(d.PHP.FPMAddress))
+			if d.PHP.FPMAddress != "" {
+				fmt.Fprintf(&b, "      fpm_address: %s\n", yamlScalar(d.PHP.FPMAddress))
+			}
 			if len(d.PHP.IndexFiles) > 0 {
 				b.WriteString("      index_files:\n")
 				for _, f := range d.PHP.IndexFiles {
@@ -1911,15 +1923,23 @@ func buildRedirectConfig(nc NginxConfig) config.RedirectConfig {
 	// The server-level return goes first
 	returns := []string{nc.Return}
 	for _, loc := range nc.Locations {
+		// Only the catch-all prefix supplies the whole-site redirect.
+		// An unset path is the zero-value root used by helper callers.
+		if (loc.Path != "" && loc.Path != "/") || (loc.Modifier != "" && loc.Modifier != "^~") {
+			continue
+		}
 		returns = append(returns, loc.Return)
 	}
 	for _, ret := range returns {
 		if code, target := parseReturnDirective(ret); isRedirectCode(code) {
 			target = normalizeNginxVarBraces(target)
-			// If the target contains $request_uri or $uri, preserve path
+			preservePath := false
+			for _, name := range nginxVarRe.FindAllString(target, -1) {
+				preservePath = preservePath || name == "$request_uri" || name == "$uri"
+			}
 			redirect := config.RedirectConfig{
 				Status:       code,
-				PreservePath: strings.Contains(target, "$request_uri") || strings.Contains(target, "$uri"),
+				PreservePath: preservePath,
 			}
 			redirect.Target = resolveRedirectVariables(nc, target)
 			return redirect
@@ -1949,11 +1969,12 @@ func hasSSLListen(listens []string) bool {
 // no fixed value for this server stays, and the caller reports it.
 func resolveRedirectVariables(nc NginxConfig, target string) string {
 	target = normalizeNginxVarBraces(target)
+	target = nginxRedirectQueryRe.ReplaceAllString(target, "")
 	scheme := "http"
 	if hasSSLListen(nc.ListenPorts) {
 		scheme = "https"
 	}
-	vars := []string{"$request_uri", "", "$uri", "", "$is_args$args", "", "$is_args$query_string", "", "$scheme", scheme}
+	vars := []string{"$request_uri", "", "$uri", "", "$scheme", scheme}
 	if len(nc.ServerNames) > 0 && nc.ServerNames[0] != "_" {
 		name := nc.ServerNames[0]
 		oneSite := !strings.Contains(name, "*")
@@ -1965,7 +1986,16 @@ func resolveRedirectVariables(nc NginxConfig, target string) string {
 		}
 		vars = append(vars, "$server_name", name)
 	}
-	return strings.NewReplacer(vars...).Replace(target)
+	values := make(map[string]string, len(vars)/2)
+	for i := 0; i+1 < len(vars); i += 2 {
+		values[vars[i]] = vars[i+1]
+	}
+	return nginxVarRe.ReplaceAllStringFunc(target, func(name string) string {
+		if value, ok := values[name]; ok {
+			return value
+		}
+		return name
+	})
 }
 
 // collectTryFiles gathers try_files from server level and location blocks.

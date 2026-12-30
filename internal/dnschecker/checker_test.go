@@ -1,6 +1,7 @@
 package dnschecker
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"testing"
@@ -118,7 +119,7 @@ func TestCheckWithMockDNS_IPv4AndIPv6(t *testing.T) {
 	lookupNS = func(name string) ([]*net.NS, error) {
 		return []*net.NS{{Host: "ns1.example.com."}}, nil
 	}
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		return []string{"v=spf1 include:example.com ~all"}, nil
 	}
 
@@ -167,7 +168,7 @@ func TestCheckLookupHostError(t *testing.T) {
 	lookupCNAME = func(h string) (string, error) { return h + ".", nil }
 	lookupMX = func(string) ([]*net.MX, error) { return nil, nil }
 	lookupNS = func(string) ([]*net.NS, error) { return nil, nil }
-	lookupTXT = func(string) ([]string, error) { return nil, nil }
+	lookupTXT = func(_ context.Context, _ string) ([]string, error) { return nil, nil }
 
 	r := Check("bad.example.com")
 	if r.Error == "" {
@@ -197,7 +198,7 @@ func TestCheckCNAMEMatchesDomain(t *testing.T) {
 	lookupNS = func(name string) ([]*net.NS, error) {
 		return nil, fmt.Errorf("no NS")
 	}
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		return nil, fmt.Errorf("no TXT")
 	}
 
@@ -231,7 +232,7 @@ func TestCheckCNAMEError(t *testing.T) {
 	lookupNS = func(name string) ([]*net.NS, error) {
 		return nil, nil
 	}
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		return nil, nil
 	}
 
@@ -265,7 +266,7 @@ func TestCheckTXTTimeout(t *testing.T) {
 		return nil, nil
 	}
 	// TXT lookup takes too long
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		// Return fast so the goroutine exits inside Check() before t.Cleanup
 		// fires. The timeout still fires (txtTimeout=10ms), cancelling the mock's
 		// context and ensuring the goroutine exits cleanly.
@@ -300,7 +301,7 @@ func TestCheckNotPointsHere(t *testing.T) {
 	lookupNS = func(name string) ([]*net.NS, error) {
 		return nil, nil
 	}
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		return nil, nil
 	}
 
@@ -329,7 +330,7 @@ func TestCheckParseIPNil(t *testing.T) {
 	lookupNS = func(name string) ([]*net.NS, error) {
 		return nil, nil
 	}
-	lookupTXT = func(name string) ([]string, error) {
+	lookupTXT = func(_ context.Context, name string) ([]string, error) {
 		return nil, nil
 	}
 

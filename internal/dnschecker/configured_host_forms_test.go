@@ -46,7 +46,7 @@ func TestCheckConfiguredHostForms(t *testing.T) {
 	lookupCNAME = func(h string) (string, error) { asked = append(asked, h); return h + ".", nil }
 	lookupMX = func(h string) ([]*net.MX, error) { asked = append(asked, h); return nil, nil }
 	lookupNS = func(h string) ([]*net.NS, error) { asked = append(asked, h); return nil, nil }
-	lookupTXT = func(h string) ([]string, error) { return nil, nil }
+	lookupTXT = func(_ context.Context, h string) ([]string, error) { return nil, nil }
 
 	for in, want := range map[string]string{
 		"example.com":         "example.com",

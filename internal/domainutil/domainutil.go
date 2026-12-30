@@ -327,7 +327,7 @@ func UpsertCanonicalRedirectAliasDomains(domains *[]config.Domain, skipIndex int
 			if i == skipIndex {
 				continue
 			}
-			if CanonicalDomainHostname((*domains)[i].Host) == alias {
+			if hostKey((*domains)[i].Host) == hostKey(alias) {
 				(*domains)[i] = redirectDomain
 				updated = true
 				break
@@ -383,11 +383,19 @@ func IsCanonicalRedirectAliasDomain(d config.Domain, host, targetHost string) bo
 		return false
 	}
 	target := strings.TrimRight(strings.ToLower(strings.TrimSpace(d.Redirect.Target)), "/")
-	if target == "https://"+CanonicalDomainHostname(targetHost) {
+	target, https := strings.CutPrefix(target, "https://")
+	if !https {
+		return false
+	}
+	// Normalize IDN spelling while retaining www on the actual destination.
+	target = config.CanonicalHost(target)
+	targetHost = config.CanonicalHost(CanonicalDomainHostname(targetHost))
+	if target == targetHost {
 		return true
 	}
 	// An apex record that redirects to www is the user's own, not an implicit alias.
-	return target == "https://"+ImplicitWWWHostname(targetHost) && NormalizeDomainHostname(d.Host) != CanonicalDomainHostname(targetHost)
+	return target == config.CanonicalHost(ImplicitWWWHostname(targetHost)) &&
+		config.CanonicalHost(NormalizeDomainHostname(d.Host)) != targetHost
 }
 
 // FirstNonEmpty returns the first non-empty string from variadic args.

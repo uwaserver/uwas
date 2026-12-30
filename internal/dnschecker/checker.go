@@ -15,11 +15,13 @@ import (
 
 // Testable hooks for DNS and network lookups.
 var (
-	lookupHost     = net.LookupHost
-	lookupCNAME    = net.LookupCNAME
-	lookupMX       = net.LookupMX
-	lookupNS       = net.LookupNS
-	lookupTXT      = net.LookupTXT
+	lookupHost  = net.LookupHost
+	lookupCNAME = net.LookupCNAME
+	lookupMX    = net.LookupMX
+	lookupNS    = net.LookupNS
+	lookupTXT   = func(ctx context.Context, name string) ([]string, error) {
+		return net.DefaultResolver.LookupTXT(ctx, name)
+	}
 	interfaceAddrs = net.InterfaceAddrs
 	txtTimeout     = 3 * time.Second
 
@@ -200,8 +202,9 @@ func Check(domain string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), txtTimeout)
 	defer cancel()
 	txtCh := make(chan []string, 1)
+	txtLookup := lookupTXT
 	go func() {
-		txt, _ := lookupTXT(domain)
+		txt, _ := txtLookup(ctx, domain)
 		select {
 		case txtCh <- txt:
 		case <-ctx.Done():

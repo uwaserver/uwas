@@ -27,41 +27,97 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
+  const pendingRef = useRef<DialogState | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  const cancelPending = useCallback(() => {
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (pending?.kind === 'confirm') pending.resolve(false);
+    else pending?.resolve(null);
+  }, []);
+
+  const restoreFocus = useCallback(() => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener?.isConnected) opener.focus();
+  }, []);
+
+  const openDialog = useCallback((next: DialogState) => {
+    const replacing = pendingRef.current !== null;
+    cancelPending();
+    if (!replacing) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    pendingRef.current = next;
+    setDialog(next);
+  }, [cancelPending]);
+
+  useEffect(() => () => {
+    cancelPending();
+    restoreFocus();
+  }, [cancelPending, restoreFocus]);
+
   const confirmAction = useCallback((options: BaseDialogOptions) => new Promise<boolean>((resolve) => {
-    setDialog({ kind: 'confirm', options, resolve });
-  }), []);
+    openDialog({ kind: 'confirm', options, resolve });
+  }), [openDialog]);
 
   const promptText = useCallback((options: PromptOptions) => new Promise<string | null>((resolve) => {
-    setDialog({ kind: 'prompt', options, value: options.defaultValue ?? '', resolve });
-  }), []);
+    openDialog({ kind: 'prompt', options, value: options.defaultValue ?? '', resolve });
+  }), [openDialog]);
 
   const value = useMemo(() => ({ confirmAction, promptText }), [confirmAction, promptText]);
 
   const closeConfirm = (result: boolean) => {
-    if (dialog?.kind === 'confirm') dialog.resolve(result);
+    if (dialog?.kind !== 'confirm' || pendingRef.current?.resolve !== dialog.resolve) return;
+    pendingRef.current = null;
+    dialog.resolve(result);
     setDialog(null);
+    restoreFocus();
   };
 
   const closePrompt = (result: string | null) => {
-    if (dialog?.kind === 'prompt') dialog.resolve(result);
+    if (dialog?.kind !== 'prompt' || pendingRef.current?.resolve !== dialog.resolve) return;
+    pendingRef.current = null;
+    dialog.resolve(result);
     setDialog(null);
+    restoreFocus();
   };
 
-  // Escape to close.
+  // Escape closes; Tab stays inside the active modal.
   useEffect(() => {
     if (!dialog) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        // Same as closeConfirm(false) / closePrompt(null) for this dialog.
-        if (dialog.kind === 'confirm') dialog.resolve(false);
-        else dialog.resolve(null);
+        if (pendingRef.current?.resolve !== dialog.resolve) return;
+        cancelPending();
         setDialog(null);
+        restoreFocus();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const container = dialogRef.current;
+        const focusable = container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (!first) {
+          e.preventDefault();
+          container.focus();
+        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === container)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [dialog]);
+  }, [dialog, cancelPending, restoreFocus]);
 
   // Focus the dialog container when it opens — but only if no descendant
   // already has focus (e.g. an input with autoFocus).

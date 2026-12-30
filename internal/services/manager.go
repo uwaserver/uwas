@@ -202,14 +202,15 @@ func checkServiceTimed(name, display string) (*Service, bool) {
 	if errors.Is(err, errStatusTimeout) {
 		return nil, true
 	}
-	if strings.TrimSpace(string(enabledOut)) == "enabled" {
+	switch strings.TrimSpace(string(enabledOut)) {
+	case "enabled", "enabled-runtime":
 		enabled = true
 	}
 
 	return &Service{
 		Name:    name,
 		Display: display,
-		Running: active == "active",
+		Running: active == "active" || active == "reloading" || active == "refreshing",
 		Enabled: enabled,
 		Active:  active,
 	}, false

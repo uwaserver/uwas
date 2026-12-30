@@ -1,6 +1,7 @@
 package dnschecker
 
 import (
+	"context"
 	"net"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ func checkWithCNAME(t *testing.T, domain string, cname func(string) (string, err
 	lookupCNAME = cname
 	lookupMX = func(string) ([]*net.MX, error) { return nil, nil }
 	lookupNS = func(string) ([]*net.NS, error) { return nil, nil }
-	lookupTXT = func(string) ([]string, error) { return nil, nil }
+	lookupTXT = func(_ context.Context, _ string) ([]string, error) { return nil, nil }
 	interfaceAddrs = func() ([]net.Addr, error) { return nil, nil }
 	return Check(domain)
 }

@@ -7,6 +7,7 @@ package dnschecker
 // as the A record.
 
 import (
+	"context"
 	"errors"
 	"net"
 	"sync/atomic"
@@ -21,7 +22,7 @@ func natStubs(t *testing.T, resolved, iface string) {
 	lookupCNAME = func(h string) (string, error) { return h + ".", nil }
 	lookupMX = func(string) ([]*net.MX, error) { return nil, nil }
 	lookupNS = func(string) ([]*net.NS, error) { return nil, nil }
-	lookupTXT = func(string) ([]string, error) { return nil, nil }
+	lookupTXT = func(_ context.Context, _ string) ([]string, error) { return nil, nil }
 	interfaceAddrs = func() ([]net.Addr, error) {
 		return []net.Addr{&net.IPNet{IP: net.ParseIP(iface), Mask: net.CIDRMask(24, 32)}}, nil
 	}

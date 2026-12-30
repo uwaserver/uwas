@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DNS: an MX value with a tab after its priority keeps that priority (Hetzner, Route 53; F73871), and a CAA record with an empty value (`0 issue ""`) can be saved at Cloudflare (F73872).
 - Apps: `env: "null"` is refused instead of taken for no variables (F73873), and YAML aliases as variable names are resolved (F73874).
 - Preview links: addresses in capitals or in escaped `https` and `wss` forms are mapped too (F73875, F73876), compressed uploads pass unchanged (F73877), `HEAD` keeps the length of files that are not rewritten (F73878), and an upload that breaks off is no longer taken for complete (F73879). Rewriting large pages is about six times faster (F73853).
+- Settings: a text field edited in the panel to another spelling of its `${VAR}` value (`007` to `7`) is saved instead of put back to the variable (F73880).
+- Domains: a redirect alias of an internationalized name is recognized in both its Unicode and `xn--` spelling, so saving it again no longer adds a second one (F73881).
+- DNS check: a TXT lookup that runs into the time limit is cancelled instead of left running (F73882).
+- Services: a service that is reloading counts as running (F73883), and one enabled until the next boot as enabled (F73884).
+- nginx import: variables whose names merely begin with a known one are left alone and reported (F73885), `location /` supplies the site's redirect rather than an earlier location (F73886), whose own redirect is kept for its path (F73854), and `index` files of PHP sites without a `fastcgi_pass` are kept (F73887).
+- Panel: Tab stays inside a confirmation dialog (F73890), a dialog that is replaced or removed counts as cancelled (F73891), and focus returns to the button that opened it (F73892).
 
 ## [0.11.51] - 2026-12-30
 

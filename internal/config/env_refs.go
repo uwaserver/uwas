@@ -2,9 +2,8 @@ package config
 
 import (
 	"bytes"
-	"strconv"
+	"reflect"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -33,7 +32,7 @@ func PreserveEnvReferences(previous, written []byte) []byte {
 	if yaml.Unmarshal(previous, &oldDoc) != nil || yaml.Unmarshal(written, &newDoc) != nil {
 		return written
 	}
-	if !restoreEnvRefs(&oldDoc, &newDoc) {
+	if !restoreEnvRefs(&oldDoc, &newDoc, envRootType(&newDoc)) {
 		return written
 	}
 	out, err := yaml.Marshal(&newDoc)
@@ -45,7 +44,7 @@ func PreserveEnvReferences(previous, written []byte) []byte {
 
 // restoreEnvRefs walks both trees by key path and reports whether it restored
 // at least one reference.
-func restoreEnvRefs(old, cur *yaml.Node) bool {
+func restoreEnvRefs(old, cur *yaml.Node, typ reflect.Type) bool {
 	if old == nil || cur == nil {
 		return false
 	}
@@ -61,7 +60,7 @@ func restoreEnvRefs(old, cur *yaml.Node) bool {
 	restored := false
 	switch cur.Kind {
 	case yaml.ScalarNode:
-		if strings.Contains(old.Value, "${") && sameSetting(expandEnvVars(old.Value), cur.Value) {
+		if strings.Contains(old.Value, "${") && sameSetting(expandEnvVars(old.Value), cur.Value, typ) {
 			cur.Value, cur.Style, cur.Tag = old.Value, old.Style, old.Tag
 			restored = true
 		}
@@ -71,50 +70,84 @@ func restoreEnvRefs(old, cur *yaml.Node) bool {
 			oldVals[old.Content[i].Value] = old.Content[i+1]
 		}
 		for i := 0; i+1 < len(cur.Content); i += 2 {
-			if ov, ok := oldVals[cur.Content[i].Value]; ok && restoreEnvRefs(ov, cur.Content[i+1]) {
+			if ov, ok := oldVals[cur.Content[i].Value]; ok && restoreEnvRefs(ov, cur.Content[i+1], envChildType(typ, cur.Content[i].Value)) {
 				restored = true
 			}
 		}
 	case yaml.SequenceNode:
-		restored = restoreEnvRefsInList(old.Content, cur.Content)
+		restored = restoreEnvRefsInList(old.Content, cur.Content, envChildType(typ, ""))
 	}
 	return restored
 }
 
-// sameSetting reports whether two scalars are the same value. A duration or a
-// size is written back in its normal form ("5m" as "5m0s", "1024MB" as "1GB"),
-// which lost the reference it came from (F73725).
-func sameSetting(a, b string) bool {
+// envRootType recognizes the two documents the config writers save.
+func envRootType(node *yaml.Node) reflect.Type {
+	if node.Kind == yaml.DocumentNode && len(node.Content) > 0 {
+		node = node.Content[0]
+	}
+	if node.Kind == yaml.SequenceNode {
+		return reflect.TypeOf([]Domain{})
+	}
+	if node.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			switch node.Content[i].Value {
+			case "global", "domains", "domains_dir", "include":
+				return reflect.TypeOf(Config{})
+			}
+		}
+	}
+	return reflect.TypeOf(Domain{})
+}
+
+// envChildType follows a YAML field or collection element through the schema.
+func envChildType(typ reflect.Type, key string) reflect.Type {
+	for typ != nil && typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	if typ == nil {
+		return nil
+	}
+	switch typ.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Array:
+		return typ.Elem()
+	case reflect.Struct:
+		for i := 0; i < typ.NumField(); i++ {
+			field := typ.Field(i)
+			name, _ := yamlFieldName(field)
+			if field.IsExported() && name == key {
+				return field.Type
+			}
+		}
+	}
+	return nil
+}
+
+// sameSetting normalizes typed scalars with the same decoder used on load.
+// Text fields keep exact spelling even if their contents look like a number.
+func sameSetting(a, b string, typ reflect.Type) bool {
 	if a == b {
 		return true
 	}
-	seconds := func(s string) (time.Duration, bool) {
-		if d, err := time.ParseDuration(s); err == nil {
-			return d, true
-		}
-		n, err := strconv.ParseFloat(s, 64)
-		return time.Duration(n * float64(time.Second)), err == nil
+	if typ == nil || typ.Kind() == reflect.String {
+		return false
 	}
-	if da, ok := seconds(a); ok {
-		if db, err := time.ParseDuration(b); err == nil {
-			return da == db
-		}
+	av, bv := reflect.New(typ), reflect.New(typ)
+	if yaml.Unmarshal([]byte(a), av.Interface()) != nil || yaml.Unmarshal([]byte(b), bv.Interface()) != nil {
+		return false
 	}
-	sa, errA := parseByteSize(a)
-	sb, errB := parseByteSize(b)
-	return errA == nil && errB == nil && sa == sb
+	return reflect.DeepEqual(av.Elem().Interface(), bv.Elem().Interface())
 }
 
 // restoreEnvRefsInList pairs the entries of a list by what they name, trying
 // the same position first, and the remaining ones by position. By position
 // alone, removing one webhook wrote the secrets of all later ones to disk
 // (F72962).
-func restoreEnvRefsInList(old, cur []*yaml.Node) bool {
+func restoreEnvRefsInList(old, cur []*yaml.Node, typ reflect.Type) bool {
 	restored := false
 	used := make([]bool, len(old))
 	paired := make([]bool, len(cur))
 	try := func(i, j int) {
-		if j < len(old) && !paired[i] && !used[j] && sameListEntry(old[j], cur[i]) && restoreEnvRefs(old[j], cur[i]) {
+		if j < len(old) && !paired[i] && !used[j] && sameListEntry(old[j], cur[i]) && restoreEnvRefs(old[j], cur[i], typ) {
 			used[j], paired[i], restored = true, true, true
 		}
 	}
@@ -127,7 +160,7 @@ func restoreEnvRefsInList(old, cur []*yaml.Node) bool {
 		}
 	}
 	for i := range cur {
-		if i < len(old) && !paired[i] && !used[i] && restoreEnvRefs(old[i], cur[i]) {
+		if i < len(old) && !paired[i] && !used[i] && restoreEnvRefs(old[i], cur[i], typ) {
 			restored = true
 		}
 	}

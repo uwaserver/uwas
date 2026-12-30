@@ -5,6 +5,7 @@ package dnschecker
 // dashboard showed "No DNS records found" for a domain that had them.
 
 import (
+	"context"
 	"net"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestCheckAddressFailureStillReportsOtherRecords(t *testing.T) {
 	lookupCNAME = func(string) (string, error) { return "target.broken-cdn.example.", nil }
 	lookupMX = func(string) ([]*net.MX, error) { return []*net.MX{{Host: "mx1.example.net.", Pref: 10}}, nil }
 	lookupNS = func(string) ([]*net.NS, error) { return []*net.NS{{Host: "ana.ns.cloudflare.com."}}, nil }
-	lookupTXT = func(string) ([]string, error) { return []string{"v=spf1 -all"}, nil }
+	lookupTXT = func(_ context.Context, _ string) ([]string, error) { return []string{"v=spf1 -all"}, nil }
 
 	r := Check("shop.example.com")
 	if r.Error == "" || r.PointsHere || len(r.A)+len(r.AAAA) != 0 {
