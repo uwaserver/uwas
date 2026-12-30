@@ -23,8 +23,13 @@ type Manager struct {
 	// Request-host variants the vhost router serves for a domain (aliases,
 	// implicit www./apex, wildcard suffixes) resolved to the domain's key,
 	// so Record bills them against that domain.
-	hosts     map[string]string
-	wildcards []wildcardKey
+	hosts      map[string]string
+	wildcards  []wildcardKey
+	configured map[string]bool // keys of all domains, with a limit or not
+
+	saveMu sync.Mutex // taken before mu
+	path   string     // state file, "" = not kept
+	saved  []byte     // its content
 }
 
 type wildcardKey struct {
@@ -136,6 +141,7 @@ func (m *Manager) UpdateDomains(domains []config.Domain) {
 	m.limits = newLimits
 	m.hosts = hosts
 	m.wildcards = wildcards
+	m.configured = configured
 
 	// Drop usage for domains no longer configured. Keeping it let a deleted
 	// domain's counters and blocked state pass to whoever re-added the same

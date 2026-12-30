@@ -949,6 +949,10 @@ func (s *Server) SetConfigPath(path string) {
 		s.dropRemovedDomainPreviews(domains)
 	}
 
+	if err := s.bwMgr.SetPath(filepath.Join(filepath.Dir(path), "bandwidth.json")); err != nil {
+		s.logger.Error("stored bandwidth usage not loaded", "error", err)
+	}
+
 	if s.admin != nil {
 		s.admin.SetConfigPath(path)
 	}
@@ -1282,6 +1286,13 @@ func (s *Server) Start() error {
 			s.autoblocker.Start(s.ctx)
 		})
 	}
+
+	// Bandwidth counters; shutdown saves them a last time.
+	s.logger.SafeGo("bandwidth.save", func() {
+		s.bwMgr.SaveEvery(s.ctx, time.Minute, func(err error) {
+			s.logger.Error("bandwidth usage not saved", "error", err)
+		})
+	})
 
 	// Backup scheduler
 	if s.backupMgr != nil {
@@ -1720,6 +1731,14 @@ func (s *Server) shutdown() {
 	s.cfgMu().RUnlock()
 	if h3srv != nil {
 		h3srv.Close()
+	}
+
+	// Before the apps and PHP are stopped, which can take long enough for
+	// systemd to end the process.
+	if s.bwMgr != nil {
+		if err := s.bwMgr.Save(); err != nil {
+			s.logger.Error("bandwidth usage not saved", "error", err)
+		}
 	}
 
 	// Gracefully shut down the admin API server.

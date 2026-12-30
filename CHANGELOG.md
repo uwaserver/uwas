@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Bandwidth limits: the counters survive a restart or update of UWAS. They started again at zero, which also opened a site that was blocked at its limit. They are kept in `bandwidth.json` next to the config file, written every minute and at shutdown (F73832).
+
 ## [0.11.50] - 2026-12-30
 
 ### Added

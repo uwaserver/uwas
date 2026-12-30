@@ -236,7 +236,7 @@ One binary. Zero hassle.
 ### Security & Monitoring
 - **WAF** — SQL injection, XSS, shell, RCE detection
 - **Per-domain Rate Limiting** — Sharded token bucket per domain
-- **Bandwidth Limits** — Monthly/daily caps that block the site or send alerts
+- **Bandwidth Limits** — Monthly/daily caps that block the site or send alerts; usage survives restarts (`bandwidth.json` next to the config file)
 - **Webhook Events** — 12 event types plus a `test` event, HMAC-SHA256 signed, with retry
 - **Uptime Monitoring** — Per-domain health checks with alerting
 - **Analytics** — Per-domain traffic, referrer tracking, user agent breakdown
