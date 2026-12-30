@@ -22,6 +22,7 @@ type Pool struct {
 	maxOpen          int
 	maxLife          time.Duration
 	maxResponseBytes int64
+	noReuse          bool
 	idle             chan *conn
 	freed            chan struct{} // wakes Get waiters when a slot is released
 	active           atomic.Int32
@@ -58,6 +59,10 @@ type PoolConfig struct {
 	// FCGI_END_REQUEST is bounded only by the socket deadline — on a fast
 	// local socket that is tens of GB, i.e. fatal OOM.
 	MaxResponseBytes int64 // default 64 MiB
+	// NoReuse makes every request use a connection of its own. A php-fpm (or
+	// php-cgi) worker serves one connection until it is closed, so a kept idle
+	// one takes the worker away from requests waiting on other connections.
+	NoReuse bool
 }
 
 // NewPool creates a new connection pool.
@@ -88,6 +93,7 @@ func NewPool(cfg PoolConfig) *Pool {
 		maxOpen:          maxOpen,
 		maxLife:          maxLife,
 		maxResponseBytes: maxResponseBytes,
+		noReuse:          cfg.NoReuse,
 		idle:             make(chan *conn, maxIdle),
 		freed:            make(chan struct{}, maxOpen),
 	}
@@ -188,7 +194,7 @@ func (p *Pool) Put(c *conn) {
 		return
 	}
 	c.usedAt = time.Now()
-	if p.expired(c) { // its lifetime ended during the request
+	if p.noReuse || p.expired(c) { // its lifetime ended during the request
 		p.Discard(c)
 		return
 	}

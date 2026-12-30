@@ -48,6 +48,9 @@ services:
     build:
       context: ../..
       dockerfile: examples/wordpress/php.Dockerfile
+    # UWAS has PHP keep uploads and large request bodies in .tmp of the site.
+    # PHP runs in this container, so its account has to own the directory.
+    command: ["sh", "-c", "install -d -o www-data -g www-data -m 770 /var/www/html/.tmp && exec docker-entrypoint.sh php-fpm"]
     volumes:
       - wordpress:/var/www/html
       - ./config/php.ini:/usr/local/etc/php/conf.d/custom.ini:ro

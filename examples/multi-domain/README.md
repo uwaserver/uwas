@@ -99,3 +99,13 @@ root: "${WEB_ROOT:-/var/www/default}"
 php:
   fpm_address: "tcp:${PHP_HOST:-127.0.0.1}:9000"
 ```
+
+## PHP in another container
+
+PHP keeps uploads and request bodies of 16 KB or more in `.tmp` below the
+site's root. When PHP does not run on the UWAS host, create that directory
+yourself, owned by the account PHP runs as:
+
+```bash
+docker compose exec php-blog install -d -o www-data -g www-data -m 770 /var/www/wordpress/.tmp
+```

@@ -44,6 +44,7 @@ func (h *Handler) SetDomains(domains []config.Domain) {
 	// A domain warned about once is warned about again if a later change
 	// puts it back on a shared address.
 	h.uploadWarned.Clear()
+	h.tmpWarned.Clear()
 	h.normAddrs.Clear()
 }
 

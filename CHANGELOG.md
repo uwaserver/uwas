@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- PHP: requests beyond the number of PHP workers (`pm.max_children`, 5 by default) are served as soon as a worker is free. They hung for 30 seconds or failed, because finished requests kept their connection open and the worker with it (F73850).
+- PHP in another container or on another host: the log names the missing `.tmp` directory of a site. Without it file uploads fail and PHP gets request bodies of 16 KB or more empty. The WordPress example creates it (F73851).
+
 ## [0.11.51] - 2026-12-30
 
 ### Fixed

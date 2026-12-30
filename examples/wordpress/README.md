@@ -228,6 +228,6 @@ packages, and replace the `php.image` field with a local `build` block.
 |-------|----------|
 | "Error establishing database connection" | Wait for MariaDB to become healthy; check `DB_PASSWORD` in `.env.local` |
 | HTTPS not working | Ensure DNS A record points to your VPS, port 80 must be open |
-| File upload fails | Check `upload_max_filesize` in config/php.ini |
+| File upload fails | Check `upload_max_filesize` in config/php.ini, and that `/var/www/html/.tmp` exists and belongs to `www-data` |
 | 502 Bad Gateway | Check PHP-FPM: `docker compose --env-file .env.local logs php` |
 | Slow pages | Check cache: `curl -I https://yourdomain.com` → look for `X-Cache: HIT` |

@@ -122,7 +122,11 @@ func (c *Client) ExecuteLimit(ctx context.Context, env map[string]string, stdin 
 	requestID := uint16(1)
 
 	// 1. FCGI_BEGIN_REQUEST
-	beginBody := EncodeBeginRequest(RoleResponder, FlagKeepConn)
+	flags := byte(FlagKeepConn)
+	if c.pool.noReuse {
+		flags = 0 // the worker is free as soon as it has answered
+	}
+	beginBody := EncodeBeginRequest(RoleResponder, flags)
 	if err := WriteRecord(bw, TypeBeginRequest, requestID, beginBody); err != nil {
 		broken = true
 		return nil, fmt.Errorf("write begin: %w", err)

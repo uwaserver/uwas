@@ -33,10 +33,41 @@ type Handler struct {
 	uploadAddrs  atomic.Pointer[map[string]bool]
 	uploadWarned sync.Map // domain host → true once its dropped max_upload was logged
 	normAddrs    sync.Map // raw FastCGI address → normalizeFPMAddr result
+
+	tmpWarned sync.Map               // domain host → true once warnNoTmp ran for it
+	warnNoTmp func(host, dir string) // tests replace it
 }
 
 func New(log *logger.Logger) *Handler {
-	return &Handler{logger: log}
+	h := &Handler{logger: log}
+	h.warnNoTmp = func(host, dir string) {
+		h.logger.Error("the site has no temp directory for PHP: file uploads fail and PHP gets request bodies over 16 KB empty; create it, writable for the account PHP runs as",
+			"host", host, "dir", dir)
+	}
+	return h
+}
+
+// needsTempFile reports whether PHP stores the request body in a file: uploads,
+// and every body of 16 KB or more. A chunked one may be.
+func needsTempFile(r *http.Request) bool {
+	return r.ContentLength < 0 || r.ContentLength >= 16<<10 || strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/")
+}
+
+// checkTempDir logs once per site that its .tmp is missing. UWAS creates it for
+// the PHP it runs itself and for the system's php-fpm. For PHP in another
+// container the account is not known, and without the directory PHP drops the
+// body with nothing but a warning in its own log (F73851).
+func (h *Handler) checkTempDir(host, docRoot string) {
+	if docRoot == "" {
+		return
+	}
+	dir := filepath.Join(docRoot, ".tmp")
+	if tmpDirExists(dir) {
+		return
+	}
+	if _, warned := h.tmpWarned.LoadOrStore(host, true); !warned && h.warnNoTmp != nil {
+		h.warnNoTmp(host, dir)
+	}
 }
 
 // Serve processes a PHP request via FastCGI using the domain's configured
@@ -101,6 +132,10 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 				stdin = bytes.NewReader(buf)
 			}
 		}
+	}
+
+	if stdin != nil && needsTempFile(ctx.Request) {
+		h.checkTempDir(domain.Host, ctx.DocumentRoot)
 	}
 
 	// Use domain's PHP timeout as FastCGI deadline (default 300s in config).
@@ -398,6 +433,10 @@ func (h *Handler) getClient(address string) *fastcgi.Client {
 		Address: address,
 		MaxIdle: 10,
 		MaxOpen: 64,
+		// As nginx does by default. With kept connections, requests beyond
+		// pm.max_children (5 by default) hung until an idle one expired, 30
+		// seconds later (F73850).
+		NoReuse: true,
 	})
 
 	actual, _ := h.clients.LoadOrStore(address, client)
