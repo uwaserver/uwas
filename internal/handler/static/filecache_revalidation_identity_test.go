@@ -34,7 +34,7 @@ func fileCacheIdentityWait(t *testing.T, c <-chan struct{}) {
 }
 func fileCacheIdentityCase(t *testing.T, replace bool) bool {
 	t.Helper()
-	fc := newFileCache(100, 100, time.Hour)
+	fc := newFileCache(100, 4096, time.Hour)
 	stamp := time.Unix(1, 0)
 	old := &fileEntry{path: "file", body: []byte("old"), size: 3, modTime: stamp}
 	fc.put(old)
@@ -56,7 +56,7 @@ func fileCacheIdentityCase(t *testing.T, replace bool) bool {
 	if !replace {
 		return fc.Len() == 0 && fc.used.Load() == 0
 	}
-	return fc.get("file", fileCacheIdentityInfo{size: 4, mtime: stamp}) == newer && fc.Len() == 1 && fc.used.Load() == 4
+	return fc.get("file", fileCacheIdentityInfo{size: 4, mtime: stamp}) == newer && fc.Len() == 1 && fc.used.Load() == newer.memoryCost()
 }
 func TestFileCacheRevalidationPreservesReplacement(t *testing.T) {
 	t.Run("ordinary invalidation", func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestFileCacheRevalidationPreservesReplacement(t *testing.T) {
 		}
 	})
 	t.Run("missing and matching entry", func(t *testing.T) {
-		fc := newFileCache(100, 100, time.Hour)
+		fc := newFileCache(100, 4096, time.Hour)
 		stamp := time.Unix(1, 0)
 		e := &fileEntry{path: "file", size: 3, modTime: stamp}
 		if fc.get("file", nil) != nil {
@@ -80,12 +80,12 @@ func TestFileCacheRevalidationPreservesReplacement(t *testing.T) {
 		if fc.get("file", fileCacheIdentityInfo{size: 3, mtime: stamp}) != e {
 			t.Fatal("matching entry lost")
 		}
-		if fc.used.Load() != 3 {
+		if fc.used.Load() != e.memoryCost() {
 			t.Fatal("bad accounting")
 		}
 	})
 	t.Run("mtime mismatch", func(t *testing.T) {
-		fc := newFileCache(100, 100, time.Hour)
+		fc := newFileCache(100, 4096, time.Hour)
 		stamp := time.Unix(1, 0)
 		fc.put(&fileEntry{path: "file", size: 3, modTime: stamp})
 		if fc.get("file", fileCacheIdentityInfo{size: 3, mtime: stamp.Add(time.Second)}) != nil || fc.Len() != 0 || fc.used.Load() != 0 {

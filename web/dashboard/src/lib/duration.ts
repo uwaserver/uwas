@@ -22,32 +22,41 @@ export const WINDOW_OPTIONS: { value: string; seconds: number }[] = [
 ];
 
 // parseDurationSeconds parses a simple Go-style duration ("10s", "1m", "1m0s",
-// "1h30m") into whole seconds, or null if it is not a duration.
+// "1h30m") into seconds, preserving fractional units, or null if it is not a duration.
 //
 // Accepts a number too: the API marshals a zero Duration as the JSON number 0
 // (and could return a positive number as seconds), so a caller passing the raw
 // field must not blow up on `(0).trim()`. A number <= 0 means "unset".
-export function parseDurationSeconds(v: string | number | undefined | null): number | null {
+const SECOND = 1_000_000_000n;
+const durationUnits: Record<string, bigint> = {
+  ns: 1n, us: 1_000n, 'µs': 1_000n, 'μs': 1_000n, ms: 1_000_000n,
+  s: SECOND, m: 60n * SECOND, h: 3600n * SECOND,
+};
+
+// Parse the exact API value before converting to display units.
+function durationNanos(v: string | number | undefined | null): bigint | null {
   if (typeof v === 'number') {
-    return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+    return Number.isFinite(v * 1e9) && v > 0 ? BigInt(Math.round(v * 1e9)) : null;
   }
-  const s = (v ?? '').trim();
-  if (s === '') return null;
-  const re = /(\d+)(h|m|s)/g;
-  let m: RegExpExecArray | null;
-  let secs = 0;
-  let matched = false;
-  let consumed = 0;
-  while ((m = re.exec(s)) !== null) {
-    matched = true;
-    consumed += m[0].length;
-    const n = parseInt(m[1], 10);
-    secs += m[2] === 'h' ? n * 3600 : m[2] === 'm' ? n * 60 : n;
+  const text = (v ?? '').trim().replace(/^\+/, '');
+  if (text === '0') return 0n;
+  const re = /(\d+(?:\.\d*)?|\.\d+)(ns|us|µs|μs|ms|s|m|h)/g;
+  let value = 0n;
+  let end = 0;
+  for (const match of text.matchAll(re)) {
+    if (match.index !== end) return null;
+    const [whole, fraction = ''] = match[1].split('.');
+    const unit = durationUnits[match[2]];
+    value += BigInt(whole || '0') * unit;
+    if (fraction) value += BigInt(fraction) * unit / 10n ** BigInt(fraction.length);
+    end += match[0].length;
   }
-  // Reject strings with trailing junk ("10s!" or "abc"): every character must
-  // have belonged to a unit group.
-  if (!matched || consumed !== s.length) return null;
-  return secs;
+  return end > 0 && end === text.length ? value : null;
+}
+
+export function parseDurationSeconds(v: string | number | undefined | null): number | null {
+  const nanos = durationNanos(v);
+  return nanos === null ? null : Number(nanos) / 1e9;
 }
 
 // normalizeWindowValue maps any stored window onto a canonical option value.
@@ -55,23 +64,34 @@ export function parseDurationSeconds(v: string | number | undefined | null): num
 // round-trips even if it is not one of the presets; anything unparseable falls
 // back to the default.
 export function normalizeWindowValue(v: string | number | undefined | null): string {
-  const secs = parseDurationSeconds(v);
-  if (secs === null) return WINDOW_DEFAULT;
-  const preset = WINDOW_OPTIONS.find((o) => o.seconds === secs);
-  if (preset) return preset.value;
-  return canonicalDuration(secs);
+  const nanos = durationNanos(v);
+  if (nanos === null) return WINDOW_DEFAULT;
+  const preset = WINDOW_OPTIONS.find((o) => BigInt(o.seconds) * SECOND === nanos);
+  return preset?.value ?? canonicalNanos(nanos);
 }
 
-// canonicalDuration renders whole seconds the way Go's Duration.String() does,
+// canonicalDuration renders seconds the way Go's Duration.String() does,
 // so a non-preset value the operator set via YAML still matches on reload.
+function decimalUnit(value: bigint, unit: bigint, digits: number): string {
+  const fraction = (value % unit).toString().padStart(digits, '0').replace(/0+$/, '');
+  return (value / unit).toString() + (fraction ? '.' + fraction : '');
+}
+
+function canonicalNanos(nanos: bigint): string {
+  if (nanos <= 0n) return '0s';
+  if (nanos < SECOND) {
+    if (nanos >= 1_000_000n) return decimalUnit(nanos, 1_000_000n, 6) + 'ms';
+    if (nanos >= 1_000n) return decimalUnit(nanos, 1_000n, 3) + 'µs';
+    return nanos.toString() + 'ns';
+  }
+  const hours = nanos / (3600n * SECOND);
+  const minutes = nanos / (60n * SECOND) % 60n;
+  let out = hours > 0n ? hours.toString() + 'h' : '';
+  if (hours > 0n || minutes > 0n) out += minutes.toString() + 'm';
+  return out + decimalUnit(nanos % (60n * SECOND), SECOND, 9) + 's';
+}
+
 export function canonicalDuration(totalSeconds: number): string {
-  if (totalSeconds <= 0) return '0s';
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  let out = '';
-  if (h > 0) out += `${h}h`;
-  if (h > 0 || m > 0) out += `${m}m`;
-  out += `${s}s`;
-  return out;
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0s';
+  return canonicalNanos(BigInt(Math.round(totalSeconds * 1e9)));
 }

@@ -111,7 +111,7 @@ func (uh *URIHash) Select(backends []*Backend, r *http.Request) *Backend {
 		return nil
 	}
 	h := fnv.New32a()
-	h.Write([]byte(r.URL.Path))
+	h.Write([]byte(r.URL.RequestURI()))
 	idx := h.Sum32() % uint32(len(backends))
 	return backends[idx]
 }

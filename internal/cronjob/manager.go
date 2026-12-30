@@ -154,7 +154,21 @@ func readCrontab() (string, error) {
 // and that line belongs to something else — often the next job's marker.
 func isJobLine(line string) bool {
 	line = strings.TrimSpace(line)
-	return line != "" && !strings.HasPrefix(line, "#")
+	// Any schedule counts, also one edited by hand to a form validateSchedule
+	// refuses ("0~30 2 * * *"): the job still belongs to its marker (F73852).
+	return line != "" && !strings.HasPrefix(line, "#") && !cronEnvRe.MatchString(line)
+}
+
+// cronEnvRe is a variable assignment (MAILTO=…, PATH = …). A job line starts
+// with a minute or an @shorthand, never with a name.
+var cronEnvRe = regexp.MustCompile(`^["']?[A-Za-z_][A-Za-z0-9_]*["']?\s*=`)
+
+// isManagedMarker matches the complete marker token, not another comment
+// whose word merely starts with it (for example "managed-by-operator").
+func isManagedMarker(line string) bool {
+	line = strings.TrimSpace(line)
+	return line == uwasMarker || strings.HasPrefix(line, uwasMarker+" ") ||
+		strings.HasPrefix(line, uwasMarker+"\t")
 }
 
 // List returns all UWAS-managed cron jobs.
@@ -180,7 +194,7 @@ func List() ([]Job, error) {
 		// — "restored from backup (was # UWAS managed …)" — must not turn the
 		// following line, often an operator's own cron entry, into a phantom
 		// managed job here and in Remove (same rule as RemoveByDomain).
-		if !strings.HasPrefix(line, uwasMarker) {
+		if !isManagedMarker(line) {
 			continue
 		}
 		// Next line is the actual job
@@ -263,12 +277,9 @@ func Add(job Job) error {
 	// The Monitor.Execute overlap guard only prevents concurrent calls from the
 	// same goroutine, not two crontab entries from firing simultaneously.
 	for _, line := range strings.Split(existing, "\n") {
-		// Skip empty lines and UWAS comment lines; only parse actual job lines.
-		// Inverting the marker check: comment lines (which contain uwasMarker) must
-		// be skipped — they have 6+ fields and parseCronLine returns
-		// Schedule="#UWAS managed [domain]" which never matches a real cron schedule,
-		// silently breaking deduplication for all UWAS-managed jobs.
-		if strings.TrimSpace(line) == "" || strings.Contains(line, uwasMarker) {
+		// A marker quoted inside a command is still part of an actual job.
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
 		parsed := parseCronLine(line)
@@ -318,7 +329,7 @@ func Remove(schedule, command string) error {
 		// only counts at the start of the line, as in List and
 		// RemoveByDomain: a comment elsewhere that merely quotes the marker
 		// text must not hand us the operator's own cron line behind it.
-		if strings.HasPrefix(strings.TrimSpace(lines[i]), uwasMarker) && i+1 < len(lines) {
+		if isManagedMarker(lines[i]) && i+1 < len(lines) {
 			j := parseCronLine(lines[i+1])
 			if j.Schedule == schedule && j.Command == command {
 				i++ // skip both the comment and the matching job line

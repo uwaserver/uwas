@@ -362,7 +362,7 @@ func (c *Collector) RecordDomain(host string, statusCode int, bytesOut int64) {
 		ds.Status3xx.Add(1)
 	case statusCode >= 400 && statusCode < 500:
 		ds.Status4xx.Add(1)
-	case statusCode >= 500:
+	case statusCode >= 500 && statusCode < 600:
 		ds.Status5xx.Add(1)
 	}
 }

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - PHP: requests beyond the number of PHP workers (`pm.max_children`, 5 by default) are served as soon as a worker is free. They hung for 30 seconds or failed, because finished requests kept their connection open and the worker with it (F73850).
 - PHP in another container or on another host: the log names the missing `.tmp` directory of a site. Without it file uploads fail and PHP gets request bodies of 16 KB or more empty. The WordPress example creates it (F73851).
+- Load balancing with `uri_hash` includes the query string: all pages of an application behind one path (`/index.php?page=…`) went to the same backend. Addresses are distributed anew once with this update (F73863).
+- Cron jobs: a comment that only begins like the UWAS marker no longer makes the job below it a managed one (F73865), removing a site keeps a `MAILTO=` or `PATH=` line of your own below a left-over marker (F73866, F73852), and a job whose command contains the marker text cannot be added twice (F73867).
+- Static files: the memory limit of the file cache counts names and empty files too (F73861), and a file larger than the whole cache no longer empties it (F73862).
+- Dashboard: rate limit windows below one second or with fractions (`500ms`, `1.5s`) are shown and kept on saving (F73860), and webhook addresses in all of `fe80::/10` are marked as not reachable (F73868).
+- Statistics: status codes of 600 and above no longer count as 5xx (F73869).
 
 ## [0.11.51] - 2026-12-30
 

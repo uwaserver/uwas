@@ -125,10 +125,16 @@ func (e *fileEntry) matches(info os.FileInfo) bool {
 		(e.file == nil || os.SameFile(e.file, info))
 }
 
+// memoryCost includes retained data, path bytes, entry and LRU/map metadata.
+// Empty files still consume cache memory.
+func (e *fileEntry) memoryCost() int64 {
+	return int64(cap(e.body)) + int64(len(e.path)) + 256
+}
+
 // put stores a file. Oversized files are skipped rather than evicting the
 // working set to hold one big object.
 func (fc *fileCache) put(e *fileEntry) {
-	if fc == nil || e.size > fc.maxFileSize {
+	if fc == nil || e.size > fc.maxFileSize || e.memoryCost() > fc.maxBytes {
 		return
 	}
 	e.checkedAt.Store(time.Now().UnixNano())
@@ -136,12 +142,12 @@ func (fc *fileCache) put(e *fileEntry) {
 	sh := fc.shard(e.path)
 	sh.mu.Lock()
 	if old, ok := sh.items[e.path]; ok {
-		fc.used.Add(-old.Value.(*fileEntry).size)
+		fc.used.Add(-old.Value.(*fileEntry).memoryCost())
 		sh.lru.Remove(old)
 	}
 	sh.items[e.path] = sh.lru.PushFront(e)
+	fc.used.Add(e.memoryCost())
 	sh.mu.Unlock()
-	fc.used.Add(e.size)
 
 	fc.evictIfOver()
 }
@@ -151,7 +157,7 @@ func (fc *fileCache) remove(path string, expected *fileEntry) {
 	sh := fc.shard(path)
 	sh.mu.Lock()
 	if el, ok := sh.items[path]; ok && el.Value.(*fileEntry) == expected {
-		fc.used.Add(-el.Value.(*fileEntry).size)
+		fc.used.Add(-el.Value.(*fileEntry).memoryCost())
 		sh.lru.Remove(el)
 		delete(sh.items, path)
 	}
@@ -174,7 +180,7 @@ func (fc *fileCache) evictIfOver() {
 			e := el.Value.(*fileEntry)
 			sh.lru.Remove(el)
 			delete(sh.items, e.path)
-			fc.used.Add(-e.size)
+			fc.used.Add(-e.memoryCost())
 		}
 		sh.mu.Unlock()
 	}
