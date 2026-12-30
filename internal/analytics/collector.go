@@ -33,6 +33,9 @@ type Collector struct {
 	// retained is the host set of the last RetainHosts call (nil before it).
 	retainMu sync.Mutex
 	retained map[string]bool
+	// carried holds the stats of sites about to be renamed, by their new name
+	// (see CarryStats). Guarded by retainMu.
+	carried map[string]*DomainStats
 }
 
 // DomainStats holds analytics data for a single domain.
@@ -393,12 +396,56 @@ func (c *Collector) RetainHosts(hosts []string) {
 		c.removed.Delete(h)
 	}
 	c.retained = keep
+	for h, stats := range c.carried {
+		if keep[h] {
+			c.domains.Store(h, stats)
+			delete(c.carried, h)
+		}
+	}
 	c.domains.Range(func(key, _ any) bool {
 		if h, ok := key.(string); !ok || !keep[h] {
 			c.domains.Delete(key)
 		}
 		return true
 	})
+}
+
+// CarryStats lets a site that is about to be renamed keep its statistics: the
+// next RetainHosts that lists the new name puts them under it (F73841). undo is
+// for a rename that does not happen.
+func (c *Collector) CarryStats(from, to string) (undo func()) {
+	none := func() {}
+	fromKey, ok := c.statsKey(from)
+	if !ok {
+		return none
+	}
+	toKey, ok := portKey(to) // a site configured with a port keeps it
+	if !ok {
+		if toKey, ok = statsHost(to); !ok {
+			return none
+		}
+	}
+	v, ok := c.domains.Load(fromKey)
+	if !ok || fromKey == toKey {
+		return none
+	}
+	stats, ok := v.(*DomainStats)
+	if !ok {
+		return none
+	}
+	c.retainMu.Lock()
+	defer c.retainMu.Unlock()
+	if c.carried == nil {
+		c.carried = make(map[string]*DomainStats)
+	}
+	c.carried[toKey] = stats
+	return func() {
+		c.retainMu.Lock()
+		defer c.retainMu.Unlock()
+		if c.carried[toKey] == stats {
+			delete(c.carried, toKey)
+		}
+	}
 }
 
 // GetAll returns snapshots for all tracked domains.

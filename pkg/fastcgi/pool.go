@@ -28,6 +28,7 @@ type Pool struct {
 	mu               sync.Mutex
 	closed           bool
 	expiry           *time.Timer // runs expireIdle; nil while no idle connection awaits it
+	expiryAt         time.Time   // when it does
 }
 
 // maxIdleTime is how long a connection may sit unused in the pool.
@@ -35,7 +36,7 @@ const maxIdleTime = 30 * time.Second
 
 // expired reports whether an idle connection must be closed instead of reused.
 func (p *Pool) expired(c *conn) bool {
-	return time.Since(c.usedAt) > maxIdleTime || time.Since(c.createdAt) > p.maxLife
+	return time.Since(c.usedAt) >= maxIdleTime || time.Since(c.createdAt) >= p.maxLife
 }
 
 type conn struct {
@@ -94,6 +95,9 @@ func NewPool(cfg PoolConfig) *Pool {
 
 // Get returns an idle connection or creates a new one.
 func (p *Pool) Get(ctx context.Context) (*conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	// 1. Try idle connection
 	for {
 		select {
@@ -184,6 +188,11 @@ func (p *Pool) Put(c *conn) {
 		return
 	}
 	c.usedAt = time.Now()
+	if p.expired(c) { // its lifetime ended during the request
+		p.Discard(c)
+		return
+	}
+	expiresAt := p.expiresAt(c) // once in idle, c belongs to whoever takes it
 	// Hold mu across the closed check and the send so we can't race Close()'s
 	// close(p.idle): a select-send on a closed channel takes the send case and
 	// panics rather than the default. Close() takes mu before closing, so while
@@ -197,7 +206,7 @@ func (p *Pool) Put(c *conn) {
 	}
 	select {
 	case p.idle <- c:
-		p.scheduleExpiry()
+		p.scheduleExpiry(expiresAt)
 		p.mu.Unlock()
 	default:
 		// Pool full
@@ -207,11 +216,23 @@ func (p *Pool) Put(c *conn) {
 	}
 }
 
-// scheduleExpiry arranges the next expireIdle run. Callers hold p.mu.
-func (p *Pool) scheduleExpiry() {
-	if p.expiry == nil {
-		p.expiry = time.AfterFunc(min(maxIdleTime, p.maxLife), p.expireIdle)
+// expiresAt is when the idle connection c has to be closed.
+func (p *Pool) expiresAt(c *conn) time.Time {
+	idle, life := c.usedAt.Add(maxIdleTime), c.createdAt.Add(p.maxLife)
+	if life.Before(idle) {
+		return life
 	}
+	return idle
+}
+
+// scheduleExpiry makes expireIdle run at the time at, unless it runs earlier
+// already: it then arranges the next run itself. Callers hold p.mu.
+func (p *Pool) scheduleExpiry(at time.Time) {
+	if p.expiry != nil && (!at.Before(p.expiryAt) || !p.expiry.Stop()) {
+		return
+	}
+	p.expiryAt = at
+	p.expiry = time.AfterFunc(max(0, time.Until(at)), p.expireIdle)
 }
 
 // expireIdle closes the idle connections past their lifetime. Get checks it
@@ -225,6 +246,7 @@ func (p *Pool) expireIdle() {
 		return
 	}
 	var stale []*conn
+	var next time.Time
 scan:
 	for n := len(p.idle); n > 0; n-- {
 		select {
@@ -232,14 +254,17 @@ scan:
 			if p.expired(c) {
 				stale = append(stale, c)
 			} else {
+				if at := p.expiresAt(c); next.IsZero() || at.Before(next) {
+					next = at
+				}
 				p.idle <- c // has room: only Put adds to it, under p.mu
 			}
 		default:
 			break scan // taken by Get meanwhile
 		}
 	}
-	if len(p.idle) > 0 {
-		p.scheduleExpiry()
+	if !next.IsZero() {
+		p.scheduleExpiry(next)
 	}
 	p.mu.Unlock()
 	for _, c := range stale {

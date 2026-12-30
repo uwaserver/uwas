@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Bandwidth limits: the counters survive a restart or update of UWAS. They started again at zero, which also opened a site that was blocked at its limit. They are kept in `bandwidth.json` next to the config file, written every minute and at shutdown (F73832).
+- Domains API: `PUT /api/v1/domains/{host}` applies a `proxy` block without `upstreams` and a `redirect` block without `target` to the stored settings. It answered 200 and kept the old ones. An empty `upstreams` or `target` is refused for a proxy or redirect site (F73840).
+- Renaming a site keeps its visitor statistics; they were deleted (F73841). A PHP site also keeps its bandwidth usage, which still started again at zero while its PHP worker was running (F73846).
+- Alerts: a webhook or Slack address that answers with a redirect or another code outside 2xx (F73822), and a Telegram answer without `"ok": true` (F73824), count as failed. They were reported as sent.
+- Alerts by e-mail: very long titles are folded, as mail servers refuse such lines (F73820, F73843), and a recipient group (`Ops: a@example.com, b@example.com;`) is sent to each address in it (F73821).
+- PHP: a response with a malformed `Status` header is answered 502 instead of 200 (F73825), and an explicit `Status: 200` stays 200 when the script also sends `Location` (F73819).
+- PHP: an idle connection to PHP-FPM is closed when its lifetime ends, not up to 30 seconds later (F73818, F73823), and a request the visitor has already given up takes no connection (F73817).
 
 ## [0.11.50] - 2026-12-30
 

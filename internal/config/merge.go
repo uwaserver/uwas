@@ -1,5 +1,7 @@
 package config
 
+import "encoding/json"
+
 // DomainPatchFields lists the JSON keys whose presence in the patch
 // body indicates the caller intends to apply that field even when the
 // parsed value is the Go zero value (empty slice, false, zero number).
@@ -48,6 +50,25 @@ type DomainPatchFields struct {
 	// default instead of being read as "not provided" (#128).
 	HasPHPMaxUpload bool
 	HasPHPTimeout   bool
+
+	// The patch holds the complete new block (see OverlayBlock), also when it
+	// has no upstreams / no target (F73840).
+	HasProxy    bool
+	HasRedirect bool
+}
+
+// OverlayBlock returns a copy of cur with the keys of the JSON object raw set
+// on it. cur is not changed, nor anything it shares with the live config.
+func OverlayBlock[T any](cur T, raw json.RawMessage) (T, error) {
+	var out T
+	data, err := json.Marshal(cur)
+	if err == nil {
+		err = json.Unmarshal(data, &out)
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	return out, err
 }
 
 // MergeDomain produces a merged domain by overlaying patch fields onto
@@ -157,10 +178,10 @@ func MergeDomain(existing, patch Domain, fields DomainPatchFields, replaceMode b
 		merged.PHP.Env = patch.PHP.Env
 	}
 
-	if len(patch.Proxy.Upstreams) > 0 {
+	if len(patch.Proxy.Upstreams) > 0 || fields.HasProxy {
 		merged.Proxy = patch.Proxy
 	}
-	if patch.Redirect.Target != "" {
+	if patch.Redirect.Target != "" || fields.HasRedirect {
 		merged.Redirect = patch.Redirect
 	}
 	// App: merge field-by-field instead of wholesale replace. Previously this

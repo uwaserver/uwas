@@ -924,6 +924,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		if i == updateIndex {
 			oldHost = existing.Host
 			oldType = existing.Type
+			if err := overlayPartialBlocks(&d, &patchFields, existing, raw); err != nil {
+				h.deps.UnlockConfig()
+				jsonError(w, "invalid JSON", http.StatusBadRequest)
+				return
+			}
 			merged := config.MergeDomain(existing, d, patchFields, replaceMode)
 			// MergeDomain keeps the address when the patch has none; "" sent
 			// explicitly goes back to the shared addresses (F73081).
@@ -1039,10 +1044,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		h.deps.RemoveDomainFile(rh)
 	}
 
+	// Before the change is applied, which drops what is kept under the old name:
+	// a PHP worker started under the new one applies it already (F73846).
+	h.carryStats(oldHost, d.Host)
 	h.followPHP(&d, oldHost, oldType)
-
-	// Before the change is applied: that drops what is kept under the old name.
-	h.carryBandwidth(oldHost, d.Host)
 	perr := h.notifyChange()
 	// The domain is now saved under its new host; the file under the old one
 	// would bring the old site back at the next start (F64100). It goes only
@@ -1107,11 +1112,11 @@ func (h *Handler) followPHP(d *config.Domain, oldHost, oldType string) bool {
 	return changed
 }
 
-// carryBandwidth keeps the bandwidth usage of a site renamed from oldHost to
-// newHost (F73804). undo is for a rename that is refused afterwards.
-func (h *Handler) carryBandwidth(oldHost, newHost string) (undo func()) {
-	if b, ok := h.deps.(interface{ CarryBandwidth(from, to string) func() }); ok {
-		return b.CarryBandwidth(oldHost, newHost)
+// carryStats keeps the bandwidth usage (F73804) and the visitor statistics
+// (F73841) of a site renamed from oldHost to newHost. undo is for a rename that is refused afterwards.
+func (h *Handler) carryStats(oldHost, newHost string) (undo func()) {
+	if b, ok := h.deps.(interface{ CarryStats(from, to string) func() }); ok {
+		return b.CarryStats(oldHost, newHost)
 	}
 	return func() {}
 }
@@ -1437,6 +1442,31 @@ func rawNestedHas(raw map[string]json.RawMessage, parent, child string) bool {
 		}
 	}
 	return false
+}
+
+// overlayPartialBlocks completes a proxy or redirect block of the request that
+// leaves out the upstreams or the target with what the domain has: the merge
+// ignored such a block, and the update was answered 200 (F73840). A block that
+// names them still replaces the stored one.
+func overlayPartialBlocks(d *config.Domain, fields *config.DomainPatchFields, cur config.Domain, raw map[string]json.RawMessage) (err error) {
+	for k, v := range raw {
+		switch {
+		case strings.EqualFold(k, "proxy"):
+			fields.HasProxy = true
+			if !rawNestedHas(raw, "proxy", "upstreams") {
+				d.Proxy, err = config.OverlayBlock(cur.Proxy, v)
+			}
+		case strings.EqualFold(k, "redirect"):
+			fields.HasRedirect = true
+			if !rawNestedHas(raw, "redirect", "target") {
+				d.Redirect, err = config.OverlayBlock(cur.Redirect, v)
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // rawHas reports whether the request body carries key. encoding/json matches
@@ -1839,7 +1869,7 @@ func (h *Handler) RawPut(w http.ResponseWriter, r *http.Request) {
 	}
 	undoCarry := func() {}
 	if before != nil {
-		undoCarry = h.carryBandwidth(before.Host, probe.Host)
+		undoCarry = h.carryStats(before.Host, probe.Host)
 	}
 	if err := h.deps.Reload(); err != nil {
 		undoCarry()

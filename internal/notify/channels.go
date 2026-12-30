@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/uwaserver/uwas/internal/config"
 	"github.com/uwaserver/uwas/internal/serverip"
@@ -189,7 +191,7 @@ func sendWebhook(url string, msg Message) (err error) {
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("webhook returned %d", resp.StatusCode)
 	}
 	return nil
@@ -229,7 +231,7 @@ func sendSlack(webhookURL string, msg Message) (err error) {
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("slack webhook returned %d", resp.StatusCode)
 	}
 	return nil
@@ -283,10 +285,11 @@ func sendTelegram(botToken, chatID string, msg Message) (err error) {
 		return err
 	}
 	// Read a bounded response: Telegram can report an application-level failure
-	// as JSON even when the HTTP request itself succeeded.
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	// as JSON even when the HTTP request itself succeeded. The answer repeats
+	// the message, with six bytes for a letter that is not ASCII (F73842).
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("telegram API returned %d", resp.StatusCode)
 	}
 	if readErr != nil {
@@ -295,7 +298,13 @@ func sendTelegram(botToken, chatID string, msg Message) (err error) {
 	var apiResult struct {
 		OK *bool `json:"ok"`
 	}
-	if json.Unmarshal(body, &apiResult) == nil && apiResult.OK != nil && !*apiResult.OK {
+	if err := json.Unmarshal(body, &apiResult); err != nil {
+		return fmt.Errorf("telegram API returned an invalid response: %w", err)
+	}
+	if apiResult.OK == nil {
+		return fmt.Errorf("telegram API response missing ok")
+	}
+	if !*apiResult.OK {
 		return fmt.Errorf("telegram API reported ok=false")
 	}
 	return nil
@@ -493,7 +502,7 @@ func sendEmail(cfg map[string]string, msg Message) error {
 	var rnd [12]byte
 	_, _ = rand.Read(rnd[:])
 	body := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: %s\r\n\r\n%s",
-		from, strings.Join(hdrTo, ", "), mime.QEncoding.Encode("utf-8", subject),
+		from, strings.Join(hdrTo, ", "), mailSubject(subject),
 		time.Now().Format(time.RFC1123Z), hex.EncodeToString(rnd[:]), msgIDHost, encoding, text)
 
 	addr := net.JoinHostPort(host, port)
@@ -502,6 +511,25 @@ func sendEmail(cfg map[string]string, msg Message) error {
 		auth = smtp.PlainAuth("", user, pass, host)
 	}
 	return smtpSendMailFn(addr, auth, envFrom, envTo, []byte(body))
+}
+
+// Fold long subjects into RFC 2047 words, including ASCII-only titles.
+func mailSubject(subject string) string {
+	encoded := mime.QEncoding.Encode("utf-8", subject)
+	if len(encoded) < 900 {
+		return encoded
+	}
+	subject = strings.ToValidUTF8(subject, "\uFFFD") // else no rune start may follow (F73843)
+	var words []string
+	for len(subject) > 0 {
+		n := min(42, len(subject))
+		for n < len(subject) && !utf8.RuneStart(subject[n]) {
+			n--
+		}
+		words = append(words, "=?utf-8?b?"+base64.StdEncoding.EncodeToString([]byte(subject[:n]))+"?=")
+		subject = subject[n:]
+	}
+	return strings.Join(words, "\r\n ")
 }
 
 // stripCRLF removes carriage returns and line feeds so a value cannot break out
@@ -514,6 +542,20 @@ func stripCRLF(s string) string {
 // CR/LF from each and dropping empties. A comma inside a quoted display name
 // ("Ops, Team" <ops@example.com>) does not split.
 func splitRecipients(to string) []string {
+	if strings.Contains(to, ":") && strings.Contains(to, ";") {
+		if addresses, err := mail.ParseAddressList(stripCRLF(to)); err == nil {
+			out := make([]string, 0, len(addresses))
+			for _, a := range addresses {
+				if a.Name != "" {
+					out = append(out, a.String())
+				} else {
+					out = append(out, a.Address)
+				}
+			}
+			return out
+		}
+	}
+
 	var parts []string
 	start, quoted := 0, false
 	for i := 0; i < len(to); i++ {

@@ -332,15 +332,20 @@ func (r *Response) ParseHTTP() (statusCode int, headers http.Header, body io.Rea
 
 	headers = http.Header(mimeHeader)
 
+	explicitStatus := headers.Get("Status") != ""
 	// Parse Status header
 	if status := headers.Get("Status"); status != "" {
-		if len(status) >= 3 {
-			if code, err := strconv.Atoi(status[:3]); err == nil && code >= 100 && code <= 999 {
-				statusCode = code
-			}
+		if len(status) < 3 || len(status) > 3 && status[3] >= '0' && status[3] <= '9' {
+			return http.StatusBadGateway, http.Header{}, bytes.NewReader(nil)
 		}
+		code, err := strconv.Atoi(status[:3])
+		if err != nil || code < 100 || code > 999 {
+			return http.StatusBadGateway, http.Header{}, bytes.NewReader(nil)
+		}
+		statusCode = code
 		headers.Del("Status")
 	}
+
 	if statusCode == 0 {
 		statusCode = http.StatusOK
 	}
@@ -350,7 +355,7 @@ func (r *Response) ParseHTTP() (statusCode int, headers http.Header, body io.Rea
 	// (e.g. wp_redirect uses header("Location: ...") which PHP-CGI wraps as a header
 	// but may not include "Status: 302" depending on SAPI behavior).
 	// Without this, browsers receive 200 + Location and show a blank page.
-	if headers.Get("Location") != "" && statusCode == http.StatusOK {
+	if headers.Get("Location") != "" && statusCode == http.StatusOK && !explicitStatus {
 		statusCode = http.StatusFound // 302
 	}
 

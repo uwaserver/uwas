@@ -273,6 +273,7 @@ func TestSendTelegramSuccess(t *testing.T) {
 				body, _ := io.ReadAll(r.Body)
 				json.Unmarshal(body, &receivedPayload)
 				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"ok":true}`))
 			}))
 			defer srv.Close()
 
@@ -638,6 +639,7 @@ func TestSendDispatchTelegram(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer srv.Close()
 

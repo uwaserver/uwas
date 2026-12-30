@@ -1086,9 +1086,9 @@ func TestResponseParseHTTPShortStatus(t *testing.T) {
 	r.stdout.WriteString("Status: 20\r\nContent-Type: text/plain\r\n\r\nbody")
 
 	statusCode, _, _ := r.ParseHTTP()
-	// "20" is only 2 chars, code >= 3 check fails, so statusCode stays 0 -> default 200
-	if statusCode != 200 {
-		t.Errorf("statusCode = %d, want 200 (default for short status)", statusCode)
+	// F73825: an incomplete application status is an upstream error.
+	if statusCode != 502 {
+		t.Errorf("statusCode = %d, want 502 (malformed upstream status)", statusCode)
 	}
 }
 
