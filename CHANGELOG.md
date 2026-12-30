@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Alerts by e-mail: very long titles are folded, as mail servers refuse such lines (F73820, F73843), and a recipient group (`Ops: a@example.com, b@example.com;`) is sent to each address in it (F73821).
 - PHP: a response with a malformed `Status` header is answered 502 instead of 200 (F73825), and an explicit `Status: 200` stays 200 when the script also sends `Location` (F73819).
 - PHP: an idle connection to PHP-FPM is closed when its lifetime ends, not up to 30 seconds later (F73818, F73823), and a request the visitor has already given up takes no connection (F73817).
+- `uwas backup` ends with an error when the configuration, a domain file, `.env` or a certificate could not be added. It reported success, also to cron. The archive with the rest is kept (F73847).
+- Backups: a schedule that is switched off or changed while its backup runs no longer makes one more (F73848).
+- Domains API: `"client_ca": ""` and `"client_auth": ""` in `ssl` switch client certificates off again. The update was answered 200 and the site kept asking for them (F73849).
 
 ## [0.11.50] - 2026-12-30
 

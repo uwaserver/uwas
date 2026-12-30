@@ -72,7 +72,7 @@ func (b *BackupCommand) Run(args []string) error {
 		*output = fmt.Sprintf("uwas-backup-%s.tar.gz", time.Now().Format("20060102-150405"))
 	}
 
-	n, err := createBackupCount(*output, *configPath, *certsDir)
+	n, left, err := writeBackup(*output, *configPath, *certsDir)
 	if err != nil {
 		return err
 	}
@@ -83,6 +83,10 @@ func (b *BackupCommand) Run(args []string) error {
 		return fmt.Errorf("nothing to back up: no configuration at %s and no certificates in %s (use -c and --certs)", *configPath, *certsDir)
 	}
 	fmt.Printf("Backup created: %s (%d files)\n", *output, n)
+	// The archive is kept, but a cron job must not take it for a good one (F73847).
+	if left > 0 {
+		return fmt.Errorf("the backup is incomplete: %d item(s) are missing from it, see the warnings above", left)
+	}
 	return nil
 }
 
@@ -145,12 +149,18 @@ func createBackup(output, configPath, certsDir string) error {
 	return nil
 }
 
-// createBackupCount writes the archive and returns how many files it holds.
+func createBackupCount(output, configPath, certsDir string) (int, error) {
+	n, _, err := writeBackup(output, configPath, certsDir)
+	return n, err
+}
+
+// writeBackup writes the archive and returns how many files it holds and how
+// many files or directories it had to leave out.
 //
 // It is written next to output and renamed once complete: a failed run left a
 // partial archive there, or in place of the good one it had truncated
 // (F73710). A device, a pipe or a link is written directly.
-func createBackupCount(output, configPath, certsDir string) (n int, err error) {
+func writeBackup(output, configPath, certsDir string) (n, left int, err error) {
 	target := output
 	if st, statErr := os.Lstat(output); errors.Is(statErr, fs.ErrNotExist) || (statErr == nil && st.Mode().IsRegular()) {
 		// A directory that takes no new file may still hold a writable output.
@@ -172,7 +182,7 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 	// so it must not be readable by other local users (os.Create gives 0644).
 	outFile, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return 0, fmt.Errorf("create backup file: %w", err)
+		return 0, 0, fmt.Errorf("create backup file: %w", err)
 	}
 	defer outFile.Close()
 	// Tighten a pre-existing wider file, but only a regular one: devices and
@@ -192,11 +202,12 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 	// Add main config file
 	if err := addFileToTar(tw, configPath, "config/"+filepath.Base(configPath)); err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			return 0, fmt.Errorf("add config: %w", err)
+			return 0, 0, fmt.Errorf("add config: %w", err)
 		}
 		if _, err := fmt.Fprintf(os.Stderr, "warning: config file not found: %s\n", configPath); err != nil {
 			// stderr broken — nothing we can do
 		}
+		left++
 	} else {
 		fileCount++
 		// The credentials file next to it: UWAS_ADMIN_KEY for the CLI and what
@@ -205,18 +216,24 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 			fileCount++
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			fmt.Fprintf(os.Stderr, "warning: could not add .env: %v\n", err)
+			left++
 		}
 	}
 
 	// Add the per-domain files the config loads
 	absConfig, err := filepath.Abs(configPath)
 	if err != nil {
-		return 0, fmt.Errorf("resolve %s: %w", configPath, err)
+		return 0, 0, fmt.Errorf("resolve %s: %w", configPath, err)
 	}
-	for _, src := range domainConfigFiles(absConfig) {
+	domainFiles, unread := domainConfigFiles(absConfig)
+	left += unread
+	for _, src := range domainFiles {
 		name := domainFileTarName(absConfig, src)
 		if err := addFileToTarWithin(tw, src, name, filepath.Dir(src)); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: could not add %s: %v\n", src, err)
+			if isLoss(err) {
+				left++
+			}
 			continue
 		}
 		fileCount++
@@ -230,6 +247,9 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 		err := filepath.Walk(certsDir, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "warning: could not read %s: %v\n", path, err) // F73711
+				if isLoss(err) {
+					left++
+				}
 				return nil
 			}
 			if info.IsDir() {
@@ -239,6 +259,9 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 			tarPath := "certs/" + filepath.ToSlash(relPath)
 			if err := addFileToTarWithin(tw, path, tarPath, certsDir); err != nil {
 				fmt.Fprintln(os.Stderr, "warning: could not add", path, ":", err)
+				if isLoss(err) {
+					left++
+				}
 			} else {
 				fileCount++
 			}
@@ -246,27 +269,40 @@ func createBackupCount(output, configPath, certsDir string) (n int, err error) {
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: error walking certs dir: %v\n", err)
+			left++
 		}
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		fmt.Fprintf(os.Stderr, "warning: could not read the certificates: %v\n", err)
+		left++
 	}
 
 	if err := tw.Close(); err != nil {
 		gw.Close()
-		return 0, fmt.Errorf("finalize tar: %w", err)
+		return 0, 0, fmt.Errorf("finalize tar: %w", err)
 	}
 	if err := gw.Close(); err != nil {
-		return 0, fmt.Errorf("finalize gzip: %w", err)
+		return 0, 0, fmt.Errorf("finalize gzip: %w", err)
 	}
 
-	return fileCount, nil
+	return fileCount, left, nil
+}
+
+// errNotRegular is a directory, link to one or device among the files to add.
+var errNotRegular = errors.New("not a regular file")
+
+// isLoss tells whether err kept something out of the archive that a restore
+// would miss: not a dangling link, a file deleted meanwhile or a special file.
+func isLoss(err error) bool {
+	return !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errNotRegular)
 }
 
 // domainConfigFiles lists the domain files the loader reads for configPath (absolute):
 // domains.d next to it, the domains_dir directory and the include patterns.
 // Only domains.d used to be archived, so a restore silently lost every site
 // configured through the other two (F72790).
-func domainConfigFiles(configPath string) []string {
+//
+// unread counts what could not be read: the config or a directory.
+func domainConfigFiles(configPath string) (files []string, unread int) {
 	baseDir := filepath.Dir(configPath)
 	resolve := func(p string) string {
 		if filepath.IsAbs(p) {
@@ -275,7 +311,6 @@ func domainConfigFiles(configPath string) []string {
 		return filepath.Join(baseDir, p)
 	}
 	dirs := []string{filepath.Join(baseDir, "domains.d")}
-	var files []string
 	if raw, err := os.ReadFile(configPath); err == nil {
 		var doc struct {
 			DomainsDir string   `yaml:"domains_dir"`
@@ -283,6 +318,7 @@ func domainConfigFiles(configPath string) []string {
 		}
 		if err := yaml.Unmarshal([]byte(expandConfigEnv(string(raw))), &doc); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: %s: domains_dir and include not read: %v\n", configPath, err)
+			unread++
 		}
 		if doc.DomainsDir != "" {
 			dirs = append(dirs, resolve(doc.DomainsDir))
@@ -297,6 +333,7 @@ func domainConfigFiles(configPath string) []string {
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				fmt.Fprintf(os.Stderr, "warning: could not read %s: %v\n", dir, err)
+				unread++
 			}
 			continue
 		}
@@ -309,7 +346,7 @@ func domainConfigFiles(configPath string) []string {
 		}
 	}
 	slices.Sort(files)
-	return slices.Compact(files)
+	return slices.Compact(files), unread
 }
 
 // domainFileTarName is the archive name of a domain file: its path relative to
@@ -345,7 +382,7 @@ func addFileToTarWithin(tw *tar.Writer, srcPath, tarName, base string) error {
 	// not walked into) or other special file would announce its stat size
 	// and then supply no data, leaving the archive unable to be finished.
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file", srcPath)
+		return fmt.Errorf("%s: %w", srcPath, errNotRegular)
 	}
 
 	header := &tar.Header{

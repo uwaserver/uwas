@@ -977,6 +977,9 @@ func (m *BackupManager) ScheduleBackup(interval time.Duration) {
 		for {
 			select {
 			case <-timer.C:
+				if ctx.Err() != nil {
+					return // cancelled while the last backup ran (F73848)
+				}
 				next = time.Now().Add(interval)
 				setNext(next)
 				info, err := m.CreateBackup(m.defaultProvider())
@@ -1089,6 +1092,9 @@ func (m *BackupManager) ScheduleBackupCron(cronExpr string) {
 
 			select {
 			case <-timer.C:
+				if ctx.Err() != nil {
+					return
+				}
 				info, err := m.CreateBackup(m.defaultProvider())
 				if err != nil {
 					m.logger.Error("scheduled backup failed", "error", err)

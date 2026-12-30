@@ -50,6 +50,9 @@ type DomainPatchFields struct {
 	// default instead of being read as "not provided" (#128).
 	HasPHPMaxUpload bool
 	HasPHPTimeout   bool
+	// ssl.client_ca / ssl.client_auth sent explicitly: "" clears them (F73849).
+	HasSSLClientCA   bool
+	HasSSLClientAuth bool
 
 	// The patch holds the complete new block (see OverlayBlock), also when it
 	// has no upstreams / no target (F73840).
@@ -126,10 +129,10 @@ func MergeDomain(existing, patch Domain, fields DomainPatchFields, replaceMode b
 		if patch.SSL.MinVersion != "" {
 			merged.SSL.MinVersion = patch.SSL.MinVersion
 		}
-		if patch.SSL.ClientAuth != "" {
+		if patch.SSL.ClientAuth != "" || fields.HasSSLClientAuth {
 			merged.SSL.ClientAuth = patch.SSL.ClientAuth
 		}
-		if patch.SSL.ClientCA != "" {
+		if patch.SSL.ClientCA != "" || fields.HasSSLClientCA {
 			merged.SSL.ClientCA = patch.SSL.ClientCA
 		}
 	} else {

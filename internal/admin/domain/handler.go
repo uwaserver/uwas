@@ -839,7 +839,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			e := domains[findDomainIndex(domains, host)]
 			cur = &e
 		}
-		if key := webAccessFieldChange(cur, d); key != "" {
+		key := webAccessFieldChange(cur, d)
+		if key == "" && cur != nil && cur.SSL.ClientCA != "" && d.SSL.ClientCA == "" && rawNestedHas(raw, "ssl", "client_ca") {
+			key = "ssl" // removing the CA is a change as well (F73849)
+		}
+		if key != "" {
 			h.deps.RecordAudit(r, "domain.update", "domain: "+host+" (forbidden field: "+key+")", false)
 			jsonError(w, "forbidden: cannot update field "+key, http.StatusForbidden)
 			return
@@ -905,6 +909,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		HasAppEnv:        rawNestedHas(raw, "app", "env"),
 		HasPHPMaxUpload:  rawNestedHas(raw, "php", "max_upload"),
 		HasPHPTimeout:    rawNestedHas(raw, "php", "timeout"),
+		HasSSLClientCA:   rawNestedHas(raw, "ssl", "client_ca"),
+		HasSSLClientAuth: rawNestedHas(raw, "ssl", "client_auth"),
 	}
 
 	// Capture webRoot before LockConfig to avoid a deadlock: WebRoot() acquires

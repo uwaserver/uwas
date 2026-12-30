@@ -1004,7 +1004,8 @@ func migrateLegacyConfigs(destDomainsDir, destCfgPath string) {
 // configuredHosts returns the hosts the installed configuration defines, in the
 // main file or in any domain file it loads.
 func configuredHosts(domainsDir, cfgPath string) map[string]bool {
-	files := append(domainConfigFiles(cfgPath), cfgPath)
+	files, _ := domainConfigFiles(cfgPath)
+	files = append(files, cfgPath)
 	for _, pattern := range []string{"*.yaml", "*.yml"} {
 		found, _ := filepath.Glob(filepath.Join(domainsDir, pattern))
 		files = append(files, found...)
