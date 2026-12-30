@@ -5,6 +5,18 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.51
+
+Reliability release; drop-in binary, no data migration. Behavior changes worth knowing:
+
+- **`uwas backup` in scripts and cron:** it exits with an error when the configuration was not found or a domain file, `.env` or certificate could not be added. The archive with the rest is still written. Run it as a user that may read all of them, usually root.
+- **Bandwidth limits:** the counters are kept in `bandwidth.json` next to the config file from now on. They start at zero one last time with this update, so a site blocked at its limit is open again until it reaches the limit.
+- **Alerts:** a webhook or Slack address must answer with a 2xx code. One that redirects now counts as failed; enter the final address. A Telegram answer without `"ok": true` counts as failed too.
+- **PHP:** a response with a malformed `Status` header is answered 502, not 200. An explicit `Status: 200` stays 200 when the script also sends `Location`.
+- **Domains API:** an empty `proxy.upstreams` or `redirect.target` is refused with 400 for a proxy or redirect site. `"client_ca": ""` and `"client_auth": ""` in `ssl` now remove these settings; they were ignored.
+
+---
+
 ## Upgrading to v0.11.50
 
 Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:

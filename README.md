@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.50)
+## Current Snapshot (v0.11.51)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,13 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.51 highlights (reliability release):**
+- Bandwidth limits: the counters survive restarts and updates, and renaming a site keeps its usage and its visitor statistics
+- Alerts: a webhook, Slack or Telegram message that was not accepted counts as failed instead of sent; long e-mail subjects and recipient groups work
+- Backups: `uwas backup` ends with an error when something could not be added to the archive
+- Domains API: partial `proxy` and `redirect` blocks are applied, and client certificates can be switched off again
+- PHP: malformed `Status` headers are answered 502, and idle PHP-FPM connections are closed on time
 
 **v0.11.50 highlights (security and reliability release, more than 140 changes):**
 - Security: `uwas migrate nginx` and `apache` keep closed paths closed and name every protection they cannot carry over; the role `user` is read-only, as documented; database access from outside is refused for system schemas and `root`; files of unknown type in locations with their own `root` are sent as downloads
