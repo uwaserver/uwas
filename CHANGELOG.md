@@ -15,7 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cron jobs: a comment that only begins like the UWAS marker no longer makes the job below it a managed one (F73865), removing a site keeps a `MAILTO=` or `PATH=` line of your own below a left-over marker (F73866, F73852), and a job whose command contains the marker text cannot be added twice (F73867).
 - Static files: the memory limit of the file cache counts names and empty files too (F73861), and a file larger than the whole cache no longer empties it (F73862).
 - Dashboard: rate limit windows below one second or with fractions (`500ms`, `1.5s`) are shown and kept on saving (F73860), and webhook addresses in all of `fe80::/10` are marked as not reachable (F73868).
-- Statistics: status codes of 600 and above no longer count as 5xx (F73869).
+- Statistics: status codes of 600 and above no longer count as 5xx (F73869), and a referrer without a scheme (`//example.com/`) counts as an external one (F73870).
+- DNS: an MX value with a tab after its priority keeps that priority (Hetzner, Route 53; F73871), and a CAA record with an empty value (`0 issue ""`) can be saved at Cloudflare (F73872).
+- Apps: `env: "null"` is refused instead of taken for no variables (F73873), and YAML aliases as variable names are resolved (F73874).
+- Preview links: addresses in capitals or in escaped `https` and `wss` forms are mapped too (F73875, F73876), compressed uploads pass unchanged (F73877), `HEAD` keeps the length of files that are not rewritten (F73878), and an upload that breaks off is no longer taken for complete (F73879). Rewriting large pages is about six times faster (F73853).
 
 ## [0.11.51] - 2026-12-30
 

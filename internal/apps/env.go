@@ -234,7 +234,7 @@ func (e *EnvMap) UnmarshalYAML(value *yaml.Node) error {
 	if e == nil {
 		return fmt.Errorf("apps: UnmarshalYAML on nil EnvMap")
 	}
-	if value == nil || value.Kind == yaml.ScalarNode && (value.Tag == "!!null" || value.Value == "null" || value.Value == "~") {
+	if value == nil || value.Kind == yaml.ScalarNode && value.Tag == "!!null" {
 		e.order = nil
 		e.m = nil
 		return nil
@@ -245,7 +245,10 @@ func (e *EnvMap) UnmarshalYAML(value *yaml.Node) error {
 	m := make(map[string]string, len(value.Content)/2)
 	order := make([]string, 0, len(value.Content)/2)
 	for i := 0; i+1 < len(value.Content); i += 2 {
-		k := value.Content[i].Value
+		var k string
+		if err := value.Content[i].Decode(&k); err != nil {
+			return fmt.Errorf("apps: env: decode key: %w", err)
+		}
 		var v string
 		if err := value.Content[i+1].Decode(&v); err != nil {
 			return fmt.Errorf("apps: env: decode value for %q: %w", k, err)

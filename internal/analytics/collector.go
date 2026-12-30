@@ -299,6 +299,9 @@ func extractRefDomain(ref string) string {
 	s := ref
 	if i := strings.Index(s, "://"); i >= 0 {
 		s = s[i+3:]
+	} else {
+		// A network-path reference carries the same authority without a scheme.
+		s = strings.TrimPrefix(s, "//")
 	}
 	// Take host part (before first / or ?)
 	if i := strings.IndexAny(s, "/?"); i >= 0 {

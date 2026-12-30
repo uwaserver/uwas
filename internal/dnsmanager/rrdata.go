@@ -46,11 +46,14 @@ type caaData struct {
 func parseCAA(content string) (d caaData, ok bool) {
 	flags, rest := cutField(content)
 	tag, value := cutField(rest)
+	if value == "" {
+		return d, false
+	}
 	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
 		value = value[1 : len(value)-1]
 	}
 	n, err := strconv.ParseUint(flags, 10, 8)
-	if err != nil || tag == "" || value == "" {
+	if err != nil || tag == "" {
 		return d, false
 	}
 	return caaData{int(n), tag, value}, true

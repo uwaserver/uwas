@@ -18,7 +18,7 @@ func mxValue(rec Record) string {
 	if rec.Type != "MX" || rec.Priority < 0 {
 		return rec.Content
 	}
-	if first, _, _ := strings.Cut(strings.TrimSpace(rec.Content), " "); first != "" {
+	if first, _ := cutField(rec.Content); first != "" {
 		if _, err := strconv.Atoi(first); err == nil {
 			return rec.Content
 		}

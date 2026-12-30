@@ -3,6 +3,7 @@ package preview
 import (
 	"bytes"
 	"strings"
+	"unicode"
 )
 
 type pair struct {
@@ -79,12 +80,19 @@ func NewRewriter(names []string, primary string, realHTTPS bool, previewHostPort
 			pair{[]byte("http://" + f), []byte(scheme + "://" + primary), false, false},
 			pair{[]byte("https://" + f), []byte(scheme + "://" + primary), false, false},
 			pair{[]byte(`http:\/\/` + f), []byte(scheme + `:\/\/` + primary), false, false},
+			pair{[]byte(`https:\/\/` + f), []byte(scheme + `:\/\/` + primary), false, false},
 			pair{[]byte("http%3A%2F%2F" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("https%3A%2F%2F" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
 			pair{[]byte("http%3a%2f%2f" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("https%3a%2f%2f" + f), []byte(scheme + "%3A%2F%2F" + primary), false, false},
 			pair{[]byte("ws://" + f), []byte(wsScheme + "://" + primary), false, false},
+			pair{[]byte("wss://" + f), []byte(wsScheme + "://" + primary), false, false},
 			pair{[]byte(`ws:\/\/` + f), []byte(wsScheme + `:\/\/` + primary), false, false},
+			pair{[]byte(`wss:\/\/` + f), []byte(wsScheme + `:\/\/` + primary), false, false},
 			pair{[]byte("ws%3A%2F%2F" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("wss%3A%2F%2F" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
 			pair{[]byte("ws%3a%2f%2f" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
+			pair{[]byte("wss%3a%2f%2f" + f), []byte(wsScheme + "%3A%2F%2F" + primary), false, false},
 		)
 	}
 	for _, f := range forms {
@@ -112,26 +120,34 @@ func apply(b []byte, pairs []pair, ports map[string]bool) []byte {
 	return b
 }
 
-// Match the URL prefix literally and the hostname case-insensitively.
-// Keep offsets in the original bytes so path and body text stay untouched.
+// index finds the first match in s. URL schemes, hostname letters and the hex
+// digits of an escape are case-insensitive. Offsets stay those of the original
+// bytes, so path and body text are untouched. A byte without case (":", "/",
+// "%", "." ...) is searched for first: comparing at every position made a 1 MB
+// page several times slower (F73853).
 func (p pair) index(s []byte) int {
-	if !p.origin {
-		return bytes.Index(s, p.old)
-	}
-	end := bytes.LastIndexByte(p.old, '/') + 1
-	if end == 0 { // percent-encoded slashes
-		end = bytes.LastIndexByte(p.old, '%') + 3
-	}
-	for start := 0; start+len(p.old) <= len(s); {
-		i := bytes.Index(s[start:], p.old[:end])
-		if i < 0 {
-			break
+	k := bytes.IndexFunc(p.old, func(r rune) bool { return !unicode.IsLetter(r) })
+	if k < 0 { // a single-label name
+		for i := 0; i+len(p.old) <= len(s); i++ {
+			if bytes.EqualFold(s[i:i+len(p.old)], p.old) {
+				return i
+			}
 		}
-		start += i
-		if start+len(p.old) <= len(s) && bytes.EqualFold(s[start+end:start+len(p.old)], p.old[end:]) {
+		return -1
+	}
+	for from := k; from < len(s); from++ {
+		i := bytes.IndexByte(s[from:], p.old[k])
+		if i < 0 {
+			return -1
+		}
+		from += i
+		start := from - k
+		if start+len(p.old) > len(s) {
+			return -1
+		}
+		if bytes.EqualFold(s[start:start+len(p.old)], p.old) {
 			return start
 		}
-		start++
 	}
 	return -1
 }

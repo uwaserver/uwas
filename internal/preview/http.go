@@ -58,16 +58,20 @@ func PrepareRequest(r *http.Request, rw *Rewriter, primary string, realHTTPS boo
 		path, _, _ := strings.Cut(r2.RequestURI, "?")
 		r2.RequestURI = path + "?" + q
 	}
-	if r.Body != nil && r.Body != http.NoBody && textRequest(r.Header.Get("Content-Type")) {
+	if r.Body != nil && r.Body != http.NoBody && r.Header.Get("Content-Encoding") == "" && textRequest(r.Header.Get("Content-Type")) {
 		head, err := io.ReadAll(io.LimitReader(r.Body, BodyLimit+1))
 		switch {
 		case err != nil || len(head) > BodyLimit:
 			// Too big (or unreadable): forward what was read plus the rest,
 			// unchanged.
+			tail := io.Reader(r.Body)
+			if err != nil {
+				tail = io.MultiReader(&readErrorOnce{err: err}, tail)
+			}
 			r2.Body = struct {
 				io.Reader
 				io.Closer
-			}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
+			}{io.MultiReader(bytes.NewReader(head), tail), r.Body}
 		default:
 			body := rw.ToReal(head)
 			r2.Body = io.NopCloser(bytes.NewReader(body))
@@ -77,6 +81,19 @@ func PrepareRequest(r *http.Request, rw *Rewriter, primary string, realHTTPS boo
 		}
 	}
 	return r2
+}
+
+// readErrorOnce replays an error already consumed while inspecting a body.
+// A later read can still continue with the original reader.
+type readErrorOnce struct{ err error }
+
+func (r *readErrorOnce) Read([]byte) (int, error) {
+	if r.err == nil {
+		return 0, io.EOF
+	}
+	err := r.err
+	r.err = nil
+	return 0, err
 }
 
 func textRequest(ct string) bool {
@@ -137,13 +154,14 @@ func (p *ResponseWriter) WriteHeader(code int) {
 	p.started = true
 	p.status = code
 	h := p.w.Header()
-	if p.head {
-		// The length of the rewritten body is unknown without the body.
+	passthrough := code == http.StatusSwitchingProtocols || code == http.StatusPartialContent ||
+		code == http.StatusNoContent || code == http.StatusNotModified ||
+		h.Get("Content-Encoding") != "" || (h.Get("Content-Type") != "" && !textResponse(h.Get("Content-Type")))
+	if p.head && !passthrough {
+		// Only a transformed GET representation has an unknown HEAD length.
 		h.Del("Content-Length")
 	}
-	if p.head || code == http.StatusSwitchingProtocols || code == http.StatusPartialContent ||
-		code == http.StatusNoContent || code == http.StatusNotModified ||
-		h.Get("Content-Encoding") != "" || (h.Get("Content-Type") != "" && !textResponse(h.Get("Content-Type"))) {
+	if p.head || passthrough {
 		p.w.WriteHeader(code)
 		return
 	}
