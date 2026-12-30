@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.50] - 2026-12-30
+
 ### Added
 
 - Alerts by e-mail: SMTP user name and password (`global.alerting.email_user`, `email_password`), which most providers ask for (F73802).

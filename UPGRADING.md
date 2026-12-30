@@ -5,6 +5,47 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.50
+
+Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:
+
+**Check after upgrading**
+
+- **PHP versions:** a site runs only on the version assigned to it. If that version is no longer installed, the site answers 503 naming it; before, it ran on another version. Check the PHP page and choose an installed version for such sites. Sites that used the system `php-fpm.sock` of another version get a worker of their own version.
+- **Role `user`:** it is read-only now. Accounts that manage files, PHP, WordPress or SFTP of their domains need the role `reseller` (allowed in Settings, Multi-User Auth).
+- **Backups with PostgreSQL containers:** full backups dump their databases. A container that is stopped or cannot be dumped makes the backup incomplete: it is named in the warnings and the alerts, and older backups are then kept, which needs disk space. Remove containers you no longer need.
+- **Requests without a User-Agent** are no longer refused. `global.block_empty_user_agent: true` (Settings, Security, Bot Guard) brings that back.
+- **Proxied sites and `proxy_pass` locations:** names such as `.env`, `.gitignore` or `package.json` now reach the application behind UWAS, which has to protect its own files. Files UWAS serves itself stay protected.
+
+**Configuration**
+
+- `bandwidth.action: throttle` only sends alerts, as it always did, and is reported with a warning; use `block` or `alert`.
+- A second YAML document in a file, a `domains_dir` or `include` that does not exist and a location `proxy_pass` UWAS cannot connect to are reported when the configuration is loaded.
+- Alert e-mails: `global.alerting.email_user` and `email_password` log in to the SMTP server.
+
+**Sites and apps**
+
+- Apps can no longer be created with the names `logs` and `run`; existing ones keep working.
+- Renaming a site keeps its bandwidth usage, so a site blocked at its limit stays blocked.
+- `.htaccess` rewrites apply to `.php` and `/wp-…` addresses without a file.
+- A canary rollout drops the cached pages of the site when it starts or changes.
+
+**Migration tools**
+
+- `uwas migrate nginx` refuses a file that ends inside a `server` or `location` block, and reads `root`, `index`, `try_files` and the certificate from the `http` block when they stand before the server.
+
+**What is served**
+
+- Locations with their own `root`: files of an unknown type are sent as downloads. Directory listings no longer name hidden files and script backups, and follow `Options -Indexes`.
+- A directory that has the name of an index file is skipped, and the next index file is tried.
+- Compression follows the ratings in `Accept-Encoding`: gzip is sent where the browser rates it above brotli, and `*` counts as accepting both.
+
+**Databases**
+
+- Remote access is refused for the system schemas, for `root` and for a database that does not exist. Access granted by earlier versions is not taken back; check the remote users you no longer need.
+
+---
+
 ## Upgrading to v0.11.49
 
 Security and reliability release; drop-in binary, no data migration. Behavior changes worth knowing:

@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.49)
+## Current Snapshot (v0.11.50)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,14 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.50 highlights (security and reliability release, more than 140 changes):**
+- Security: `uwas migrate nginx` and `apache` keep closed paths closed and name every protection they cannot carry over; the role `user` is read-only, as documented; database access from outside is refused for system schemas and `root`; files of unknown type in locations with their own `root` are sent as downloads
+- PHP: a site runs only on the version assigned to it, also after patch updates, and says so when that version is missing
+- Backups: databases of PostgreSQL containers are included, and a scheduled backup that fails or is incomplete is reported to the alert channels; alert e-mails can log in to the SMTP server
+- Reverse proxy and cache: applications such as Gitea can serve files named `package.json` or `.env`; an older copy of a page no longer replaces a newer or purged one
+- Dashboard: uploads are stored under their own name, files that are not UTF-8 are no longer damaged by the editor, and errors no longer look like empty lists
+- WAF and bot guard: fewer false alarms, and requests without a User-Agent, such as payment callbacks, pass by default
 
 **v0.11.49 highlights (security and reliability release, 85 fixes):**
 - Firewall: the automatic rollback of an unconfirmed enable survives a restart or crash and no longer leaves you locked out; an SSH port set in `ssh.socket` is opened too; an active ufw is recognised on systems with translated messages; automatic blocks take effect while ufw is off
