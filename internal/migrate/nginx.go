@@ -44,7 +44,7 @@ type NginxConfig struct {
 type nginxVars map[string]string
 
 func (v *nginxVars) set(line string) {
-	f := unquoteAll(strings.Fields(extractDirective(line, "set")))
+	f := nginxFields(extractDirective(line, "set"))
 	if len(f) != 2 || !strings.HasPrefix(f[0], "$") {
 		return
 	}
@@ -162,6 +162,7 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 	braceDepth := 0
 	ifDepth := 0 // >0 while inside an `if (...) { … }` block
 
+	var defaults NginxConfig
 	var httpWarnings []string // access rules that hold for every server (F73675)
 	otherDepth := 0           // >0 while inside a block like map or events
 
@@ -173,14 +174,16 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 			continue
 		}
 
-		openBraces := strings.Count(line, "{")
-		closeBraces := strings.Count(line, "}")
+		openBraces, closeBraces := nginxBraceCounts(line)
 
 		// Detect server block start
 		if !inServer && strings.HasPrefix(line, "server") && strings.Contains(line, "{") {
 			inServer = true
 			braceDepth = 1
-			cfg := NginxConfig{}
+			cfg := defaults
+			cfg.ListenPorts = nil
+			cfg.ServerNames = nil
+			cfg.Warnings = nil
 			current = &cfg
 			// A one-line block ("server { listen 80; return 301 …; }") closes
 			// itself on this line. Parse the directives before the closing
@@ -209,6 +212,12 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 				httpWarnings = append(httpWarnings, "http "+w)
 			} else if nginxUnquote(extractDirective(line, "deny")) == "all" {
 				httpWarnings = append(httpWarnings, "http deny all")
+			}
+			if otherDepth == 0 && openBraces == 0 && closeBraces == 0 {
+				switch {
+				case extractDirective(line, "root") != "", extractDirective(line, "index") != "", extractDirective(line, "ssl_certificate") != "", extractDirective(line, "ssl_certificate_key") != "", extractDirective(line, "try_files") != "":
+					parseNginxServerDirective(&defaults, line)
+				}
 			}
 			continue
 		}
@@ -369,7 +378,14 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		return nil, fmt.Errorf("reading nginx config: %w", err)
 	}
 
+	if inServer || currentLoc != nil {
+		return nil, fmt.Errorf("reading nginx config: unfinished server or location block")
+	}
 	for i := range configs {
+		// A certificate of the http block means nothing to a server without TLS.
+		if c := &configs[i]; defaults.SSLCert != "" && c.SSLCert == defaults.SSLCert && !hasSSLListen(c.ListenPorts) {
+			c.SSLCert, c.SSLKey = "", ""
+		}
 		if len(groups) > 0 {
 			configs[i].upstreams = groups
 		}
@@ -377,6 +393,45 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		resolveNginxVars(&configs[i])
 	}
 	return configs, nil
+}
+
+// nginxBraceCounts counts block delimiters, excluding argument literals,
+// variable braces and regex repetitions.
+func nginxBraceCounts(line string) (open, close int) {
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if c == '\\' {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if (c == '"' || c == '\'') && (i == 0 || strings.ContainsAny(line[i-1:i], " \t(")) {
+			quote = c // inside a word it is data, as for splitNginxStatements
+			continue
+		}
+		if c == '{' {
+			if i > 0 && line[i-1] == '$' {
+				if n := strings.IndexByte(line[i:], '}'); n >= 0 {
+					i += n
+					continue
+				}
+			}
+			if m := nginxRepeatRe.FindString(line[i:]); m != "" {
+				i += len(m) - 1
+				continue
+			}
+			open++
+		} else if c == '}' {
+			close++
+		}
+	}
+	return
 }
 
 // joinNginxStatements returns text without comments and with every statement on
@@ -1350,6 +1405,57 @@ func nginxUnquote(s string) string {
 	return s
 }
 
+// nginxFields keeps quoted whitespace inside a single argument.
+func nginxFields(s string) []string {
+	var fields []string
+	var word strings.Builder
+	var quote byte
+	started := false
+	flush := func() {
+		if started {
+			fields = append(fields, word.String())
+			word.Reset()
+			started = false
+		}
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\\' && i+1 < len(s) {
+			// nginx drops the backslash only before a quote or another one.
+			next := s[i+1]
+			if next != '"' && next != '\'' && next != '\\' {
+				word.WriteByte(c)
+			}
+			word.WriteByte(next)
+			started = true
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			} else {
+				word.WriteByte(c)
+			}
+			started = true
+			continue
+		}
+		if (c == '"' || c == '\'') && !started {
+			quote = c
+			started = true
+			continue
+		}
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			flush()
+			continue
+		}
+		word.WriteByte(c)
+		started = true
+	}
+	flush()
+	return fields
+}
+
 func unquoteAll(fields []string) []string {
 	for i, f := range fields {
 		fields[i] = nginxUnquote(f)
@@ -1378,7 +1484,7 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 	}
 	if val := extractDirective(line, "server_name"); val != "" {
 		cfg.ServerNames = cfg.ServerNames[:0]
-		for _, n := range unquoteAll(strings.Fields(val)) {
+		for _, n := range nginxFields(val) {
 			// A regex name can never match as a literal host or alias (F54603).
 			if strings.HasPrefix(n, "~") {
 				cfg.Warnings = append(cfg.Warnings, "server_name regex "+n+" is not supported and was skipped")
@@ -1402,7 +1508,7 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 		cfg.ListenPorts = append(cfg.ListenPorts, val)
 	}
 	if val := extractDirective(line, "index"); val != "" {
-		cfg.IndexFiles = unquoteAll(strings.Fields(val))
+		cfg.IndexFiles = nginxFields(val)
 	}
 	// ssl_certificate_key must be checked before ssl_certificate to avoid
 	// false match (ssl_certificate is a prefix of ssl_certificate_key).
@@ -1427,7 +1533,7 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 		}
 	}
 	if val := extractDirective(line, "try_files"); val != "" {
-		cfg.TryFiles = unquoteAll(strings.Fields(val))
+		cfg.TryFiles = nginxFields(val)
 	}
 }
 
@@ -1452,7 +1558,7 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 		loc.FastCGI = nginxUnquote(val)
 	}
 	if val := extractDirective(line, "try_files"); val != "" {
-		loc.TryFiles = unquoteAll(strings.Fields(val))
+		loc.TryFiles = nginxFields(val)
 	}
 	if val := extractDirective(line, "return"); val != "" {
 		loc.Return = val
@@ -1483,7 +1589,7 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 		loc.Alias = nginxUnquote(val)
 	}
 	if val := extractDirective(line, "index"); val != "" {
-		loc.Index = unquoteAll(strings.Fields(val))
+		loc.Index = nginxFields(val)
 	}
 }
 
@@ -1513,7 +1619,7 @@ var nginxWholePath = map[string]string{
 // the usual redirect of older configs, into its "return" form. "" means it is
 // some other rewrite, which has no translation and is reported (F73294).
 func rewriteAsReturn(val string) string {
-	f := unquoteAll(strings.Fields(val))
+	f := nginxFields(val)
 	if len(f) < 2 || (!strings.HasPrefix(f[1], "http://") && !strings.HasPrefix(f[1], "https://") && !strings.HasPrefix(f[1], "$scheme://")) {
 		return ""
 	}
@@ -1706,7 +1812,10 @@ func isRedirectCode(code int) bool {
 
 // parseReturnDirective parses "301 https://..." into status code and target.
 func parseReturnDirective(val string) (int, string) {
-	parts := strings.Fields(val)
+	parts := nginxFields(val)
+	if len(parts) == 1 && (strings.HasPrefix(parts[0], "http://") || strings.HasPrefix(parts[0], "https://") || strings.HasPrefix(parts[0], "$scheme://") || strings.HasPrefix(parts[0], "${scheme}://")) {
+		return 302, parts[0]
+	}
 	if len(parts) < 2 {
 		return 0, ""
 	}
@@ -1794,6 +1903,10 @@ func buildProxyConfig(nc NginxConfig) config.ProxyConfig {
 	return proxy
 }
 
+func normalizeNginxVarBraces(s string) string {
+	return nginxVarRe.ReplaceAllStringFunc(s, func(v string) string { return "$" + strings.Trim(v, "${}") })
+}
+
 func buildRedirectConfig(nc NginxConfig) config.RedirectConfig {
 	// The server-level return goes first
 	returns := []string{nc.Return}
@@ -1802,6 +1915,7 @@ func buildRedirectConfig(nc NginxConfig) config.RedirectConfig {
 	}
 	for _, ret := range returns {
 		if code, target := parseReturnDirective(ret); isRedirectCode(code) {
+			target = normalizeNginxVarBraces(target)
 			// If the target contains $request_uri or $uri, preserve path
 			redirect := config.RedirectConfig{
 				Status:       code,
@@ -1834,6 +1948,7 @@ func hasSSLListen(listens []string) bool {
 // visitor (F73180). The path and query are appended by preserve_path; what has
 // no fixed value for this server stays, and the caller reports it.
 func resolveRedirectVariables(nc NginxConfig, target string) string {
+	target = normalizeNginxVarBraces(target)
 	scheme := "http"
 	if hasSSLListen(nc.ListenPorts) {
 		scheme = "https"

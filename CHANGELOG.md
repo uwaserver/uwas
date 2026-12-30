@@ -92,6 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache: a page refreshed in the background no longer comes back after it was purged or replaced meanwhile (F73793).
 - Cache: disk and Redis keep the newest copy of a page when it is stored several times in a row (F73794, F73795), and an older copy is no longer served when storing the newer one failed or was skipped (F73796, F73797, F73798; F73804, disk cache).
 - Disk cache: a lookup of an expired page no longer deletes the copy that just replaced it (F73799), and a purge that could delete only part of the files no longer counts the deleted ones as used space (F73800).
+- Moving from nginx: quoted values with spaces stay one value (F73808), `return https://…;` without a code becomes a 302 redirect (F73809), and `${request_uri}` is read like `$request_uri` (F73810).
+- Moving from nginx: servers take `root`, `index`, `try_files` and the certificate of the `http` block when they stand before the server; the certificate only where the server listens with TLS (F73811). A brace inside quotes no longer ends a block (F73812), and a file cut off inside a block is refused instead of losing that site silently (F73813).
+- Compression: `Accept-Encoding: *` is understood (F73814), and gzip is sent when the browser rates it above brotli (F73815).
+- Static sites: a directory that has the name of an index file is skipped, and the next index file is tried (F73816).
 
 ## [0.11.49] - 2026-12-29
 

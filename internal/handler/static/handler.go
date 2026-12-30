@@ -279,6 +279,9 @@ func (h *Handler) servePreCompressed(w *router.ResponseWriter, r *http.Request, 
 		{".gz", "gzip"},
 	}
 
+	if acceptsEncodingQuality(accept, "gzip") > acceptsEncodingQuality(accept, "br") {
+		candidates[0], candidates[1] = candidates[1], candidates[0]
+	}
 	for _, c := range candidates {
 		if !acceptsEncoding(accept, c.encoding) {
 			continue
@@ -364,7 +367,10 @@ func preCompressedContained(docRoot, compPath string) bool {
 // refusal (e.g. "gzip;q=0") and must NOT be served — a plain substring match
 // would wrongly send it. Token matching is exact, so "br" won't match inside an
 // unrelated token.
-func acceptsEncoding(header, coding string) bool {
+func acceptsEncoding(header, coding string) bool { return acceptsEncodingQuality(header, coding) > 0 }
+
+func acceptsEncodingQuality(header, coding string) float64 {
+	wildcard := 0.0
 	for _, part := range strings.Split(header, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
@@ -386,10 +392,13 @@ func acceptsEncoding(header, coding string) bool {
 			}
 		}
 		if strings.EqualFold(name, coding) {
-			return q > 0
+			return q
+		}
+		if name == "*" {
+			wildcard = q
 		}
 	}
-	return false
+	return wildcard
 }
 
 func generateETag(info fs.FileInfo) string {
@@ -585,7 +594,7 @@ func ResolveRequest(ctx *router.RequestContext, domain *config.Domain) bool {
 				if !base.Contains(idxPath) {
 					continue
 				}
-				if idxInfo, err := os.Stat(idxPath); err == nil && !(fromRoot && idxInfo.IsDir()) {
+				if idxInfo, err := os.Stat(idxPath); err == nil && idxInfo.Mode().IsRegular() {
 					ctx.ResolvedPath = idxPath
 					ctx.RewrittenURI = filepath.ToSlash(idxURI)
 					ctx.DocumentRoot = docRoot

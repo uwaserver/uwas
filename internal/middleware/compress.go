@@ -55,12 +55,11 @@ const (
 // selectEncoding inspects the Accept-Encoding header and returns the best
 // supported encoding. Brotli is preferred over gzip when both are present.
 func selectEncoding(acceptEncoding string) encodingType {
-	// Brotli is preferred when both are acceptable; a coding the client
-	// refused with q=0 must not be chosen.
-	if encodingAccepted(acceptEncoding, "br") {
+	br, gzip := encodingAcceptedQuality(acceptEncoding, "br"), encodingAcceptedQuality(acceptEncoding, "gzip")
+	if br > 0 && br >= gzip {
 		return encodingBrotli
 	}
-	if encodingAccepted(acceptEncoding, "gzip") {
+	if gzip > 0 {
 		return encodingGzip
 	}
 	return encodingNone
@@ -72,7 +71,10 @@ func selectEncoding(acceptEncoding string) encodingType {
 // "not acceptable to the user agent". The static handler's acceptsEncoding
 // already enforced this for pre-compressed files; without it here a client
 // sending "gzip;q=0" was served a gzip body it had just refused.
-func encodingAccepted(header, coding string) bool {
+func encodingAccepted(header, coding string) bool { return encodingAcceptedQuality(header, coding) > 0 }
+
+func encodingAcceptedQuality(header, coding string) float64 {
+	wildcard := 0.0
 	for _, part := range strings.Split(header, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
@@ -93,10 +95,13 @@ func encodingAccepted(header, coding string) bool {
 			}
 		}
 		if strings.EqualFold(name, coding) {
-			return q > 0
+			return q
+		}
+		if name == "*" {
+			wildcard = q
 		}
 	}
-	return false
+	return wildcard
 }
 
 // CompressionPolicy is the per-request compression policy, resolved from the
