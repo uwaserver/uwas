@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/uwaserver/uwas/internal/config"
 	nginxmigrate "github.com/uwaserver/uwas/internal/migrate"
 )
 
@@ -116,7 +117,7 @@ func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
 			continue
 		}
 		root := filepath.Clean(vh.documentRoot)
-		overrideAt, indexAt := -1, -1
+		overrideAt, indexAt, phpAt := -1, -1, -1
 		for _, s := range append(slices.Clip(global), vh.dirs...) {
 			depth := 0
 			if s.dir != "" {
@@ -128,8 +129,9 @@ func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
 			}
 			if s.php {
 				vh.php = true
-				if vh.phpFPM == "" {
-					vh.phpFPM = s.phpFPM
+				// A handler without an address leaves the one there is (F73855).
+				if s.phpFPM != "" && depth >= phpAt {
+					phpAt, vh.phpFPM = depth, s.phpFPM
 				}
 			}
 			if s.override != "" && depth >= overrideAt {
@@ -196,16 +198,21 @@ func dropUnusableApacheProxies(vhosts []apacheVHost) {
 // the others work: disabled, stopped, draining, hot standby or spare (F73685).
 func apacheMemberIdle(status string) bool {
 	on := true
-	idle := false
+	flags := map[rune]bool{}
 	for _, c := range strings.ToLower(status) {
 		switch c {
 		case '+', '-':
 			on = c == '+'
 		case 'd', 's', 'n', 'h', 'r':
-			idle = idle || on
+			flags[c] = on
 		}
 	}
-	return idle
+	for _, idle := range flags {
+		if idle {
+			return true
+		}
+	}
+	return false
 }
 
 type apacheProxy struct {
@@ -221,6 +228,7 @@ var apacheBalancerBlock = regexp.MustCompile(`(?i)^<proxy\s+"?balancer://([^\s/>
 type apacheMember struct {
 	address string
 	weight  int
+	warning string
 }
 
 // expandApacheBalancers replaces ProxyPass targets that name a
@@ -255,6 +263,9 @@ func expandApacheBalancers(vhosts []apacheVHost, balancers map[string][]apacheMe
 				continue
 			}
 			for _, m := range members {
+				if m.warning != "" {
+					vh.notes = append(vh.notes, m.warning)
+				}
 				expanded = append(expanded, apacheProxy{path: p.path, target: m.address, weight: m.weight})
 			}
 		}
@@ -273,6 +284,9 @@ func expandApacheBalancers(vhosts []apacheVHost, balancers map[string][]apacheMe
 			}
 			if len(members) > 1 {
 				vh.notes = append(vh.notes, "ProxyPass "+l.path+" "+l.target+" (a path-scoped proxy takes one backend; only "+members[0].address+" was kept)")
+			}
+			if members[0].warning != "" {
+				vh.notes = append(vh.notes, members[0].warning)
 			}
 			locs = append(locs, apacheProxy{path: l.path, target: members[0].address})
 		}
@@ -322,6 +336,9 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 	var globalDirs []apacheDirSetting
 	defines := map[string]string{}
 	var access apacheAccess
+	// Each Directory/VirtualHost block has its own additive index list.
+	serial, baseContext, dirContext := 0, 0, 0
+	indexLists := map[int][]string{}
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -376,6 +393,8 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 						if v, ok := strings.CutPrefix(strings.ToLower(kv), "loadfactor="); ok {
 							if w, err := strconv.Atoi(v); err == nil && w > 0 {
 								mem.weight = w
+							} else if fractional, err := strconv.ParseFloat(v, 64); err == nil && fractional > 0 && fractional <= 100 {
+								mem.warning = "BalancerMember " + mem.address + " " + kv + " (fractional loadfactor is not migrated; UWAS uses integer weights)"
 							}
 						}
 						if v, ok := strings.CutPrefix(strings.ToLower(kv), "status="); ok {
@@ -394,6 +413,8 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// Apache directive and section names are case-insensitive (F41002).
 		if hasPrefixFold(line, "<virtualhost") {
 			inVHost = true
+			serial++
+			baseContext, dirContext = serial, 0
 			curLocation, curDir = "", ""
 			current = apacheVHost{}
 			access = apacheAccess{}
@@ -407,6 +428,7 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 
 		if hasPrefixFold(line, "</virtualhost") {
 			inVHost, curDir = false, ""
+			baseContext, dirContext = 0, 0
 			current.warnings = access.finish()
 			for _, v := range append([]string{current.serverName, current.documentRoot, current.sslCertFile, current.sslKeyFile}, current.aliases...) {
 				if strings.Contains(v, "${") {
@@ -431,14 +453,29 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		}
 
 		if hasPrefixFold(line, "<directory") {
+			serial++
+			dirContext = serial
 			curDir = "~" // a pattern: covers no known directory
 			if args := splitApacheArgs(strings.TrimSuffix(line, ">")); hasPrefixFold(line, "<directory ") && len(args) == 2 {
 				curDir = args[1]
 			}
 		} else if hasPrefixFold(line, "</directory") {
 			curDir = ""
+			dirContext = 0
 		}
 		if s, ok := parseApacheDirSetting(line, curDir); ok && curLocation == "" {
+			if s.indexFiles != nil {
+				context := baseContext
+				if curDir != "" {
+					context = dirContext
+				}
+				if len(s.indexFiles) == 0 {
+					indexLists[context] = []string{}
+				} else {
+					indexLists[context] = append(indexLists[context], s.indexFiles...)
+				}
+				s.indexFiles = indexLists[context]
+			}
 			if inVHost {
 				current.dirs = append(current.dirs, s)
 			} else {
@@ -473,9 +510,10 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		}
 		if isPHP {
 			current.php = true
-			if fpm != "" && current.phpFPM == "" {
+			if current.phpFPM == "" { // unless one is known to hold for the root
 				current.phpFPM = fpm
 			}
+			current.dirs = append(current.dirs, apacheDirSetting{dir: curDir, php: true, phpFPM: fpm})
 		}
 
 		if args := splitApacheArgs(strings.TrimSuffix(line, ">")); strings.HasPrefix(lower, "<location ") && len(args) == 2 && strings.HasPrefix(args[1], "/") {
@@ -568,7 +606,7 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 	var out []apacheVHost
 	idx := map[string]int{}
 	for _, vh := range vhosts {
-		key := strings.ToLower(vh.serverName)
+		key := config.CanonicalHost(vh.serverName)
 		i, ok := idx[key]
 		if key == "" || !ok {
 			if key != "" {
@@ -889,14 +927,30 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 	// share "example.com", which config validation rejects for the whole file
 	// (F41004).
 	hosts := make([]string, len(merged))
+	occupied := map[string]bool{}
+	for _, vh := range merged {
+		if vh.serverName != "" {
+			occupied[config.CanonicalHost(vh.serverName)] = true
+		}
+		for _, alias := range vh.aliases {
+			occupied[config.CanonicalHost(alias)] = true
+		}
+	}
 	placeholders := 0
 	for i, vh := range merged {
 		hosts[i] = vh.serverName
 		if hosts[i] == "" {
-			placeholders++
-			hosts[i] = "example.com"
-			if placeholders > 1 {
-				hosts[i] = fmt.Sprintf("example-%d.com", placeholders)
+			for {
+				placeholders++
+				candidate := "example.com"
+				if placeholders > 1 {
+					candidate = fmt.Sprintf("example-%d.com", placeholders)
+				}
+				if !occupied[config.CanonicalHost(candidate)] {
+					hosts[i] = candidate
+					occupied[config.CanonicalHost(candidate)] = true
+					break
+				}
 			}
 		}
 	}

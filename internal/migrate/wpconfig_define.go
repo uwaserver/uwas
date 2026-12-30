@@ -12,8 +12,18 @@ import (
 // not be found; it is not in the list.
 func findPHPDefines(src, key string) (calls [][2]int, unterminated bool) {
 	re := regexp.MustCompile(`\b(?i:define)\s*\(\s*['"]` + regexp.QuoteMeta(key) + `['"]\s*,`)
+	cursor := 0
 	for _, m := range re.FindAllStringIndex(src, -1) {
-		if isInsidePHPComment(src, m[0]) {
+		// Advance once through lexical spans; matches inside a string/comment
+		// are examples or data, rather than active define calls.
+		for cursor < m[0] {
+			if end := phpIgnoredEnd(src, cursor); end > cursor {
+				cursor = end
+			} else {
+				cursor++
+			}
+		}
+		if cursor > m[0] {
 			continue
 		}
 		if end := phpCallEnd(src, m[1]); end > 0 {
@@ -31,14 +41,11 @@ func findPHPDefines(src, key string) (calls [][2]int, unterminated bool) {
 func phpCallEnd(src string, pos int) int {
 	depth := 1
 	for i := pos; i < len(src); i++ {
+		if end := phpIgnoredEnd(src, i); end > i {
+			i = end - 1
+			continue
+		}
 		switch src[i] {
-		case '\'', '"':
-			q := src[i]
-			for i++; i < len(src) && src[i] != q; i++ {
-				if src[i] == '\\' {
-					i++
-				}
-			}
 		case '(':
 			depth++
 		case ')':
@@ -50,6 +57,47 @@ func phpCallEnd(src string, pos int) int {
 		}
 	}
 	return -1
+}
+
+// phpIgnoredEnd skips one quoted string or comment beginning at pos.
+// The returned exclusive end is pos when the byte begins ordinary code.
+func phpIgnoredEnd(src string, pos int) int {
+	switch src[pos] {
+	case '\'', '"':
+		quote := src[pos]
+		for i := pos + 1; i < len(src); i++ {
+			if src[i] == '\\' {
+				i++
+				continue
+			}
+			if src[i] == quote {
+				return i + 1
+			}
+		}
+		return len(src)
+	case '#':
+		if end := strings.IndexByte(src[pos:], '\n'); end >= 0 {
+			return pos + end
+		}
+		return len(src)
+	case '/':
+		if pos+1 >= len(src) {
+			return pos
+		}
+		if src[pos+1] == '/' {
+			if end := strings.IndexByte(src[pos:], '\n'); end >= 0 {
+				return pos + end
+			}
+			return len(src)
+		}
+		if src[pos+1] == '*' {
+			if end := strings.Index(src[pos+2:], "*/"); end >= 0 {
+				return pos + 2 + end + 2
+			}
+			return len(src)
+		}
+	}
+	return pos
 }
 
 // replacePHPDefines replaces every active define(key, …) call with call and

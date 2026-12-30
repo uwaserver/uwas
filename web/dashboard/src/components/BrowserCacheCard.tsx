@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { updateDomain, previewCacheControl, type DomainDetail, type CacheControlPreview } from '@/lib/api';
 
@@ -32,6 +32,8 @@ export default function BrowserCacheCard({
   const [probePath, setProbePath] = useState('/');
   const [probe, setProbe] = useState<CacheControlPreview | null>(null);
   const [probing, setProbing] = useState(false);
+  const probeSequence = useRef(0);
+  useEffect(() => () => { probeSequence.current++; }, []);
 
   const save = async () => {
     setSaving(true);
@@ -59,13 +61,17 @@ export default function BrowserCacheCard({
   };
 
   const runProbe = async () => {
+    const sequence = ++probeSequence.current;
     setProbing(true);
     try {
-      setProbe(await previewCacheControl(host, probePath || '/'));
+      const result = await previewCacheControl(host, probePath || '/');
+      if (sequence === probeSequence.current) setProbe(result);
     } catch (e) {
-      setStatus({ ok: false, message: (e as Error).message });
+      if (sequence === probeSequence.current) {
+        setStatus({ ok: false, message: (e as Error).message });
+      }
     } finally {
-      setProbing(false);
+      if (sequence === probeSequence.current) setProbing(false);
     }
   };
 

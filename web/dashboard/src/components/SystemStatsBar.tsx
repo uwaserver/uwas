@@ -10,7 +10,7 @@ export default function SystemStatsBar() {
 
   if (!sys) return null;
 
-  const ramPct = sys.ram_total_bytes && sys.ram_available_bytes
+  const ramPct = sys.ram_total_bytes && sys.ram_available_bytes != null
     ? Math.round(((sys.ram_total_bytes - sys.ram_available_bytes) / sys.ram_total_bytes) * 100)
     : null;
 

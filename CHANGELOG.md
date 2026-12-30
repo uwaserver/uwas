@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Services: a service that is reloading counts as running (F73883), and one enabled until the next boot as enabled (F73884).
 - nginx import: variables whose names merely begin with a known one are left alone and reported (F73885), `location /` supplies the site's redirect rather than an earlier location (F73886), whose own redirect is kept for its path (F73854), and `index` files of PHP sites without a `fastcgi_pass` are kept (F73887).
 - Panel: Tab stays inside a confirmation dialog (F73890), a dialog that is replaced or removed counts as cancelled (F73891), and focus returns to the button that opened it (F73892).
+- Apache import: several `DirectoryIndex` lines add up (F73895), a balancer member whose `D`/`H` flag is taken back stays in use (F73896), the PHP-FPM address of the closest `<Directory>` is used (F73897, F73855), a site without a `ServerName` gets a placeholder no other site has (F73900), `xn--` and Unicode spellings of one name become one site (F73901), and a fractional `loadfactor` is reported (F73902).
+- WordPress import: `define()` examples inside strings of `wp-config.php` are left alone (F73893), and comments inside a `define()` no longer cut it short (F73894).
+- Panel: a server with no free memory shows 100% RAM in use (F73898), and the browser cache check shows the result of the latest path (F73899).
 
 ## [0.11.51] - 2026-12-30
 
