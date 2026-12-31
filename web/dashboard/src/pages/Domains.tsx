@@ -1,14 +1,13 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent, type ReactNode } from 'react';
 import { HealthStatus } from '@/components/HealthStatus';
-import { healthTitle, healthWord } from '@/lib/health';
 import { Link as RouterLink } from 'react-router';
 import PinModal from '@/components/PinModal';
 import DomainPreviewCard from '@/components/DomainPreviewCard';
 import { setPinCode, clearPinCode, bulkImportDomains } from '@/lib/api';
 import {
-  X, Plus, Trash2, CheckCircle, XCircle, ChevronDown, ChevronRight,
+  X, Plus, Trash2, CheckCircle, XCircle, ChevronRight,
   Shield, Lock, Database, Server, ArrowRight, FileCode, Zap, RefreshCw,
-  AlertTriangle, Layers, Settings, Link, Pencil, ExternalLink, Box, Code, Upload, Cloud,
+  AlertTriangle, Layers, Settings, Link, Pencil, Box, Code, Upload, Cloud,
   Archive,
 } from 'lucide-react';
 import {
@@ -129,7 +128,6 @@ interface TemplateConfig {
   label: string;
   description: string;
   icon: ReactNode;
-  color: string;
   form: Partial<DomainFormState>;
 }
 
@@ -138,7 +136,6 @@ const templates: Record<string, TemplateConfig> = {
     label: 'WordPress',
     description: 'PHP site with WAF, cache bypass for wp-admin, blocked paths',
     icon: <FileCode size={20} />,
-    color: 'text-purple-400 bg-purple-500/15 border-purple-500/30',
     form: {
       type: 'php',
       ssl: 'auto',
@@ -156,7 +153,6 @@ const templates: Record<string, TemplateConfig> = {
     label: 'Static Site',
     description: 'Static files with compression and caching',
     icon: <Layers size={20} />,
-    color: 'text-blue-400 bg-blue-500/15 border-blue-500/30',
     form: {
       type: 'static',
       ssl: 'auto',
@@ -169,7 +165,6 @@ const templates: Record<string, TemplateConfig> = {
     label: 'Reverse Proxy',
     description: 'Forward traffic to an upstream backend',
     icon: <Server size={20} />,
-    color: 'text-orange-400 bg-orange-500/15 border-orange-500/30',
     form: {
       type: 'proxy',
       ssl: 'auto',
@@ -181,7 +176,6 @@ const templates: Record<string, TemplateConfig> = {
     label: 'Laravel',
     description: 'PHP with public/ root, .env blocked, OPcache',
     icon: <Code size={20} />,
-    color: 'text-red-400 bg-red-500/15 border-red-500/30',
     form: {
       type: 'php',
       ssl: 'auto',
@@ -207,7 +201,6 @@ const templates: Record<string, TemplateConfig> = {
     label: 'Reverse Proxy to App',
     description: 'Forward to a managed app you deployed via the Apps page',
     icon: <Box size={20} />,
-    color: 'text-green-400 bg-green-500/15 border-green-500/30',
     form: {
       type: 'proxy',
       ssl: 'auto',
@@ -225,35 +218,9 @@ const createTemplates = Object.entries(templates) as [string, TemplateConfig][];
 /*  Badge helpers                                                      */
 /* ------------------------------------------------------------------ */
 
-const typeBadgeStyles: Record<string, string> = {
-  static: 'bg-blue-500/15 text-blue-400',
-  php: 'bg-purple-500/15 text-purple-400',
-  proxy: 'bg-orange-500/15 text-orange-400',
-  app: 'bg-green-500/15 text-green-400',
-  redirect: 'bg-slate-500/15 text-muted-foreground',
-};
-
-function TypeBadge({ type }: { type: string }) {
-  return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${typeBadgeStyles[type] ?? 'bg-slate-500/15 text-muted-foreground'}`}>
-      {type}
-    </span>
-  );
-}
-
-const sslBadgeStyles: Record<string, string> = {
-  auto: 'bg-emerald-500/15 text-emerald-400',
-  manual: 'bg-amber-500/15 text-amber-400',
-  // Neutral, as on the Certificates page: "off" is a choice, not an error (#156).
-  off: 'bg-slate-500/15 text-muted-foreground',
-};
-
-function SslBadge({ ssl }: { ssl: string }) {
-  return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${sslBadgeStyles[ssl] ?? 'bg-slate-500/15 text-muted-foreground'}`}>
-      {ssl}
-    </span>
-  );
+/** A quiet label for a type or a mode: neither is good or bad by itself. */
+function Badge({ children }: { children: ReactNode }) {
+  return <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{children}</span>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -265,7 +232,7 @@ function InfoCard({ icon, title, children }: { icon: ReactNode; title: string; c
     <div className="rounded-lg border border-border bg-background p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="text-muted-foreground">{icon}</span>
-        <h4 className="text-sm font-semibold text-card-foreground">{title}</h4>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       </div>
       <div className="space-y-2 text-sm">{children}</div>
     </div>
@@ -310,8 +277,8 @@ function formatByteSize(n: number | undefined): string {
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <span className="shrink-0 text-xs font-medium uppercase text-muted-foreground">{label}</span>
-      <span className="text-right text-xs text-foreground">{value}</span>
+      <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-words text-right text-xs text-foreground">{value}</span>
     </div>
   );
 }
@@ -932,16 +899,16 @@ export default function Domains() {
               setStatus({ ok: true, message: `Added ${(res.added ?? []).length}, skipped ${(res.skipped ?? []).length}` });
               loadDomains();
             }).catch(e => setStatus({ ok: false, message: (e as Error).message }));
-          }} className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
-            <Upload size={14} /> Bulk Import
+          }} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+            <Upload size={16} /> Bulk Import
           </button>
           <button onClick={() => openRedirectModal()}
-            className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
-            <ArrowRight size={14} /> Add Redirect
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+            <ArrowRight size={16} /> Add Redirect
           </button>
           <button onClick={openAddModal}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700">
-            <Plus size={14} /> Add Domain
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <Plus size={16} /> Add Domain
           </button>
         </div>
       </div>
@@ -949,49 +916,43 @@ export default function Domains() {
       {/* Status toast */}
       {status && !dialogError && (
         <div className={`flex items-center gap-2 rounded-md px-4 py-3 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-          {status.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
+          {status.ok ? <CheckCircle size={16} className="shrink-0" /> : <XCircle size={16} className="shrink-0" />}
           {status.message}
         </div>
       )}
 
       {/* Next Steps after domain creation */}
       {justCreated && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-emerald-400">Domain Created: {justCreated}</h3>
-            <button onClick={() => setJustCreated('')} className="text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">{justCreated} was created</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Three steps are left until the site is live.</p>
+            </div>
+            <button onClick={() => setJustCreated('')} title="Dismiss" aria-label="Dismiss" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><X size={16} /></button>
           </div>
-          <p className="text-xs text-muted-foreground mb-3">Complete these steps to get your site live:</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <div className="flex items-start gap-2 rounded-md bg-background p-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500/15 text-[10px] font-bold text-blue-400 shrink-0">1</span>
-              <div>
-                <p className="text-xs font-medium text-foreground">Point DNS</p>
-                <p className="text-[10px] text-muted-foreground">Add an A record for <code className="bg-accent px-1 rounded">{justCreated}</code> pointing to your server IP</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-md bg-background p-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-purple-500/15 text-[10px] font-bold text-purple-400 shrink-0">2</span>
-              <div>
-                <p className="text-xs font-medium text-foreground">SSL Certificate</p>
-                <p className="text-[10px] text-muted-foreground">Auto-issued via Let's Encrypt once DNS propagates (2-5 min)</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-md bg-background p-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-400 shrink-0">3</span>
-              <div>
-                <p className="text-xs font-medium text-foreground">Upload Files</p>
-                <p className="text-[10px] text-muted-foreground">Use File Manager, SFTP, or git deploy to upload your site</p>
-              </div>
-            </div>
-          </div>
+          <ol className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {[
+              ['Point DNS', 'Add an A record for the domain that points to the IP address of this server.'],
+              ['SSL certificate', "Issued by Let's Encrypt on its own once DNS is in place, usually within 2 to 5 minutes."],
+              ['Upload files', 'Use the File Manager, SFTP or a Git deploy to put your site in place.'],
+            ].map(([title, text], i) => (
+              <li key={title} className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-foreground">{i + 1}</span>
+                <div>
+                  <p className="text-sm font-medium text-foreground">{title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
 
       {loadError && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>Could not load domains: {loadError}</span>
-          <button onClick={loadDomains} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Retry</button>
+          <button onClick={loadDomains} className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">Retry</button>
         </div>
       )}
 
@@ -999,30 +960,29 @@ export default function Domains() {
       {domains.length > 5 && (
         <div className="flex items-center gap-3">
           <input value={domainSearch} onChange={e => setDomainSearch(e.target.value)}
-            placeholder="Search domains..." className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500/50" />
+            placeholder="Search domains..." aria-label="Search domains" className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500" />
           <span className="text-xs text-muted-foreground">{filteredDomains.length} of {domains.length}</span>
         </div>
       )}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th className="w-8 px-3 py-3" />
-                <th className="px-5 py-3 font-medium">Host</th>
-                <th className="px-5 py-3 font-medium">Type</th>
-                <th className="px-5 py-3 font-medium">SSL</th>
-                <th className="px-5 py-3 font-medium">IP</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Actions</th>
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="px-4 py-3 font-medium">Host</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Type</th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">SSL</th>
+                <th className="hidden px-4 py-3 font-medium xl:table-cell">IP</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-border">
               {loading && (
-                <tr><td colSpan={7} className="px-5 py-8 text-center text-muted-foreground">Loading...</td></tr>
+                <tr><td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">Loading...</td></tr>
               )}
               {!loading && filteredDomains.length === 0 && (
-                <tr><td colSpan={7} className="px-5 py-8 text-center text-muted-foreground">{domainSearch ? 'No domains match search' : 'No domains configured'}</td></tr>
+                <tr><td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">{domainSearch ? 'No domains match search' : 'No domains configured'}</td></tr>
               )}
               {filteredDomains.map(d => {
                 const isExpanded = expandedHost === d.host;
@@ -1094,11 +1054,11 @@ export default function Domains() {
                             : 'border-border bg-card hover:border-blue-500'
                         }`}
                       >
-                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${phpMissing ? 'bg-accent text-muted-foreground' : tpl.color}`}>{tpl.icon}</span>
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">{tpl.icon}</span>
                         <div>
                           <p className={`text-sm font-semibold ${phpMissing ? 'text-muted-foreground' : 'text-foreground'}`}>{tpl.label}</p>
                           {phpMissing ? (
-                            <p className="text-xs text-red-400">PHP not installed — <RouterLink to="/php" className="underline hover:text-red-300" onClick={e => e.stopPropagation()}>Install PHP first</RouterLink></p>
+                            <p className="text-xs text-amber-400">PHP is not installed. <RouterLink to="/php" className="underline" onClick={e => e.stopPropagation()}>Install PHP first</RouterLink></p>
                           ) : (
                             <p className="text-xs text-muted-foreground">{tpl.description}</p>
                           )}
@@ -1109,7 +1069,7 @@ export default function Domains() {
                 </div>
                 <button
                   onClick={() => { selectTemplate('static'); setSelectedTemplate('custom'); }}
-                  className="text-xs text-muted-foreground underline hover:text-card-foreground"
+                  className="text-sm text-muted-foreground underline hover:text-foreground"
                 >
                   Skip template, start with blank form
                 </button>
@@ -1121,12 +1081,12 @@ export default function Domains() {
               <form onSubmit={handleAdd} className="space-y-5">
                 {/* Template indicator */}
                 <div className="flex items-center gap-2 rounded-md bg-card px-3 py-2 text-xs text-muted-foreground">
-                  <Settings size={12} />
+                  <Settings size={14} />
                   {editingHost ? (
                     <>Editing: <span className="font-mono font-medium text-foreground">{editingHost}</span></>
                   ) : (
                     <>Template: <span className="font-medium text-foreground">{templates[selectedTemplate]?.label ?? 'Custom'}</span>
-                    <button type="button" onClick={() => { setSelectedTemplate(null); setForm({ ...emptyForm }); }} className="ml-auto text-muted-foreground hover:text-card-foreground">Change</button></>
+                    <button type="button" onClick={() => { setSelectedTemplate(null); setForm({ ...emptyForm }); }} className="ml-auto text-blue-400 hover:underline">Change</button></>
                   )}
                 </div>
 
@@ -1148,6 +1108,7 @@ export default function Domains() {
                       <button
                         key={item.value}
                         type="button"
+                        aria-pressed={form.canonicalHost === item.value}
                         onClick={() => patchField('canonicalHost', item.value as DomainFormState['canonicalHost'])}
                         className={`rounded-md border px-3 py-2 text-left transition ${
                           form.canonicalHost === item.value ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border bg-card hover:border-foreground/20'
@@ -1192,9 +1153,9 @@ export default function Domains() {
                   </FormField>
                 </div>
 
-                <div className={`flex items-center justify-between rounded-lg border px-4 py-3 ${form.ssl === 'off' ? 'border-border bg-card opacity-70' : 'border-emerald-500/20 bg-emerald-500/5'}`}>
+                <div className={`flex items-center justify-between rounded-lg border px-4 py-3 border-border bg-card ${form.ssl === 'off' ? 'opacity-70' : ''}`}>
                   <div className="flex items-center gap-2">
-                    <Lock size={14} className={form.ssl === 'off' ? 'text-muted-foreground' : 'text-emerald-400'} />
+                    <Lock size={16} className="shrink-0 text-muted-foreground" />
                     <div>
                       <p className="text-sm font-medium text-card-foreground">Force SSL</p>
                       <p className="text-xs text-muted-foreground">HTTP requests redirect to HTTPS with 301 when SSL is enabled.</p>
@@ -1204,8 +1165,10 @@ export default function Domains() {
                     type="button"
                     onClick={() => patchField('forceSSL', !form.forceSSL)}
                     disabled={form.ssl === 'off'}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
-                    aria-pressed={form.forceSSL && form.ssl !== 'off'}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
+                    role="switch"
+                    aria-checked={form.forceSSL && form.ssl !== 'off'}
+                    aria-label="Force SSL"
                     title={form.ssl === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
                   >
                     <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${form.forceSSL && form.ssl !== 'off' ? 'left-[22px]' : 'left-0.5'}`} />
@@ -1222,8 +1185,8 @@ export default function Domains() {
 
                 {/* PHP section */}
                 {form.type === 'php' && (
-                  <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-4">
-                    <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-purple-400"><FileCode size={14} /> PHP Configuration</h3>
+                  <div className="rounded-lg border border-border bg-card p-4">
+                    <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground"><FileCode size={16} className="text-muted-foreground" /> PHP</h3>
                     <div className="space-y-3">
                       <FormField label="FPM Address" htmlFor="add-php-fpm">
                         {phpCustomInput ? (
@@ -1232,7 +1195,7 @@ export default function Domains() {
                               placeholder="127.0.0.1:9000" className={inputCls} />
                             {phpInstalls.length > 0 && (
                               <button type="button" onClick={() => { setPhpCustomInput(false); patchField('phpFpmAddress', phpInstalls[0]?.listen_addr ?? ''); }}
-                                className="shrink-0 rounded-md bg-accent px-3 py-2 text-xs font-medium text-card-foreground transition hover:bg-accent-hover">
+                                className="shrink-0 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
                                 List
                               </button>
                             )}
@@ -1298,16 +1261,16 @@ export default function Domains() {
 
                 {/* Proxy section */}
                 {form.type === 'proxy' && (
-                  <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-4 space-y-4">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-orange-400"><Server size={14} /> Reverse Proxy</h3>
+                  <div className="space-y-4 rounded-lg border border-border bg-card p-4">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground"><Server size={16} className="text-muted-foreground" /> Reverse Proxy</h3>
 
                     {/* Visual routing */}
-                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 rounded-md bg-background px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
-                      <ArrowRight size={10} className="text-muted-foreground" />
-                      <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-400 font-medium">UWAS</span>
-                      <ArrowRight size={10} className="text-muted-foreground" />
-                      <span className="rounded bg-orange-500/15 px-1.5 py-0.5 text-orange-400 font-mono">
+                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <span className="font-medium text-foreground">UWAS</span>
+                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <span className="font-mono text-foreground">
                         {form.proxyUpstreams.split(',').filter(Boolean).length || 0} upstream{form.proxyUpstreams.split(',').filter(Boolean).length !== 1 ? 's' : ''}
                       </span>
                     </div>
@@ -1317,8 +1280,8 @@ export default function Domains() {
                         live app target without hardcoding loopback URLs. */}
                     {apps.length > 0 && (
                       <div>
-                        <label className="text-xs font-medium text-muted-foreground mb-2 block">Pick from registered apps</label>
-                        <div className="grid grid-cols-1 gap-1.5 max-h-32 overflow-auto rounded border border-border/40 p-1.5 bg-background/40">
+                        <p className="mb-2 block text-xs font-medium text-muted-foreground">Pick from registered apps</p>
+                        <div className="grid grid-cols-1 gap-1.5 max-h-32 overflow-auto rounded-md border border-border bg-background p-1.5">
                           {apps.map(a => {
                             const ports = appPortOptions(a);
                             const current = form.proxyUpstreams.split(',').map(s => s.trim());
@@ -1330,10 +1293,10 @@ export default function Domains() {
                                 <button key={`${a.name}-${port}`} type="button" disabled={picked && current.length === 1}
                                   onClick={() => patchField('proxyUpstreams', addr)}
                                   className={`flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-xs transition ${
-                                    picked ? 'bg-green-500/10 border border-green-500/30' : 'hover:bg-foreground/5 border border-transparent'
+                                    picked ? 'border border-blue-500/50 bg-blue-500/10' : 'border border-transparent hover:bg-accent'
                                   }`}>
                                   <span className="flex items-center gap-2">
-                                    <span className={`inline-block w-1.5 h-1.5 rounded-full ${a.running ? 'bg-green-500' : 'bg-slate-500'}`} />
+                                    <span className={`inline-block w-1.5 h-1.5 rounded-full ${a.running ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`} />
                                     <span className="font-medium text-foreground">{a.name}</span>
                                     <span className="text-xs text-muted-foreground">{a.runtime || 'app'}</span>
                                     <span className="rounded bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">:{port}</span>
@@ -1350,7 +1313,7 @@ export default function Domains() {
 
                     {/* Upstream list — row-based */}
                     <div>
-                      <label className="text-xs font-medium text-muted-foreground mb-2 block">Upstreams</label>
+                      <p className="mb-2 block text-xs font-medium text-muted-foreground">Upstreams</p>
                       {(() => {
                         // Empty entries are kept in the stored value so that "Add
                         // Upstream" shows a row to fill in; the submit handlers
@@ -1363,16 +1326,16 @@ export default function Domains() {
                             {ups.map((u, i) => (
                               <div key={i} className="flex gap-1.5 items-center">
                                 <input value={u} onChange={e => { ups[i] = e.target.value; update(ups); }}
-                                  placeholder="http://127.0.0.1:3000" className={inputCls + ' font-mono text-xs flex-1'} />
+                                  aria-label={`Upstream ${i + 1}`} placeholder="http://127.0.0.1:3000" className={inputCls + ' font-mono text-xs flex-1'} />
                                 <button type="button" onClick={() => { ups.splice(i, 1); if (ups.length === 0) ups.push(''); update(ups); }}
-                                  className="rounded p-1.5 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 shrink-0">
-                                  <X size={12} />
+                                  title="Remove upstream" aria-label="Remove upstream" className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground">
+                                  <X size={16} />
                                 </button>
                               </div>
                             ))}
                             <button type="button" onClick={() => { ups.push(''); update(ups); }}
-                              className="flex items-center gap-1 rounded border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors w-full justify-center">
-                              <Plus size={10} /> Add Upstream
+                              className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                              <Plus size={16} /> Add Upstream
                             </button>
                           </div>
                         );
@@ -1381,7 +1344,7 @@ export default function Domains() {
 
                     {/* Algorithm */}
                     <div>
-                      <label className="text-xs font-medium text-muted-foreground mb-2 block">Load Balancing</label>
+                      <p className="mb-2 block text-xs font-medium text-muted-foreground">Load balancing</p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                           { value: 'round-robin', label: 'Round Robin', desc: 'Rotate evenly' },
@@ -1389,13 +1352,13 @@ export default function Domains() {
                           { value: 'ip-hash', label: 'IP Hash', desc: 'Session affinity' },
                           { value: 'random', label: 'Random', desc: 'Power of 2' },
                         ].map(algo => (
-                          <button key={algo.value} type="button" onClick={() => patchField('proxyAlgorithm', algo.value)}
+                          <button key={algo.value} type="button" aria-pressed={form.proxyAlgorithm === algo.value} onClick={() => patchField('proxyAlgorithm', algo.value)}
                             className={`rounded-lg border p-2 text-center transition ${
                               form.proxyAlgorithm === algo.value
-                                ? 'border-orange-500/50 bg-orange-500/10 ring-1 ring-orange-500/30'
+                                ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30'
                                 : 'border-border hover:border-foreground/20'
                             }`}>
-                            <p className={`text-xs font-medium ${form.proxyAlgorithm === algo.value ? 'text-orange-400' : 'text-foreground'}`}>{algo.label}</p>
+                            <p className={`text-xs font-medium ${form.proxyAlgorithm === algo.value ? 'text-blue-400' : 'text-foreground'}`}>{algo.label}</p>
                             <p className="text-xs text-muted-foreground">{algo.desc}</p>
                           </button>
                         ))}
@@ -1417,15 +1380,15 @@ export default function Domains() {
 
                 {/* Redirect section */}
                 {form.type === 'redirect' && (
-                  <div className="rounded-lg border border-slate-500/20 bg-slate-500/5 p-4 space-y-4">
-                    <h3 className="flex items-center gap-2 text-sm font-semibold text-card-foreground"><ArrowRight size={14} /> Redirect</h3>
+                  <div className="space-y-4 rounded-lg border border-border bg-card p-4">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground"><ArrowRight size={16} className="text-muted-foreground" /> Redirect</h3>
 
                     {/* Visual flow */}
-                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 rounded-md bg-background px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
-                      <ArrowRight size={10} className="text-muted-foreground" />
-                      <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-blue-400 font-medium">{form.redirectCode}</span>
-                      <ArrowRight size={10} className="text-muted-foreground" />
+                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <span className="font-medium text-foreground">{form.redirectCode}</span>
+                      <ArrowRight size={12} className="text-muted-foreground" />
                       <span className="font-mono text-foreground truncate max-w-[200px]">{form.redirectTarget || 'https://...'}</span>
                     </div>
 
@@ -1435,7 +1398,7 @@ export default function Domains() {
                     </FormField>
 
                     <div>
-                      <label className="text-xs font-medium text-muted-foreground mb-2 block">Status Code</label>
+                      <p className="mb-2 block text-xs font-medium text-muted-foreground">Status code</p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                           { code: '301', label: 'Permanent', desc: 'SEO-friendly move' },
@@ -1443,7 +1406,7 @@ export default function Domains() {
                           { code: '307', label: 'Temp (strict)', desc: 'Keeps POST method' },
                           { code: '308', label: 'Perm (strict)', desc: 'Keeps POST method' },
                         ].map(r => (
-                          <button key={r.code} type="button" onClick={() => patchField('redirectCode', r.code)}
+                          <button key={r.code} type="button" aria-pressed={form.redirectCode === r.code} onClick={() => patchField('redirectCode', r.code)}
                             className={`rounded-lg border p-2 text-center transition ${
                               form.redirectCode === r.code ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border hover:border-foreground/20'
                             }`}>
@@ -1460,29 +1423,29 @@ export default function Domains() {
                 {/* Security section */}
                 {form.type !== 'redirect' && (
                 <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-card-foreground"><Shield size={14} /> Security</h3>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground"><Shield size={16} className="text-muted-foreground" /> Security</h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <button type="button" onClick={() => patchField('wafEnabled', !form.wafEnabled)}
+                    <button type="button" aria-pressed={form.wafEnabled} onClick={() => patchField('wafEnabled', !form.wafEnabled)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                        form.wafEnabled ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-border hover:border-foreground/20'
+                        form.wafEnabled ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
                       }`}>
-                      <Shield size={16} className={form.wafEnabled ? 'text-emerald-400' : 'text-muted-foreground'} />
+                      <Shield size={16} className={form.wafEnabled ? 'text-blue-400' : 'text-muted-foreground'} />
                       <div>
-                        <p className={`text-xs font-medium ${form.wafEnabled ? 'text-emerald-400' : 'text-foreground'}`}>WAF Protection</p>
+                        <p className={`text-xs font-medium ${form.wafEnabled ? 'text-blue-400' : 'text-foreground'}`}>WAF Protection</p>
                         <p className="text-xs text-muted-foreground">SQL injection, XSS, shell detection</p>
                       </div>
                     </button>
-                    <button type="button" onClick={() => patchField('cloudflareOnly', !form.cloudflareOnly)}
+                    <button type="button" aria-pressed={form.cloudflareOnly} onClick={() => patchField('cloudflareOnly', !form.cloudflareOnly)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                        form.cloudflareOnly ? 'border-orange-500/50 bg-orange-500/10' : 'border-border hover:border-foreground/20'
+                        form.cloudflareOnly ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
                       }`}>
-                      <Cloud size={16} className={form.cloudflareOnly ? 'text-orange-400' : 'text-muted-foreground'} />
+                      <Cloud size={16} className={form.cloudflareOnly ? 'text-blue-400' : 'text-muted-foreground'} />
                       <div>
-                        <p className={`text-xs font-medium ${form.cloudflareOnly ? 'text-orange-400' : 'text-foreground'}`}>Cloudflare Only</p>
+                        <p className={`text-xs font-medium ${form.cloudflareOnly ? 'text-blue-400' : 'text-foreground'}`}>Cloudflare Only</p>
                         <p className="text-xs text-muted-foreground">Reject direct origin hits with 421</p>
                       </div>
                     </button>
-                    <button type="button" onClick={() => patchField('htaccessEnabled', !form.htaccessEnabled)}
+                    <button type="button" aria-pressed={form.htaccessEnabled} onClick={() => patchField('htaccessEnabled', !form.htaccessEnabled)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
                         form.htaccessEnabled ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
                       }`}>
@@ -1517,10 +1480,10 @@ export default function Domains() {
                 {form.type !== 'redirect' && (
                 <div className="rounded-lg border border-border bg-card p-4">
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Database size={14} /> Cache</span>
+                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Database size={16} className="text-muted-foreground" /> Cache</span>
                     <label className="relative inline-flex cursor-pointer items-center">
-                      <input type="checkbox" checked={form.cacheEnabled} onChange={e => patchField('cacheEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
+                      <input type="checkbox" aria-label="Cache" checked={form.cacheEnabled} onChange={e => patchField('cacheEnabled', e.target.checked)} className="peer sr-only" />
+                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full" />
                     </label>
                   </div>
                   {form.cacheEnabled && (
@@ -1538,10 +1501,10 @@ export default function Domains() {
                 {form.type !== 'redirect' && (
                 <div className="rounded-lg border border-border bg-card p-4">
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Archive size={14} /> Compression</span>
+                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Archive size={16} className="text-muted-foreground" /> Compression</span>
                     <label className="relative inline-flex cursor-pointer items-center">
-                      <input type="checkbox" checked={form.compressionEnabled} onChange={e => patchField('compressionEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
+                      <input type="checkbox" aria-label="Compression" checked={form.compressionEnabled} onChange={e => patchField('compressionEnabled', e.target.checked)} className="peer sr-only" />
+                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full" />
                     </label>
                   </div>
                   {form.compressionEnabled && (
@@ -1572,11 +1535,11 @@ export default function Domains() {
                 {dialogError}
                 <div className="flex justify-end gap-3">
                   <button type="button" onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }}
-                    className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent-hover">
+                    className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
                     Cancel
                   </button>
                   <button type="submit" disabled={submitting || !form.host.trim() || (form.type === 'php' && phpInstalls.filter(p => p.sapi !== 'cli').length === 0)}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
                     {submitting ? (editingHost ? 'Updating...' : 'Adding...') : (editingHost ? 'Update Domain' : form.type === 'redirect' ? 'Add Redirect' : 'Add Domain')}
                   </button>
                 </div>
@@ -1589,12 +1552,12 @@ export default function Domains() {
       )}
 
       {showRedirect && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-10">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-3 sm:p-8">
           <div className="absolute inset-0 bg-black/60" onClick={() => setShowRedirect(false)} />
-          <div className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-background p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="redirect-dialog-title" className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-background p-4 shadow-2xl sm:p-6">
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">Add Redirect</h2>
-              <button onClick={() => setShowRedirect(false)} className="rounded-md p-1 text-muted-foreground hover:text-foreground">
+              <h2 id="redirect-dialog-title" className="text-lg font-semibold tracking-tight text-foreground">Add Redirect</h2>
+              <button onClick={() => setShowRedirect(false)} aria-label="Close" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                 <X size={18} />
               </button>
             </div>
@@ -1625,7 +1588,7 @@ export default function Domains() {
                 </select>
               </FormField>
               <div>
-                <label className="mb-2 block text-xs font-medium text-muted-foreground">Status Code</label>
+                <p className="mb-2 block text-xs font-medium text-muted-foreground">Status code</p>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { code: '301', label: 'Permanent' },
@@ -1634,11 +1597,12 @@ export default function Domains() {
                     <button
                       key={item.code}
                       type="button"
+                      aria-pressed={redirectForm.code === item.code}
                       onClick={() => setRedirectForm(prev => ({ ...prev, code: item.code }))}
                       className={`rounded-lg border p-3 text-center transition ${redirectForm.code === item.code ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border hover:border-foreground/20'}`}
                     >
                       <p className={`text-sm font-bold ${redirectForm.code === item.code ? 'text-blue-400' : 'text-foreground'}`}>{item.code}</p>
-                      <p className="text-[10px] text-muted-foreground">{item.label}</p>
+                      <p className="text-xs text-muted-foreground">{item.label}</p>
                     </button>
                   ))}
                 </div>
@@ -1646,11 +1610,11 @@ export default function Domains() {
               {dialogError}
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowRedirect(false)}
-                  className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent-hover">
+                  className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
                   Cancel
                 </button>
                 <button type="submit" disabled={submitting || !redirectForm.baseHost.trim() || !redirectForm.targetHost}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Adding...' : 'Add Redirect'}
                 </button>
               </div>
@@ -1721,124 +1685,126 @@ function DomainRow({
   onAddRedirect,
   onCleanupChange,
 }: DomainRowProps) {
-  const isHealthy = health?.status === 'up';
   const mainHost = d.main_host || (d.canonical_host === 'www' ? `www.${d.host}` : d.host);
+  const forced = !!d.force_ssl && d.ssl !== 'off';
 
   return (
     <>
-      {/* Main row */}
-      <tr
-        onClick={onToggle}
-        className={`cursor-pointer border-b border-border/50 text-card-foreground transition hover:bg-accent/30 ${isExpanded ? 'bg-accent/20' : ''}`}
-      >
-        <td className="px-3 py-3 text-muted-foreground">
-          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </td>
-        <td className="px-5 py-3">
-          <div className="flex items-center gap-2">
-            {health ? (
-              <span className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${
-                isHealthy ? 'bg-emerald-400' : healthWord(health) === 'Error' ? 'bg-amber-400' : 'bg-red-400 animate-pulse'
-              }`} title={healthTitle(health)} />
-            ) : (
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-500 shrink-0" title="Health unknown" />
-            )}
-            <div className="min-w-0">
-              <span className="block font-medium">{d.host}</span>
+      {/* Main row: the host is the button, a click anywhere in the row does the same. */}
+      <tr onClick={onToggle} className={`cursor-pointer text-card-foreground transition hover:bg-accent/40 ${isExpanded ? 'bg-accent/30' : ''}`}>
+        <td className="px-4 py-3">
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            onClick={e => { e.stopPropagation(); onToggle(); }}
+            className="flex min-w-0 items-start gap-2 text-left"
+          >
+            <ChevronRight size={16} className={`mt-0.5 shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+            <span className="min-w-0">
+              <span className="block break-all font-medium text-foreground">{d.host}</span>
               {d.type !== 'redirect' && mainHost !== d.host && (
-                <span className="block truncate text-xs text-muted-foreground">
+                <span className="block break-all text-xs text-muted-foreground">
                   Main: <span className="font-mono">{mainHost}</span>
                 </span>
               )}
-            </div>
-            <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()}
-              className="rounded px-1.5 py-0.5 text-xs font-medium text-blue-400 hover:bg-blue-500/10 flex items-center gap-0.5"
-              title="Manage domain">
-              Manage <ExternalLink size={11} />
-            </RouterLink>
-          </div>
+              <span className="block text-xs text-muted-foreground lg:hidden">
+                <span className="md:hidden">{d.type} · </span>SSL {d.ssl}{d.cloudflare_only ? ' · CF only' : ''}
+              </span>
+            </span>
+          </button>
         </td>
-        <td className="px-5 py-3"><TypeBadge type={d.type} /></td>
-        <td className="px-5 py-3">
-          <div className="flex items-center gap-1.5">
-            <SslBadge ssl={d.ssl} />
+        <td className="hidden px-4 py-3 md:table-cell"><Badge>{d.type}</Badge></td>
+        <td className="hidden px-4 py-3 lg:table-cell">
+          <div className="flex items-center gap-2">
+            <Badge>{d.ssl}</Badge>
             {d.cloudflare_only && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-400" title="Only Cloudflare IP ranges can reach this origin">
-                <Cloud size={10} /> CF only
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground" title="Only Cloudflare IP ranges can reach this origin">
+                <Cloud size={12} /> CF only
               </span>
             )}
             <button
               onClick={e => { e.stopPropagation(); onToggleForceSSL(d); }}
               disabled={d.ssl === 'off' || forceUpdating}
-              className={`relative h-5 w-9 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${d.force_ssl && d.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+              className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${forced ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
               title={d.ssl === 'off' ? 'Enable SSL mode first' : 'Force SSL'}
-              aria-pressed={d.force_ssl && d.ssl !== 'off'}
+              role="switch"
+              aria-checked={forced}
+              aria-label={`Force SSL for ${d.host}`}
             >
-              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${d.force_ssl && d.ssl !== 'off' ? 'left-[18px]' : 'left-0.5'}`} />
+              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${forced ? 'left-[18px]' : 'left-0.5'}`} />
             </button>
-            <span className={`text-xs ${d.force_ssl && d.ssl !== 'off' ? 'text-emerald-400' : 'text-muted-foreground'}`}>Force</span>
+            <span className="text-xs text-muted-foreground">Force</span>
           </div>
         </td>
-        <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{d.ip || 'shared'}</td>
-        <td className="px-5 py-3">
-          {health ? (
-            <div className="flex items-center gap-1.5">
-              <HealthStatus health={health} />
-            </div>
-          ) : (
-            <span className="inline-block h-2 w-2 rounded-full bg-slate-600" title="Checking..." />
-          )}
+        <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground xl:table-cell">{d.ip || 'shared'}</td>
+        <td className="px-4 py-3">
+          {health ? <HealthStatus health={health} /> : <span className="text-xs text-muted-foreground" title="Not checked yet">--</span>}
         </td>
-        <td className="px-5 py-3">
-          {confirmDelete === d.host ? (
-            <div className="flex flex-col items-end gap-1.5" onClick={e => e.stopPropagation()}>
-              <label className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                <input type="checkbox" checked={cleanupOnDelete} onChange={e => onCleanupChange(e.target.checked)}
-                  className="rounded border-border bg-card text-red-600" />
-                Also delete {d.root ? <span className="font-mono">{d.root.replace(/\/public_html\/?$/, '')}</span> : 'site files'}, PHP worker and SFTP user (databases are kept)
-              </label>
-              <div className="flex items-center gap-2">
-                <button onClick={() => onDelete(d.host)} className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white transition hover:bg-red-700">Delete</button>
-                <button onClick={() => onConfirmDelete(null)} className="rounded bg-accent px-2 py-1 text-xs font-medium text-card-foreground transition hover:bg-accent-hover">Cancel</button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1">
-              {d.type !== 'redirect' && (
-                <button
-                  onClick={e => { e.stopPropagation(); onAddRedirect(d.host); }}
-                  className="rounded p-1.5 text-muted-foreground transition hover:bg-blue-500/10 hover:text-blue-400"
-                  title="Add www redirect"
-                >
-                  <ArrowRight size={14} />
-                </button>
-              )}
+        <td className="px-4 py-3">
+          <div className="flex items-center justify-end gap-1">
+            <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()} title="Manage domain"
+              className="hidden rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent sm:block">
+              Manage
+            </RouterLink>
+            {d.type !== 'redirect' && (
               <button
-                onClick={e => { e.stopPropagation(); onEdit(d.host); }}
-                className="rounded p-1.5 text-muted-foreground transition hover:bg-blue-500/10 hover:text-blue-400"
-                title="Edit domain"
+                onClick={e => { e.stopPropagation(); onAddRedirect(d.host); }}
+                className="hidden rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground md:block"
+                title="Redirect another domain here"
+                aria-label={`Redirect another domain to ${d.host}`}
               >
-                <Pencil size={14} />
+                <ArrowRight size={16} />
               </button>
-              {!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(d.host) && (
-                <button
-                  onClick={e => { e.stopPropagation(); onConfirmDelete(d.host); }}
-                  className="rounded p-1.5 text-muted-foreground transition hover:bg-red-500/10 hover:text-red-400"
-                  title="Delete domain"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            <button
+              onClick={e => { e.stopPropagation(); onEdit(d.host); }}
+              className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+              title="Edit domain"
+              aria-label={`Edit ${d.host}`}
+            >
+              <Pencil size={16} />
+            </button>
+            {!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(d.host) && (
+              <button
+                onClick={e => { e.stopPropagation(); onConfirmDelete(d.host); }}
+                className="rounded-md p-2 text-red-400 hover:bg-red-500/10"
+                title="Delete domain"
+                aria-label={`Delete ${d.host}`}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
         </td>
       </tr>
+
+      {/* Delete question, in a row of its own: it names what will be removed. */}
+      {confirmDelete === d.host && (
+        <tr className="bg-muted/40">
+          <td colSpan={6} className="px-4 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">Delete {d.host}?</p>
+                <label className="mt-1 flex items-start gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" checked={cleanupOnDelete} onChange={e => onCleanupChange(e.target.checked)}
+                    className="mt-0.5 rounded border-border bg-card" />
+                  <span>Also delete {d.root ? <span className="break-all font-mono">{d.root.replace(/\/public_html\/?$/, '')}</span> : 'site files'}, PHP worker and SFTP user (databases are kept)</span>
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => onConfirmDelete(null)} className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">Cancel</button>
+                <button onClick={() => onDelete(d.host)} className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">Delete</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
 
       {/* Expanded detail panel */}
       {isExpanded && (
         <tr>
-          <td colSpan={7} className="border-b border-border bg-background/60 p-0">
-            <div className="px-6 py-5">
+          <td colSpan={6} className="bg-background p-0">
+            <div className="px-4 py-5 sm:px-6">
               {detailLoading ? (
                 <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                   <RefreshCw size={14} className="animate-spin" />
@@ -1876,14 +1842,15 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
   return (
     <div className="space-y-4">
       {/* Quick actions bar */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <RouterLink to={`/domains/${encodeURIComponent(detail.host)}`} className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent sm:hidden">Manage</RouterLink>
         {detail.type !== 'redirect' && (
           <button
             onClick={() => onPurge(detail.host)}
             disabled={purgingHost === detail.host}
-            className="flex items-center gap-1.5 rounded-md bg-amber-600/15 px-3 py-1.5 text-xs font-medium text-amber-400 transition hover:bg-amber-600/25 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
           >
-            <Zap size={12} />
+            <Zap size={16} />
             {purgingHost === detail.host ? 'Purging...' : 'Purge Cache'}
           </button>
         )}
@@ -1897,10 +1864,10 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
               return (
                 <span
                   key={alias}
-                  className="inline-flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 font-mono text-[10px] text-card-foreground"
+                  className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-card-foreground"
                   title={h ? (up ? `Up (${h.ms}ms)` : `Down: ${h.error || h.status}`) : 'Health pending'}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${h ? (up ? 'bg-emerald-400' : 'bg-red-400') : 'bg-slate-500'}`} />
+                  <span className={`h-1.5 w-1.5 rounded-full ${h ? (up ? 'bg-emerald-400' : 'bg-red-400') : 'bg-muted-foreground/50'}`} />
                   {alias}
                   {h && <span className="text-muted-foreground">{h.ms}ms</span>}
                 </span>
@@ -1917,17 +1884,17 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
 
         {/* SSL card */}
         <InfoCard icon={<Lock size={16} />} title="SSL / TLS">
-          <DetailRow label="Mode" value={<SslBadge ssl={detail.ssl?.mode ?? 'off'} />} />
+          <DetailRow label="Mode" value={<Badge>{detail.ssl?.mode ?? 'off'}</Badge>} />
           <DetailRow label="Force SSL" value={
             detail.ssl?.force_ssl && detail.ssl?.mode !== 'off'
-              ? <span className="text-emerald-400">301 to HTTPS</span>
+              ? '301 to HTTPS'
               : <span className="text-muted-foreground">Off</span>
           } />
           {certInfo ? (
             <>
               <DetailRow label="Status" value={
                 <span className={`inline-flex items-center gap-1 text-xs ${certInfo.status === 'active' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {certInfo.status === 'active' ? <CheckCircle size={10} /> : <AlertTriangle size={10} />}
+                  {certInfo.status === 'active' ? <CheckCircle size={12} /> : <AlertTriangle size={12} />}
                   {certInfo.status}
                 </span>
               } />
@@ -1946,21 +1913,21 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                 <>
                   <DetailRow label="Enabled" value={
                     <span className={`inline-flex items-center gap-1 text-xs ${detail.cache.enabled ? 'text-emerald-400' : 'text-muted-foreground'}`}>
-                      {detail.cache.enabled ? <CheckCircle size={10} /> : <XCircle size={10} />}
+                      {detail.cache.enabled ? <CheckCircle size={12} /> : <XCircle size={12} />}
                       {detail.cache.enabled ? 'Yes' : 'No'}
                     </span>
                   } />
                   <DetailRow label="TTL" value={detail.cache.ttl ? `${detail.cache.ttl}s` : 'server default'} />
                   {detail.cache.rules && detail.cache.rules.length > 0 && (
                     <div className="mt-2 space-y-1">
-                      <span className="text-xs font-medium uppercase text-muted-foreground">Rules</span>
+                      <span className="text-xs font-medium text-muted-foreground">Rules</span>
                       {detail.cache.rules.map((r, i) => (
                         <div key={i} className="flex items-center gap-2 text-xs">
                           <span className="font-mono text-muted-foreground">{r.match}</span>
                           {r.bypass ? (
-                            <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-400">bypass</span>
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">bypass</span>
                           ) : (
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">{r.ttl ? `TTL:${r.ttl}s` : r.cache_control || 'default TTL'}</span>
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">{r.ttl ? `TTL:${r.ttl}s` : r.cache_control || 'default TTL'}</span>
                           )}
                         </div>
                       ))}
@@ -1978,7 +1945,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                 <>
                   <DetailRow label="WAF" value={
                     <span className={`inline-flex items-center gap-1 text-xs ${detail.security.waf?.enabled ? 'text-emerald-400' : 'text-muted-foreground'}`}>
-                      {detail.security.waf?.enabled ? <CheckCircle size={10} /> : <XCircle size={10} />}
+                      {detail.security.waf?.enabled ? <CheckCircle size={12} /> : <XCircle size={12} />}
                       {detail.security.waf?.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   } />
@@ -1987,10 +1954,10 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                   )}
                   {detail.security.blocked_paths && detail.security.blocked_paths.length > 0 && (
                     <div className="mt-2 space-y-1">
-                      <span className="text-xs font-medium uppercase text-muted-foreground">Blocked Paths</span>
+                      <span className="text-xs font-medium text-muted-foreground">Blocked Paths</span>
                       <div className="flex flex-wrap gap-1">
                         {detail.security.blocked_paths.map(p => (
-                          <span key={p} className="rounded bg-red-500/15 px-1.5 py-0.5 font-mono text-xs text-red-400">{p}</span>
+                          <span key={p} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">{p}</span>
                         ))}
                       </div>
                     </div>
@@ -2034,10 +2001,10 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
             )}
             {detail.proxy.upstreams && detail.proxy.upstreams.length > 0 && (
               <div className="mt-2 space-y-1">
-                <span className="text-xs font-medium uppercase text-muted-foreground">Upstreams</span>
+                <span className="text-xs font-medium text-muted-foreground">Upstreams</span>
                 {detail.proxy.upstreams.map((u, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs">
-                    <Server size={10} className="text-orange-400" />
+                    <Server size={12} className="text-muted-foreground" />
                     <span className="font-mono text-card-foreground">{u.address}</span>
                   </div>
                 ))}
@@ -2051,7 +2018,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
           <InfoCard icon={<ArrowRight size={16} />} title="Redirect">
             <DetailRow label="Target" value={<span className="font-mono">{detail.redirect.target}</span>} />
             <DetailRow label="Status Code" value={
-              <span className="rounded bg-slate-500/15 px-1.5 py-0.5 font-mono text-xs text-card-foreground">{detail.redirect.status}</span>
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-card-foreground">{detail.redirect.status}</span>
             } />
           </InfoCard>
         )}

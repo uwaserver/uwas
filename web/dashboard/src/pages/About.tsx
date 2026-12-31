@@ -19,30 +19,30 @@ export default function About() {
       </div>
 
       {/* Hero */}
-      <div className="rounded-lg border border-border bg-gradient-to-br from-blue-500/5 to-cyan-500/5 p-6">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-start gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-xl">U</div>
           <div>
-            <h2 className="text-lg font-bold text-foreground">UWAS</h2>
+            <h2 className="text-base font-semibold text-foreground">UWAS</h2>
             <p className="text-sm text-muted-foreground mt-1">
               One binary to serve them all. Replaces Apache + Nginx + Varnish + Caddy + cPanel with a single Go binary.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <a href="https://github.com/uwaserver/uwas" target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md bg-card border border-border px-3 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                  <GitBranch size={13} /> GitHub
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                  <GitBranch size={16} /> GitHub
               </a>
               <a href="https://uwaserver.com" target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md bg-card border border-border px-3 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                <ExternalLink size={13} /> Website
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                <ExternalLink size={16} /> Website
               </a>
               <a href="https://github.com/uwaserver/uwas/releases" target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md bg-card border border-border px-3 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                <RefreshCw size={13} /> Releases
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                <RefreshCw size={16} /> Releases
               </a>
               <a href="https://github.com/uwaserver/uwas/issues" target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md bg-card border border-border px-3 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                <BookOpen size={13} /> Issues
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                <BookOpen size={16} /> Issues
               </a>
             </div>
           </div>
@@ -62,7 +62,7 @@ export default function About() {
           ['Status', health?.status === 'ok' ? 'Running' : (health?.status || '—')],
         ].map(([label, value]) => (
           <div key={label as string} className="rounded-lg border border-border bg-card px-4 py-3">
-            <p className="text-[10px] text-muted-foreground">{label}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
             <p className="text-sm font-medium text-foreground">{value}</p>
           </div>
         ))}
@@ -71,30 +71,30 @@ export default function About() {
       {/* License */}
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-2 mb-3">
-          <Scale size={16} className="text-emerald-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">License</h2>
+          <Scale size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">License</h2>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/20 p-4">
-            <h3 className="text-sm font-semibold text-emerald-400 mb-1">Open Source — AGPL-3.0</h3>
+          <div className="rounded-lg border border-border bg-background p-4">
+            <h3 className="mb-1 text-sm font-semibold text-foreground">Open Source — AGPL-3.0</h3>
             <p className="text-xs text-muted-foreground">
               Free for community use. You can use, modify, and distribute UWAS under the AGPL-3.0 license.
               Modifications must be shared under the same license.
             </p>
             <a href="https://github.com/uwaserver/uwas/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 mt-2 text-xs text-emerald-400 hover:underline">
-              Read License <ExternalLink size={10} />
+              className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
+              Read License <ExternalLink size={12} />
             </a>
           </div>
-          <div className="rounded-lg bg-blue-500/5 border border-blue-500/20 p-4">
-            <h3 className="text-sm font-semibold text-blue-400 mb-1">Commercial License</h3>
+          <div className="rounded-lg border border-border bg-background p-4">
+            <h3 className="mb-1 text-sm font-semibold text-foreground">Commercial License</h3>
             <p className="text-xs text-muted-foreground">
               For enterprise and proprietary use without AGPL obligations.
               Includes priority support and SLAs.
             </p>
             <a href="https://uwaserver.com/enterprise" target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
-              Enterprise Licensing <ExternalLink size={10} />
+              Enterprise Licensing <ExternalLink size={12} />
             </a>
           </div>
         </div>
@@ -103,15 +103,15 @@ export default function About() {
       {/* Features */}
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-2 mb-3">
-          <Server size={16} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">What UWAS Replaces</h2>
+          <Server size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">What UWAS replaces</h2>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {[
             ['Apache / Nginx', 'HTTP/HTTPS/HTTP3 server'],
             ['Varnish', 'L1 memory + L2 disk cache'],
             ['Caddy', 'Auto HTTPS via ACME'],
-            ['cPanel / Plesk', '40-page dashboard'],
+            ['cPanel / Plesk', 'Web dashboard'],
             ['ModSecurity', 'Built-in WAF'],
             ['Fail2ban', 'Bot guard + rate limiting'],
             ['phpMyAdmin', 'Database management'],
@@ -119,7 +119,7 @@ export default function About() {
           ].map(([name, desc]) => (
             <div key={name as string} className="rounded bg-background px-3 py-2">
               <p className="text-xs font-medium text-card-foreground">{name}</p>
-              <p className="text-[10px] text-muted-foreground">{desc}</p>
+              <p className="text-xs text-muted-foreground">{desc}</p>
             </div>
           ))}
         </div>
@@ -128,21 +128,21 @@ export default function About() {
       {/* Tech Stack */}
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-2 mb-3">
-          <Code2 size={16} className="text-purple-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Tech Stack</h2>
+          <Code2 size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Tech stack</h2>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {[
-            ['Backend', 'Go 1.26+ (stdlib-first, 5 deps)'],
+            ['Backend', 'Go 1.26+, mostly the standard library'],
             ['Frontend', 'React 19 + TypeScript + Tailwind'],
-            ['Build', 'Single binary (~16MB, CGO_ENABLED=0)'],
+            ['Build', 'Single binary, no CGO'],
             ['Protocol', 'HTTP/1.1, HTTP/2, HTTP/3 (QUIC)'],
             ['PHP', 'FastCGI + .htaccess (mod_rewrite)'],
             ['TLS', 'ACME (Let\'s Encrypt) + SNI routing'],
           ].map(([label, value]) => (
             <div key={label as string} className="rounded bg-background px-3 py-2">
               <p className="text-xs font-medium text-card-foreground">{label}</p>
-              <p className="text-[10px] text-muted-foreground">{value}</p>
+              <p className="text-xs text-muted-foreground">{value}</p>
             </div>
           ))}
         </div>
@@ -151,11 +151,11 @@ export default function About() {
       {/* Footer */}
       <div className="text-center py-4">
         <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-          Made with <Heart size={12} className="text-red-500" /> by
+          Made with <Heart size={12} /> by
           <a href="https://github.com/uwaserver" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">UWAS Team</a>
         </p>
-        <p className="text-[10px] text-muted-foreground mt-1">
-          <Shield size={10} className="inline mr-1" />
+        <p className="text-xs text-muted-foreground mt-1">
+          <Shield size={12} className="mr-1 inline" />
           AGPL-3.0 for community use &middot; Commercial license available
         </p>
       </div>
