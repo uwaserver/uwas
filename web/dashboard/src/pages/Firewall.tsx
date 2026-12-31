@@ -540,13 +540,13 @@ export default function Firewall() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th className="px-5 py-3 font-medium">#</th>
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="hidden px-5 py-3 font-medium md:table-cell">#</th>
                 <th className="px-5 py-3 font-medium">Action</th>
                 <th className="px-5 py-3 font-medium">Port</th>
-                <th className="px-5 py-3 font-medium">Protocol</th>
-                <th className="px-5 py-3 font-medium">Source</th>
-                <th className="px-5 py-3 font-medium">Comment</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Protocol</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Source</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Comment</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
@@ -556,7 +556,7 @@ export default function Firewall() {
                   key={rule.number > 0 ? `${rule.number}-${rule.v6 ? 'v6' : 'v4'}` : `staged-${i}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.number > 0 ? rule.number : '–'}</td>
+                  <td className="hidden px-5 py-3 font-mono text-xs text-muted-foreground md:table-cell">{rule.number > 0 ? rule.number : '–'}</td>
                   <td className="px-5 py-3">
                     <span
                       className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-medium ${
@@ -568,10 +568,13 @@ export default function Firewall() {
                       {rule.action}
                     </span>
                   </td>
-                  <td className="px-5 py-3 font-mono text-sm text-foreground">{rule.port || 'Any'}</td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground uppercase">{rule.proto || 'any'}</td>
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{rule.from || 'Anywhere'}</td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground" data-testid="fw-rule-comment">{rule.comment || ''}</td>
+                  <td className="px-5 py-3 font-mono text-sm text-foreground">
+                    {rule.port || 'Any'}
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${rule.proto || 'any'} · from ${rule.from || 'anywhere'}${rule.comment ? ` · ${rule.comment}` : ''}`}</p>
+                  </td>
+                  <td className="hidden px-5 py-3 text-xs text-muted-foreground md:table-cell">{rule.proto || 'any'}</td>
+                  <td className="hidden px-5 py-3 font-mono text-xs text-muted-foreground md:table-cell">{rule.from || 'Anywhere'}</td>
+                  <td className="hidden px-5 py-3 text-xs text-muted-foreground md:table-cell" data-testid="fw-rule-comment">{rule.comment || ''}</td>
                   <td className="px-5 py-3 text-right">
                     {confirmDelete === rule ? (
                       <span className="flex items-center justify-end gap-2">
@@ -612,7 +615,7 @@ export default function Firewall() {
                           onClick={() => setConfirmDelete(rule)}
                           className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                         >
-                          <Trash2 size={14} /> Delete
+                          <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Delete</span>
                         </button>
                       </span>
                     )}

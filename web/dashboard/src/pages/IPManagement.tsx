@@ -154,11 +154,11 @@ export default function IPManagement() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-muted-foreground">
+                <tr className="border-b border-border text-xs text-muted-foreground">
                   <th className="px-5 py-3 font-medium">IP Address</th>
-                  <th className="px-5 py-3 font-medium">Version</th>
-                  <th className="px-5 py-3 font-medium">Interface</th>
-                  <th className="px-5 py-3 font-medium">Primary</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Version</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Interface</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Primary</th>
                   <th className="px-5 py-3 font-medium">Used by Domains</th>
                 </tr>
               </thead>
@@ -175,17 +175,18 @@ export default function IPManagement() {
                   return (
                     <tr key={`${ip.ip}-${ip.interface}`} className="border-b border-border/50 hover:bg-background/30">
                       <td className="px-5 py-3">
-                        <span className="font-mono font-semibold text-foreground">{ip.ip}</span>
+                        <span className="break-all font-mono font-semibold text-foreground">{ip.ip}</span>
+                        <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`IPv${ip.version} · ${ip.interface}${ip.primary ? ' · Primary' : ''}`}</p>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="hidden px-5 py-3 md:table-cell">
                         <span className="rounded bg-accent px-2 py-0.5 text-xs text-card-foreground">
                           IPv{ip.version}
                         </span>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="hidden px-5 py-3 md:table-cell">
                         <span className="font-mono text-xs text-muted-foreground">{ip.interface}</span>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="hidden px-5 py-3 md:table-cell">
                         {ip.primary ? (
                           <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-foreground">
                             Primary
@@ -228,7 +229,7 @@ export default function IPManagement() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-muted-foreground">
+                <tr className="border-b border-border text-xs text-muted-foreground">
                   <th className="px-5 py-3 font-medium">Domain</th>
                   <th className="hidden px-5 py-3 font-medium sm:table-cell">Type</th>
                   <th className="hidden px-5 py-3 font-medium sm:table-cell">Current IP</th>

@@ -273,14 +273,14 @@ export default function Logs() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th className="px-5 py-3 font-medium">Time</th>
-                <th className="px-5 py-3 font-medium">Method</th>
-                <th className="px-5 py-3 font-medium">Host</th>
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Time</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Method</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Host</th>
                 <th className="px-5 py-3 font-medium">Path</th>
                 <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Bytes</th>
-                <th className="px-5 py-3 font-medium">Duration</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Bytes</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Duration</th>
                 <th className="hidden px-5 py-3 font-medium lg:table-cell">Remote</th>
               </tr>
             </thead>
@@ -311,19 +311,20 @@ export default function Logs() {
                   key={`${entry.time}-${i}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground">
+                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
                     {entry.time}
                   </td>
-                  <td className="px-5 py-2.5">
+                  <td className="hidden px-5 py-2.5 md:table-cell">
                     <span className="rounded bg-accent px-2 py-0.5 font-mono text-xs font-medium text-card-foreground">
                       {entry.method}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground">
+                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
                     {entry.host}
                   </td>
-                  <td className="max-w-xs truncate px-5 py-2.5 font-mono text-xs" title={entry.path}>
+                  <td className="break-all px-5 py-2.5 font-mono text-xs md:max-w-xs md:truncate" title={entry.path}>
                     {entry.path}
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${entry.method} ${entry.host} · ${formatDuration(entry.duration_ms)} · ${entry.time}`}</p>
                   </td>
                   <td className="px-5 py-2.5">
                     <span
@@ -332,10 +333,10 @@ export default function Logs() {
                       {entry.status}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground">
+                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
                     {formatBytes(entry.bytes)}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground">
+                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
                     {formatDuration(entry.duration_ms)}
                   </td>
                   <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground lg:table-cell">

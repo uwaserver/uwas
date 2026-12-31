@@ -615,7 +615,7 @@ export default function Backups() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Name</th>
                 <th className="px-5 py-3 font-medium">Provider</th>
                 <th className="hidden px-5 py-3 font-medium sm:table-cell">Size</th>

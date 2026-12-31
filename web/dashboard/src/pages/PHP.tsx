@@ -923,11 +923,11 @@ export default function PHP() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+                  <tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="px-5 py-3 font-medium">Domain</th>
                     <th className="px-5 py-3 font-medium">PHP Version</th>
-                    <th className="px-5 py-3 font-medium">Port</th>
-                    <th className="px-5 py-3 font-medium">Status</th>
+                    <th className="hidden px-5 py-3 font-medium md:table-cell">Port</th>
+                    <th className="hidden px-5 py-3 font-medium md:table-cell">Status</th>
                     <th className="px-5 py-3 font-medium">Config</th>
                     <th className="px-5 py-3 font-medium">Actions</th>
                   </tr>
@@ -1097,7 +1097,8 @@ function InstanceRow({
       <tr className="border-b border-border/50 hover:bg-background/30">
         {/* Domain */}
         <td className="px-5 py-3">
-          <span className="font-semibold text-foreground">{inst.domain}</span>
+          <span className="break-all font-semibold text-foreground">{inst.domain}</span>
+          <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${inst.running ? 'Running' : 'Stopped'} on :${port}`}</p>
         </td>
 
         {/* PHP Version */}
@@ -1129,14 +1130,14 @@ function InstanceRow({
         </td>
 
         {/* Port */}
-        <td className="px-5 py-3">
+        <td className="hidden px-5 py-3 md:table-cell">
           <span className="font-mono text-xs text-muted-foreground">
             :{port}
           </span>
         </td>
 
         {/* Status */}
-        <td className="px-5 py-3">
+        <td className="hidden px-5 py-3 md:table-cell">
           <span className="flex items-center gap-1.5">
             <span className={`inline-block h-2 w-2 rounded-full ${inst.running ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
             <span className={`text-xs ${inst.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
@@ -1156,7 +1157,7 @@ function InstanceRow({
             }`}
           >
             <Settings size={14} />
-            Config
+            <span className="sr-only sm:not-sr-only">Config</span>
           </button>
         </td>
 
@@ -1171,7 +1172,7 @@ function InstanceRow({
                 title="Stop"
               >
                 <Square size={14} />
-                {row.stopping ? 'Stopping...' : 'Stop'}
+                <span className="sr-only sm:not-sr-only">{row.stopping ? 'Stopping...' : 'Stop'}</span>
               </button>
             ) : (
               <button
@@ -1181,7 +1182,7 @@ function InstanceRow({
                 title="Start"
               >
                 <Play size={14} />
-                {row.starting ? 'Starting...' : 'Start'}
+                <span className="sr-only sm:not-sr-only">{row.starting ? 'Starting...' : 'Start'}</span>
               </button>
             )}
             <button

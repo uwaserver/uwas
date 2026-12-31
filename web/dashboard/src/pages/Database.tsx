@@ -788,12 +788,12 @@ export default function Database() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Name</th>
-                <th className="px-5 py-3 font-medium">User</th>
-                <th className="px-5 py-3 font-medium">Host</th>
-                <th className="px-5 py-3 font-medium">Size</th>
-                <th className="px-5 py-3 font-medium">Tables</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">User</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Host</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Size</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Tables</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
@@ -803,11 +803,14 @@ export default function Database() {
                   key={db.name}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="px-5 py-3 font-mono text-xs">{db.name}</td>
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{db.user}</td>
-                  <td className="px-5 py-3 text-muted-foreground">{db.host}</td>
-                  <td className="px-5 py-3 text-muted-foreground">{db.size || '--'}</td>
-                  <td className="px-5 py-3 text-muted-foreground">
+                  <td className="break-all px-5 py-3 font-mono text-xs">
+                    {db.name}
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${db.user}@${db.host} · ${db.size || '--'} · ${db.tables ?? '--'} tables`}</p>
+                  </td>
+                  <td className="hidden px-5 py-3 font-mono text-xs text-muted-foreground md:table-cell">{db.user}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">{db.host}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">{db.size || '--'}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">
                     {db.tables !== undefined ? db.tables : '--'}
                   </td>
                   <td className="px-5 py-3">
@@ -823,13 +826,13 @@ export default function Database() {
                         ) : (
                           <Download size={14} />
                         )}
-                        Export
+                        <span className="sr-only sm:not-sr-only">Export</span>
                       </button>
                       <label
                         className={`flex cursor-pointer items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent ${importing ? 'opacity-50 pointer-events-none' : ''}`}
                         title={`Import a .sql file into ${db.name} (up to ${DB_IMPORT_MAX_BYTES / 1024 / 1024} MB). A dump that creates or switches to another database (CREATE DATABASE / USE) is refused.`}
                       >
-                        {importing ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />} Import
+                        {importing ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />} <span className="sr-only sm:not-sr-only">Import</span>
                         <input type="file" accept=".sql" className="hidden" onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
@@ -856,7 +859,7 @@ export default function Database() {
                         className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                         title="Drop this database"
                       >
-                        <Trash2 size={14} /> Drop
+                        <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Drop</span>
                       </button>
                     </div>
                   </td>
@@ -977,21 +980,24 @@ export default function Database() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-muted-foreground">
+                <tr className="border-b border-border text-xs text-muted-foreground">
                   <th className="px-5 py-3 font-medium">User</th>
-                  <th className="px-5 py-3 font-medium">Host</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Host</th>
                   <th className="px-5 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {dbUsers.map(u => (
                   <tr key={u.user + u.host} className="border-b border-border/50 text-card-foreground hover:bg-accent/30">
-                    <td className="px-5 py-3 font-mono text-xs">{u.user}</td>
-                    <td className="px-5 py-3 text-muted-foreground">{u.host}</td>
+                    <td className="break-all px-5 py-3 font-mono text-xs">
+                      {u.user}
+                      <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`Host: ${u.host}`}</p>
+                    </td>
+                    <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">{u.host}</td>
                     <td className="px-5 py-3 text-right">
                       {pwUser?.user === u.user && pwUser?.host === u.host ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <input type="password" aria-label={`New password for ${u.user}`} value={newPassword} onChange={e => setNewPassword(e.target.value)}
                             placeholder="New password" className="w-40 rounded border border-border bg-background px-2 py-1 text-xs text-foreground outline-none" />
                           <button disabled={changingPw || !newPassword} onClick={async () => {
                             setChangingPw(true);
@@ -1009,14 +1015,14 @@ export default function Database() {
                       ) : (
                         <div className="flex items-center justify-end gap-2">
                           <button onClick={() => { setPwUser(u); setNewPassword(''); }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent">
-                            <Key size={14} /> Change Password
+                            <Key size={14} /> <span className="sr-only sm:not-sr-only">Change Password</span>
                           </button>
                           <button
                             onClick={() => setDropUserTarget(u)}
                             className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                             title={`Drop ${u.user}@${u.host}`}
                           >
-                            <Trash2 size={14} /> Drop
+                            <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Drop</span>
                           </button>
                         </div>
                       )}
@@ -1177,10 +1183,10 @@ export default function Database() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+                  <tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="px-5 py-3 font-medium">Name</th>
-                    <th className="px-5 py-3 font-medium">Engine</th>
-                    <th className="px-5 py-3 font-medium">Image</th>
+                    <th className="hidden px-5 py-3 font-medium md:table-cell">Engine</th>
+                    <th className="hidden px-5 py-3 font-medium md:table-cell">Image</th>
                     <th className="px-5 py-3 font-medium">Status</th>
                     <th className="px-5 py-3 font-medium text-right">Actions</th>
                   </tr>
@@ -1192,9 +1198,12 @@ export default function Database() {
                     return (
                       <React.Fragment key={c.id}>
                       <tr className="border-b border-border/50 text-card-foreground hover:bg-accent/30">
-                        <td className="px-5 py-3 font-mono text-xs">{c.name}</td>
-                        <td className="px-5 py-3 text-muted-foreground">{c.engine}</td>
-                        <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{c.image}</td>
+                        <td className="break-all px-5 py-3 font-mono text-xs">
+                          {c.name}
+                          <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${c.engine} · ${c.image}`}</p>
+                        </td>
+                        <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">{c.engine}</td>
+                        <td className="hidden px-5 py-3 font-mono text-xs text-muted-foreground md:table-cell">{c.image}</td>
                         <td className="px-5 py-3">
                           <span className={`inline-flex items-center gap-1 text-xs ${c.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${c.running ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />
@@ -1210,7 +1219,7 @@ export default function Database() {
                                 setContainerDBs(null);
                                 await loadContainerDBs(shortName);
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                                <HardDrive size={14} /> Databases
+                                <HardDrive size={14} /> <span className="sr-only sm:not-sr-only">Databases</span>
                               </button>
                             )}
                             {c.running ? (
@@ -1219,7 +1228,7 @@ export default function Database() {
                                 try { await stopDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                                <Square size={14} /> Stop
+                                <Square size={14} /> <span className="sr-only sm:not-sr-only">Stop</span>
                               </button>
                             ) : (
                               <button disabled={!!dockerAction} onClick={async () => {
@@ -1227,7 +1236,7 @@ export default function Database() {
                                 try { await startDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                                <Play size={14} /> Start
+                                <Play size={14} /> <span className="sr-only sm:not-sr-only">Start</span>
                               </button>
                             )}
                             <button disabled={!!dockerAction} onClick={() => {
@@ -1246,7 +1255,7 @@ export default function Database() {
                                 },
                               });
                             }} aria-label={`Remove ${c.name}`} className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-600/15 disabled:opacity-50">
-                              <Trash2 size={14} /> Remove
+                              <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Remove</span>
                             </button>
                           </div>
                         </td>

@@ -249,22 +249,25 @@ export default function Security() {
             <div className="overflow-x-auto rounded-lg border border-border bg-card">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-border text-left text-sm text-muted-foreground">
-                    <th className="px-4 py-3 font-medium">Time</th><th className="px-4 py-3 font-medium">IP</th><th className="px-4 py-3 font-medium">Path</th><th className="px-4 py-3 font-medium">Reason</th><th className="px-4 py-3 font-medium">User Agent</th>
+                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                    <th className="hidden px-4 py-3 font-medium md:table-cell">Time</th><th className="hidden px-4 py-3 font-medium md:table-cell">IP</th><th className="px-4 py-3 font-medium">Path</th><th className="px-4 py-3 font-medium">Reason</th><th className="hidden px-4 py-3 font-medium md:table-cell">User Agent</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {blocked.slice(0, 100).map((b, i) => (
                     <tr key={i} className="hover:bg-accent/30">
-                      <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{timeAgo(b.time)}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-card-foreground">{b.ip}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground max-w-[200px] truncate" title={b.path}>{b.path}</td>
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-xs text-muted-foreground md:table-cell">{timeAgo(b.time)}</td>
+                      <td className="hidden px-4 py-2.5 font-mono text-xs text-card-foreground md:table-cell">{b.ip}</td>
+                      <td className="break-all px-4 py-2.5 font-mono text-xs text-foreground md:max-w-[200px] md:truncate" title={b.path}>
+                        {b.path}
+                        <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${b.ip} · ${timeAgo(b.time)}`}</p>
+                      </td>
                       <td className="px-4 py-2.5">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground`}>
+                        <span className="whitespace-nowrap rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                           {reasonLabels[b.reason] || b.reason}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-xs text-muted-foreground max-w-[250px] truncate" title={b.ua}>{b.ua || '-'}</td>
+                      <td className="hidden max-w-[250px] truncate px-4 py-2.5 text-xs text-muted-foreground md:table-cell" title={b.ua}>{b.ua || '-'}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -194,25 +194,28 @@ export default function Cache() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead><tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="pb-2 pr-4">Domain</th><th className="pb-2 pr-4">Status</th><th className="pb-2 pr-4">TTL</th><th className="pb-2 pr-4">Tags</th><th className="pb-2 pr-4">Rules</th><th className="pb-2">Actions</th>
+                <th className="pb-2 pr-4 font-medium">Domain</th><th className="pb-2 pr-4 font-medium">Status</th><th className="hidden pb-2 pr-4 font-medium md:table-cell">TTL</th><th className="hidden pb-2 pr-4 font-medium md:table-cell">Tags</th><th className="hidden pb-2 pr-4 font-medium md:table-cell">Rules</th><th className="pb-2 text-right font-medium">Actions</th>
               </tr></thead>
               <tbody>{(cacheStats.domains ?? []).map(d => (
                 <tr key={d.host} className="border-b border-border/50 hover:bg-background/30">
-                  <td className="py-2.5 pr-4 font-medium text-foreground">{d.host}</td>
+                  <td className="py-2.5 pr-4 font-medium text-foreground">
+                    <span className="break-all">{d.host}</span>
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`TTL ${d.ttl > 0 ? `${d.ttl}s` : '—'}${d.tags?.length ? ` · ${d.tags.join(', ')}` : ''}${d.rules ? ` · ${d.rules.length} rules` : ''}`}</p>
+                  </td>
                   <td className="py-2.5 pr-4">
                     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${d.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
                       {d.enabled ? <CheckCircle size={14} /> : <XCircle size={14} />}{d.enabled ? 'On' : 'Off'}
                     </span>
                   </td>
-                  <td className="py-2.5 pr-4 text-muted-foreground">{d.ttl > 0 ? `${d.ttl}s` : '—'}</td>
-                  <td className="py-2.5 pr-4">{d.tags?.map(t => <span key={t} className="mr-1 rounded bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-400">{t}</span>) || <span className="text-muted-foreground">—</span>}</td>
-                  <td className="py-2.5 pr-4 text-muted-foreground">{d.rules ? (
+                  <td className="hidden py-2.5 pr-4 text-muted-foreground md:table-cell">{d.ttl > 0 ? `${d.ttl}s` : '—'}</td>
+                  <td className="hidden py-2.5 pr-4 md:table-cell">{d.tags?.map(t => <span key={t} className="mr-1 rounded bg-blue-500/15 px-1.5 py-0.5 text-xs text-blue-400">{t}</span>) || <span className="text-muted-foreground">—</span>}</td>
+                  <td className="hidden py-2.5 pr-4 text-muted-foreground md:table-cell">{d.rules ? (
                     <span title={d.rules.map(r => `${r.match} ${r.bypass ? '(bypass)' : `TTL:${r.ttl}s`}`).join('\n')}>{d.rules.length} rules</span>
                   ) : '—'}</td>
                   {/* Purge by host, not by the domain's first tag: every entry
                       now carries an implicit site: tag, so this works for
                       cache-enabled domains that were never tagged by hand. */}
-                  <td className="py-2.5">{d.enabled && (
+                  <td className="py-2.5 text-right">{d.enabled && (
                     <button
                       onClick={async () => {
                         if (purging) return;
@@ -233,7 +236,7 @@ export default function Cache() {
                         } finally { setPurging(false); }
                       }}
                       disabled={purging}
-                      className="rounded-md bg-red-500/10 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+                      className="rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                     >
                       Purge
                     </button>
@@ -272,7 +275,7 @@ export default function Cache() {
               <option value="">Select domain...</option>
               {cacheStats?.domains?.filter(d => d.enabled).map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
             </select>
-            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
+            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
           </div>
         </div>
         <div className="border-t border-border pt-4">

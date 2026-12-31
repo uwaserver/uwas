@@ -598,12 +598,12 @@ export default function DNS() {
             <div className="mb-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+                  <tr className="border-b border-border text-xs text-muted-foreground">
                     <th className="pb-2 pr-4 font-medium">Type</th>
                     <th className="pb-2 pr-4 font-medium">Name</th>
-                    <th className="pb-2 pr-4 font-medium">Content</th>
-                    <th className="pb-2 pr-4 font-medium">TTL</th>
-                    <th className="pb-2 pr-4 font-medium">Proxied</th>
+                    <th className={`${editId ? '' : 'hidden'} pb-2 pr-4 font-medium md:table-cell`}>Content</th>
+                    <th className={`${editId ? '' : 'hidden'} pb-2 pr-4 font-medium md:table-cell`}>TTL</th>
+                    <th className={`${editId ? '' : 'hidden'} pb-2 pr-4 font-medium md:table-cell`}>Proxied</th>
                     <th className="pb-2 font-medium">Actions</th>
                   </tr>
                 </thead>
@@ -616,9 +616,10 @@ export default function DNS() {
                         </span>
                       </td>
                       <td className="py-2.5 pr-4 font-mono text-card-foreground">
-                        {rec.name}
+                        <span className="break-all">{rec.name}</span>
+                        {!editId && <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${rec.content} · ${rec.ttl === 1 ? 'Auto' : `${rec.ttl}s`}${rec.proxied ? ' · proxied' : ''}`}</p>}
                       </td>
-                      <td className="max-w-[200px] py-2.5 pr-4">
+                      <td className={`${editId ? '' : 'hidden'} max-w-[200px] py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
                           <input
                             type="text" value={editRec.content}
@@ -632,7 +633,7 @@ export default function DNS() {
                           </button>
                         )}
                       </td>
-                      <td className="py-2.5 pr-4">
+                      <td className={`${editId ? '' : 'hidden'} py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
                           <input
                             type="text" value={editRec.ttl}
@@ -643,7 +644,7 @@ export default function DNS() {
                           <span className="text-muted-foreground">{rec.ttl === 1 ? 'Auto' : `${rec.ttl}s`}</span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-4">
+                      <td className={`${editId ? '' : 'hidden'} py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
                           <input type="checkbox" checked={editRec.proxied} onChange={e => setEditRec({ ...editRec, proxied: e.target.checked })} />
                         ) : rec.proxied ? (
@@ -673,7 +674,7 @@ export default function DNS() {
                               onClick={() => startEdit(rec)}
                               className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-blue-400 transition hover:bg-blue-500/10"
                             >
-                              <Pencil size={14} /> Edit
+                              <Pencil size={14} /> <span className="sr-only sm:not-sr-only">Edit</span>
                             </button>
                             <button
                               onClick={() => handleDeleteRecord(rec)}
@@ -681,7 +682,7 @@ export default function DNS() {
                               className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
                             >
                               {deleteLoading === rec.id ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                              Delete
+                              <span className="sr-only sm:not-sr-only">Delete</span>
                             </button>
                           </div>
                         )}

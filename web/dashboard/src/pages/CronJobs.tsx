@@ -268,11 +268,11 @@ export default function CronJobs() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Schedule</th>
                 <th className="px-5 py-3 font-medium">Command</th>
-                <th className="px-5 py-3 font-medium">Domain</th>
-                <th className="px-5 py-3 font-medium">Comment</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Domain</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Comment</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
@@ -289,12 +289,13 @@ export default function CronJobs() {
                     </div>
                   </td>
                   <td className="px-5 py-3">
-                    <div className="flex items-center gap-2 max-w-xs">
-                      <Terminal size={14} className="text-muted-foreground shrink-0" />
-                      <span className="font-mono text-xs text-card-foreground truncate" title={job.command}>{job.command}</span>
+                    <div className="flex max-w-xs items-center gap-2">
+                      <Terminal size={14} className="hidden shrink-0 text-muted-foreground md:block" />
+                      <span className="break-all font-mono text-xs text-card-foreground md:truncate" title={job.command}>{job.command}</span>
                     </div>
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${job.domain || 'Global'}${job.comment ? ` · ${job.comment}` : ''}`}</p>
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="hidden px-5 py-3 md:table-cell">
                     {job.domain ? (
                       <span className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Globe size={14} />
@@ -304,7 +305,7 @@ export default function CronJobs() {
                       <span className="text-xs text-muted-foreground">Global</span>
                     )}
                   </td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground max-w-xs truncate" title={job.comment || undefined}>
+                  <td className="hidden max-w-xs truncate px-5 py-3 text-xs text-muted-foreground md:table-cell" title={job.comment || undefined}>
                     {job.comment || '--'}
                   </td>
                   <td className="px-5 py-3 text-right">
@@ -330,7 +331,7 @@ export default function CronJobs() {
                         onClick={() => setConfirmDelete(job)}
                         className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                       >
-                        <Trash2 size={14} /> Delete
+                        <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Delete</span>
                       </button>
                     )}
                   </td>

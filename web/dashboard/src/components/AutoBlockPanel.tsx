@@ -231,27 +231,30 @@ export default function AutoBlockPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-t border-border text-left text-muted-foreground">
+                <tr className="border-t border-border text-left text-xs text-muted-foreground">
                   <th className="px-5 py-3 font-medium">IP</th>
-                  <th className="px-5 py-3 font-medium">Reason</th>
-                  <th className="px-5 py-3 font-medium">Hits</th>
-                  <th className="px-5 py-3 font-medium">Level</th>
-                  <th className="px-5 py-3 font-medium">Expires in</th>
-                  <th className="px-5 py-3 font-medium">Firewall</th>
-                  <th className="px-5 py-3 font-medium"></th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Reason</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Hits</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Level</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Expires in</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Firewall</th>
+                  <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {blocks.map((b) => (
                   <tr key={b.ip} className="border-t border-border">
-                    <td className="px-5 py-2.5 font-mono text-foreground">{b.ip}</td>
-                    <td className="px-5 py-2.5 text-muted-foreground">{b.reason}</td>
-                    <td className="px-5 py-2.5 text-muted-foreground">{b.hits}</td>
-                    <td className="px-5 py-2.5 text-muted-foreground">{b.level}</td>
-                    <td className="px-5 py-2.5 text-muted-foreground">
+                    <td className="break-all px-5 py-2.5 font-mono text-foreground">
+                      {b.ip}
+                      <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${b.reason} · ${b.hits} hits · level ${b.level} · ${b.expires_at ? fmtWhen(b.expires_at, now) : 'permanent'} · ${b.firewall ? 'kernel' : 'memory'}`}</p>
+                    </td>
+                    <td className="hidden px-5 py-2.5 text-muted-foreground md:table-cell">{b.reason}</td>
+                    <td className="hidden px-5 py-2.5 text-muted-foreground md:table-cell">{b.hits}</td>
+                    <td className="hidden px-5 py-2.5 text-muted-foreground md:table-cell">{b.level}</td>
+                    <td className="hidden px-5 py-2.5 text-muted-foreground md:table-cell">
                       {b.expires_at ? fmtWhen(b.expires_at, now) : 'permanent'}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="hidden px-5 py-2.5 md:table-cell">
                       {b.firewall ? (
                         <span className="text-foreground">kernel</span>
                       ) : (
