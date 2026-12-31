@@ -5,6 +5,18 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.52
+
+Reliability release; drop-in binary, no data migration. Behavior changes worth knowing:
+
+- **Backup schedules in cron form:** `*/n` for days and months counts from 1, as in the system's cron. `0 3 */2 * *` ran on the days 2, 4, 6… and now runs on 1, 3, 5…; `0 3 1 */3 *` moves from March, June, September and December to January, April, July and October. When one of the two day fields begins with `*` and the other names days, both have to match: `0 0 */1 * 1` ran every day and now runs on Mondays. Schedules without `*/n` in the day, month or weekday field run as before. The backup page shows the next run.
+- **PHP pages without output:** an empty page with status 200 stays a 200; UWAS made a 500 of it. Fatal errors are still answered 500, by PHP itself. A monitor that relied on the 500 for empty pages should check the content instead. A download handed over with `X-Accel-Redirect` or `X-Sendfile` whose file cannot be served is answered 404.
+- **PHP in another container or on another host:** a site needs a `.tmp` directory in its document root that PHP can write to. Without it uploads fail and larger request bodies reach PHP empty. The log now names the missing directory.
+- **PHP-FPM:** UWAS closes the connection after every request, so that idle connections no longer hold workers.
+- **Load balancing with `uri_hash`:** the query string counts too. Addresses are distributed among the backends anew once with this update.
+
+---
+
 ## Upgrading to v0.11.51
 
 Reliability release; drop-in binary, no data migration. Behavior changes worth knowing:

@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.52] - 2026-12-31
+
 ### Changed
 
 - Backup schedules in cron form run on the days the system's cron runs on. `*/n` for days and months counts from 1: `0 3 */2 * *` runs on the days 1, 3, 5… instead of 2, 4, 6…, and `0 3 1 */3 *` in January, April, July and October instead of March, June, September and December (F73856). When one of the two day fields begins with `*` and the other names days, both have to match: `0 3 */2 * 1` runs on odd Mondays, not on every Monday and every other day as well (F73889).
-- PHP: a page that ends without output (`exit;` in a payment callback or a webhook) is answered with its own status. UWAS made a 500 of an empty 200, so the sender counted the delivery as failed. Fatal errors are still answered 500, by PHP itself (F73857).
+- PHP: a page that ends without output (`exit;` in a payment callback or a webhook) is answered with its own status. UWAS made a 500 of an empty 200, so the sender counted the delivery as failed. Fatal errors are still answered 500, by PHP itself. When a script hands a download to UWAS (`X-Accel-Redirect`, `X-Sendfile`) and the file cannot be served, the answer is 404; it was a 500 for HTML and an empty 200 for other types (F73857).
 
 ### Fixed
 
