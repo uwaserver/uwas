@@ -38,7 +38,7 @@ describe('Users load failure', () => {
     apiMocks.fetchDomains.mockResolvedValue([]);
     apiMocks.fetchApps.mockRejectedValue(new Error('apps down'));
     renderPage(); await flush();
-    expect(screen.getByText('a.example.com')).toBeTruthy();
+    expect(screen.getAllByText('a.example.com').length).toBeGreaterThan(0);
     expect(screen.getByText(/apps down/)).toBeTruthy();
   });
 

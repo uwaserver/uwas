@@ -80,7 +80,7 @@ export default function EmailGuide() {
       type: 'PTR (rDNS)',
       name: serverIP || 'YOUR_SERVER_IP',
       value: `mail.${baseDomain}`,
-      description: 'Reverse DNS — set via your hosting provider\'s control panel',
+      description: 'Reverse DNS, set in your hosting provider\'s control panel',
       priority: 'Required',
     },
   ];
@@ -94,7 +94,7 @@ export default function EmailGuide() {
         </p>
       </div>
       {copyError && (
-        <div className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-300">{copyError}</div>
+        <div className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">{copyError}</div>
       )}
 
       {loadError && (
@@ -113,8 +113,9 @@ export default function EmailGuide() {
       ) : (
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <label className="text-sm text-muted-foreground">Domain:</label>
+            <label htmlFor="email-domain" className="text-sm text-muted-foreground">Domain</label>
             <select
+              id="email-domain"
               value={selectedDomain}
               onChange={e => setSelectedDomain(e.target.value)}
               className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
@@ -123,54 +124,52 @@ export default function EmailGuide() {
             </select>
           </div>
           <p className="text-xs text-muted-foreground">
-            Pick the apex (e.g. <code className="font-mono">example.com</code>, not <code className="font-mono">www.example.com</code>) — MX / SPF / DMARC records live at the apex.
+            Pick the apex (e.g. <code className="font-mono">example.com</code>, not <code className="font-mono">www.example.com</code>): the MX, SPF and DMARC records belong there.
           </p>
         </div>
       )}
 
       {domains.length > 0 && <>
       {/* Info banner */}
-      <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 text-sm">
-        <div className="flex items-center gap-2 text-blue-400 font-medium mb-1">
-          <Mail size={16} /> UWAS does not include a mail server
+      <div className="rounded-lg border border-border bg-card p-5 text-sm">
+        <div className="mb-1 flex items-center gap-2 text-base font-semibold text-foreground">
+          <Mail size={16} className="text-muted-foreground" /> UWAS does not include a mail server
         </div>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-sm text-muted-foreground">
           For email, install <strong>Postfix + Dovecot</strong> or use an external service
           (Gmail SMTP, SendGrid, Mailgun). The DNS records below are needed regardless of your mail setup.
         </p>
       </div>
 
       {/* DNS Records table */}
-      <div className="overflow-hidden rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border bg-card/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Value</th>
-              <th className="px-4 py-3">Priority</th>
-              <th className="px-4 py-3 w-10"></th>
+            <tr className="border-b border-border text-left text-xs text-muted-foreground">
+              <th className="px-4 py-3 font-medium">Type</th>
+              <th className="hidden px-4 py-3 font-medium md:table-cell">Name</th>
+              <th className="px-4 py-3 font-medium">Value</th>
+              <th className="hidden px-4 py-3 font-medium lg:table-cell">Priority</th>
+              <th className="w-10 px-4 py-3"><span className="sr-only">Copy</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {records.map((r, i) => (
-              <tr key={i} className="bg-background hover:bg-card/50">
+              <tr key={i} className="align-top hover:bg-accent/40">
                 <td className="px-4 py-3">
-                  <span className="rounded bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400">{r.type}</span>
+                  <span className="text-sm font-medium text-foreground">{r.type}</span>
+                  <p className="mt-0.5 text-xs text-muted-foreground lg:hidden">{r.priority}</p>
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-card-foreground">{r.name}</td>
+                <td className="hidden break-all px-4 py-3 font-mono text-xs text-card-foreground md:table-cell">{r.name}</td>
                 <td className="px-4 py-3">
-                  <code className="rounded bg-card px-2 py-1 text-xs font-mono text-foreground select-all">{r.value}</code>
-                  <p className="text-[10px] text-muted-foreground mt-1">{r.description}</p>
+                  <p className="mb-1 break-all font-mono text-xs text-muted-foreground md:hidden">{r.name}</p>
+                  <code className="select-all break-all font-mono text-xs text-foreground">{r.value}</code>
+                  <p className="mt-1 text-xs text-muted-foreground">{r.description}</p>
                 </td>
+                <td className="hidden px-4 py-3 text-xs text-muted-foreground lg:table-cell">{r.priority}</td>
                 <td className="px-4 py-3">
-                  <span className={`text-xs font-medium ${r.priority === 'Required' ? 'text-red-400' : 'text-amber-400'}`}>
-                    {r.priority}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <button onClick={() => copy(r.value, `r-${i}`)} className="rounded p-1 text-muted-foreground hover:text-card-foreground">
-                    {copied === `r-${i}` ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                  <button onClick={() => copy(r.value, `r-${i}`)} title={`Copy ${r.type} value`} aria-label={`Copy ${r.type} value`} className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    {copied === `r-${i}` ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
                   </button>
                 </td>
               </tr>
@@ -181,31 +180,31 @@ export default function EmailGuide() {
 
       {/* Mail server options */}
       <div className="rounded-lg border border-border bg-card p-5">
-        <h2 className="text-sm font-semibold text-card-foreground mb-3">Mail Server Options</h2>
+        <h2 className="mb-3 text-base font-semibold text-foreground">Mail server options</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
             { name: 'Postfix + Dovecot', desc: 'Self-hosted, full control', cmd: 'apt install postfix dovecot-imapd' },
             { name: 'Mail-in-a-Box', desc: 'All-in-one mail server', cmd: 'curl -s https://mailinabox.email/setup.sh | sudo bash' },
-            { name: 'External SMTP', desc: 'Gmail, SendGrid, Mailgun', cmd: 'No server install needed — configure app to use SMTP relay' },
+            { name: 'External SMTP', desc: 'Gmail, SendGrid, Mailgun', cmd: 'No server install needed: configure the app to use SMTP relay' },
           ].map(opt => (
             <div key={opt.name} className="rounded-md bg-background p-3">
-              <p className="text-xs font-medium text-card-foreground">{opt.name}</p>
-              <p className="text-[10px] text-muted-foreground mb-2">{opt.desc}</p>
-              <code className="block rounded bg-card px-2 py-1 text-[10px] font-mono text-muted-foreground select-all">{opt.cmd}</code>
+              <p className="text-sm font-medium text-foreground">{opt.name}</p>
+              <p className="mb-2 text-xs text-muted-foreground">{opt.desc}</p>
+              <code className="block select-all break-words rounded bg-card px-2 py-1 font-mono text-xs text-muted-foreground">{opt.cmd}</code>
             </div>
           ))}
         </div>
       </div>
 
       {/* Testing link */}
-      <div className="text-xs text-muted-foreground flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
         Test your email config:
         <a href="https://mxtoolbox.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
-          MXToolbox <ExternalLink size={10} />
+          MXToolbox <ExternalLink size={12} />
         </a>
         <span className="mx-1">|</span>
         <a href="https://mail-tester.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
-          Mail-tester <ExternalLink size={10} />
+          Mail-tester <ExternalLink size={12} />
         </a>
       </div>
       </>}

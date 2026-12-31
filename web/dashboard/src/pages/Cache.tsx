@@ -200,7 +200,7 @@ export default function Cache() {
                 <tr key={d.host} className="border-b border-border/50 hover:bg-background/30">
                   <td className="py-2.5 pr-4 font-medium text-foreground">{d.host}</td>
                   <td className="py-2.5 pr-4">
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${d.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-muted-foreground'}`}>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${d.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
                       {d.enabled ? <CheckCircle size={10} /> : <XCircle size={10} />}{d.enabled ? 'On' : 'Off'}
                     </span>
                   </td>
@@ -259,7 +259,7 @@ export default function Cache() {
             <div className="relative flex-1">
               <Tag size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
               <input type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
-                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 onKeyDown={e => e.key === 'Enter' && handlePurgeTag()} />
             </div>
             <button onClick={handlePurgeTag} disabled={purging || !tag.trim()} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Tag</button>
@@ -314,7 +314,7 @@ export default function Cache() {
           had happened. Show the truth instead. */}
       <div className="rounded-lg border border-border bg-card p-4">
         <h3 className="mb-2 flex items-center gap-2 text-base font-semibold text-card-foreground">
-          <Database className="h-5 w-5 text-purple-500" />
+          <Database className="h-4 w-4 text-muted-foreground" />
           Redis L3 Cache
         </h3>
         <p className="text-sm text-muted-foreground mb-3">

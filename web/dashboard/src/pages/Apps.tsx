@@ -53,7 +53,7 @@ const runtimeColor: Record<AppRuntime, string> = {
   ruby: 'bg-red-500/15 text-red-400 border-red-500/30',
   go: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
   docker: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  custom: 'bg-slate-500/15 text-muted-foreground border-slate-500/30',
+  custom: 'bg-muted text-muted-foreground border-border',
 };
 
 // `starting`: a start is in progress, such as an image being pulled or built.
@@ -1336,11 +1336,11 @@ export default function Apps() {
                         <AlertCircle size={9} /> crashloop
                       </span>
                     ) : app.disabled ? (
-                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-slate-500/15 border border-slate-500/30 px-2 py-0.5 text-muted-foreground">
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-muted-foreground">
                         disabled
                       </span>
                     ) : (
-                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-slate-500/15 border border-slate-500/30 px-2 py-0.5 text-muted-foreground">
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-muted-foreground">
                         stopped
                       </span>
                     )}

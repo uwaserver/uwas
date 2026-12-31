@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, Fragment } from 'react';
-import { UserPlus, Trash2, RefreshCw, Copy, Check, FolderOpen, Key, ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Plus, X } from 'lucide-react';
 import {
   fetchUsers, createUser, deleteUser, fetchDomains, fetchApps,
   fetchSSHKeys, addSSHKey, deleteSSHKey,
@@ -77,9 +77,9 @@ function SSHKeyPanel({ domain }: { domain: string }) {
   };
 
   return (
-    <div className="border-t border-border bg-background/60 px-4 py-3">
+    <div className="bg-background px-4 py-4">
       {error && (
-        <div className="mb-2 rounded bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</div>
+        <div className="mb-2 rounded-md bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</div>
       )}
 
       {loading ? (
@@ -91,15 +91,16 @@ function SSHKeyPanel({ domain }: { domain: string }) {
               {keys.map((key, i) => (
                 <div key={i} className="flex items-center justify-between rounded bg-card px-3 py-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Key size={12} className="shrink-0 text-muted-foreground" />
+                    <Key size={16} className="shrink-0 text-muted-foreground" />
                     <span className="truncate font-mono text-xs text-card-foreground" title={key}>{keyLabel(key)}</span>
                   </div>
                   <button
                     onClick={() => handleDelete(key)}
-                    className="ml-2 shrink-0 rounded p-1 text-red-400 hover:text-red-400 hover:bg-red-500/10"
+                    className="ml-2 shrink-0 rounded-md p-2 text-red-400 hover:bg-red-500/10"
                     title="Remove key"
+                    aria-label="Remove key"
                   >
-                    <X size={13} />
+                    <X size={16} />
                   </button>
                 </div>
               ))}
@@ -112,21 +113,22 @@ function SSHKeyPanel({ domain }: { domain: string }) {
               value={newKey}
               onChange={e => setNewKey(e.target.value)}
               placeholder="ssh-ed25519 AAAA... user@host"
-              className="flex-1 rounded border border-border bg-background px-3 py-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+              aria-label="New SSH public key"
+              className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
               onKeyDown={e => e.key === 'Enter' && handleAdd()}
             />
             <button
               onClick={handleAdd}
               disabled={adding || !newKey.trim()}
-              className="flex shrink-0 items-center gap-1 rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex shrink-0 items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              <Plus size={12} />
+              <Plus size={16} />
               {adding ? '...' : 'Add Key'}
             </button>
           </div>
 
           {keys.length === 0 && !newKey && (
-            <p className="mt-2 text-[11px] text-muted-foreground">No SSH keys. Password authentication will be used.</p>
+            <p className="mt-2 text-xs text-muted-foreground">No SSH keys. Password authentication will be used.</p>
           )}
         </>
       )}
@@ -235,7 +237,7 @@ export default function Users() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">SFTP Users</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage chroot-jailed SFTP users and SSH keys for domain and application file uploads.
@@ -249,7 +251,7 @@ export default function Users() {
           </p>
         </div>
         <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={16} /> Refresh
         </button>
       </div>
 
@@ -260,13 +262,13 @@ export default function Users() {
         <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{loadError}</div>
       )}
       {copyError && (
-        <div className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-300">{copyError}</div>
+        <div className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">{copyError}</div>
       )}
 
       {/* Created user credentials */}
       {created && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-5">
-          <h3 className="text-sm font-semibold text-emerald-400 mb-3">SFTP User Created</h3>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 text-base font-semibold text-foreground">SFTP user created</h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {([
               { label: 'Host', value: created.server_ip || 'your-server-ip' },
@@ -287,10 +289,11 @@ export default function Users() {
                 </div>
                 <button
                   onClick={() => copyToClipboard(value, label)}
-                  className="ml-2 rounded p-1.5 text-muted-foreground hover:text-card-foreground hover:bg-accent"
+                  className="ml-2 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                   title={`Copy ${label}`}
+                  aria-label={`Copy ${label}`}
                 >
-                  {copied === label ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {copied === label ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
                 </button>
               </div>
             ))}
@@ -307,35 +310,36 @@ export default function Users() {
                 const cmd = `sftp ${created.port && created.port !== '22' ? `-P ${created.port} ` : ''}${created.username}@${host}`;
                 return (
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 text-xs font-mono text-card-foreground select-all">{cmd}</code>
+                    <code className="min-w-0 flex-1 select-all break-all font-mono text-xs text-card-foreground">{cmd}</code>
                     <button onClick={() => copyToClipboard(cmd, 'sftp-cmd')}
-                      className="rounded p-1 text-muted-foreground hover:text-card-foreground">
-                      {copied === 'sftp-cmd' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                      title="Copy command" aria-label="Copy command" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground">
+                      {copied === 'sftp-cmd' ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
                     </button>
                   </div>
                 );
               })()}
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Or use FileZilla / WinSCP / Cyberduck — Protocol: SFTP, Host: {created.server_ip || 'your-server-ip'}, Port: {created.port || '22'}
               </p>
             </div>
           </div>
 
           <p className="mt-3 text-xs text-amber-400">Save these credentials — the password cannot be recovered.</p>
-          <button onClick={() => setCreated(null)} className="mt-2 text-xs text-muted-foreground hover:text-card-foreground">Dismiss</button>
+          <button onClick={() => setCreated(null)} className="mt-3 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">Dismiss</button>
         </div>
       )}
 
       {/* Create new user */}
       <div className="rounded-lg border border-border bg-card p-5">
-        <h2 className="text-sm font-semibold text-card-foreground mb-3">Add SFTP User</h2>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <label className="mb-1.5 block text-xs text-muted-foreground">Target</label>
+        <h2 className="mb-3 text-base font-semibold text-foreground">Add SFTP user</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <label htmlFor="sftp-target" className="mb-1.5 block text-xs font-medium text-muted-foreground">Target</label>
             <select
+              id="sftp-target"
               value={newDomain}
               onChange={e => setNewDomain(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
             >
               <option value="">Select a domain or app...</option>
               {availableTargets.map(t => (
@@ -346,9 +350,9 @@ export default function Users() {
           <button
             onClick={handleCreate}
             disabled={creating || !newDomain}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            <UserPlus size={14} />
+            <UserPlus size={16} />
             {creating ? 'Creating...' : 'Create User'}
           </button>
         </div>
@@ -364,69 +368,60 @@ export default function Users() {
         <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
           <UserPlus size={40} className="mx-auto mb-3 text-muted-foreground" />
           <p className="text-card-foreground font-medium">No SFTP users configured</p>
-          <p className="text-sm text-muted-foreground mt-1">Create a user above to enable SFTP file uploads for a domain or application.</p>
+          <p className="text-sm text-muted-foreground mt-1">Create a user to enable SFTP file uploads for a domain or application.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border bg-card/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <th className="w-8 px-2 py-3"></th>
-                <th className="px-4 py-3">Username</th>
-                <th className="px-4 py-3">Target</th>
-                <th className="px-4 py-3">Web Root</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="px-4 py-3 font-medium">Username</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Target</th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">Web root</th>
+                <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {users.map(u => (
                 <Fragment key={u.username}>
-                  <tr className="bg-background hover:bg-card/50">
-                    <td className="px-2 py-3">
-                      <button
-                        onClick={() => setExpandedUser(expandedUser === u.domain ? null : u.domain)}
-                        className="rounded p-1 text-muted-foreground hover:text-card-foreground"
-                        title="SSH Keys"
-                      >
-                        {expandedUser === u.domain ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-foreground">{u.username}</td>
-                    <td className="px-4 py-3 text-card-foreground">{targetLabel(u.domain)}</td>
+                  <tr className="hover:bg-accent/40">
                     <td className="px-4 py-3">
-                      <span className="flex items-center gap-1.5 text-muted-foreground">
-                        <FolderOpen size={13} />
-                        <span className="font-mono text-xs">{u.web_dir}</span>
-                      </span>
+                      <span className="break-all font-mono text-foreground">{u.username}</span>
+                      <p className="mt-0.5 break-all text-xs text-muted-foreground md:hidden">{targetLabel(u.domain)}</p>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="hidden px-4 py-3 text-card-foreground md:table-cell">{targetLabel(u.domain)}</td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground lg:table-cell">{u.web_dir}</td>
+                    <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => setExpandedUser(expandedUser === u.domain ? null : u.domain)}
-                          className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-card-foreground"
-                        >
-                          <Key size={13} /> SSH Keys
-                        </button>
                         {confirmDelete === u.domain ? (
                           <span className="flex items-center gap-2">
                             <span className="text-xs text-red-400">Delete?</span>
-                            <button onClick={() => handleDelete(u.domain)} disabled={deleting} className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50">{deleting ? '...' : 'Yes'}</button>
-                            <button onClick={() => setConfirmDelete(null)} className="rounded bg-accent px-2 py-1 text-xs text-card-foreground">No</button>
+                            <button onClick={() => handleDelete(u.domain)} disabled={deleting} className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50">{deleting ? '...' : 'Yes'}</button>
+                            <button onClick={() => setConfirmDelete(null)} className="rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent">No</button>
                           </span>
                         ) : (
-                          <button
-                            onClick={() => setConfirmDelete(u.domain)}
-                            className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25"
-                          >
-                            <Trash2 size={13} /> Remove
-                          </button>
+                          <>
+                            <button
+                              onClick={() => setExpandedUser(expandedUser === u.domain ? null : u.domain)}
+                              aria-expanded={expandedUser === u.domain}
+                              className="flex items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
+                            >
+                              <Key size={16} /> SSH Keys
+                            </button>
+                            <button
+                              onClick={() => setConfirmDelete(u.domain)}
+                              className="flex items-center gap-2 rounded-md p-2 text-sm text-red-400 hover:bg-red-500/10"
+                            >
+                              <Trash2 size={16} /> <span className="sr-only sm:not-sr-only">Remove</span>
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
                   </tr>
                   {expandedUser === u.domain && (
                     <tr>
-                      <td colSpan={5} className="p-0">
+                      <td colSpan={4} className="p-0">
                         <SSHKeyPanel domain={u.domain} />
                       </td>
                     </tr>

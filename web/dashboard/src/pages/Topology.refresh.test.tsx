@@ -11,9 +11,9 @@ vi.mock('@xyflow/react', async () => {
   const { useState } = await import('react');
   type N = { id: string; data: { label: string } };
   return {
-    ReactFlow: ({ defaultNodes }: { defaultNodes: N[] }) => {
+    ReactFlow: ({ defaultNodes, colorMode = 'light' }: { defaultNodes: N[]; colorMode?: string }) => {
       const [nodes] = useState(defaultNodes);
-      return <ul>{nodes.map(n => <li key={n.id}>{n.data.label.split('\n')[0]}</li>)}</ul>;
+      return <ul className={colorMode}>{nodes.map(n => <li key={n.id}>{n.data.label.split('\n')[0]}</li>)}</ul>;
     },
     Background: () => null, Controls: () => null, Position: {}, MarkerType: {},
   };
@@ -43,4 +43,12 @@ it('does not report a failed load as "No domains yet"', async () => {
   await mount();
   expect(screen.queryByText('No domains yet')).toBeNull();
   expect(screen.getByText(/panel unreachable/)).toBeTruthy();
+});
+
+// The library puts its colour mode on the canvas as a class, and `.light` is
+// also what switches the panel to its light theme.
+it('does not switch the canvas to the light theme while the panel is dark', async () => {
+  await mount();
+  expect(document.documentElement).not.toHaveClass('light'); // control
+  expect(screen.getByRole('list')).toHaveClass('dark');
 });

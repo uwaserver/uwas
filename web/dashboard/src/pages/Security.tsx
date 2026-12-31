@@ -20,7 +20,6 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-const reasonColors: Record<string, string> = { waf: 'bg-red-500/15 text-red-400', bot: 'bg-orange-500/15 text-orange-400', rate: 'bg-amber-500/15 text-amber-400', hotlink: 'bg-purple-500/15 text-purple-400' };
 const reasonLabels: Record<string, string> = { waf: 'WAF', bot: 'Bot', rate: 'Rate Limit', hotlink: 'Hotlink' };
 
 type Tab = 'monitor' | 'domains';
@@ -162,7 +161,7 @@ export default function Security() {
   };
 
   const Badge = ({ ok, label }: { ok: boolean; label: string }) => (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-muted-foreground'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />{label}
     </span>
   );
@@ -200,7 +199,7 @@ export default function Security() {
               { label: 'WAF Blocked', value: stats.waf_blocked, icon: ShieldAlert, color: 'text-red-400' },
               { label: 'Bots Blocked', value: stats.bot_blocked, icon: Bot, color: 'text-orange-400' },
               { label: 'Rate Limited', value: stats.rate_blocked, icon: Gauge, color: 'text-amber-400' },
-              { label: 'Hotlinks Blocked', value: stats.hotlink_blocked, icon: Link2Off, color: 'text-purple-400' },
+              { label: 'Hotlinks Blocked', value: stats.hotlink_blocked, icon: Link2Off, color: 'text-muted-foreground' },
             ] as const).map(card => (
               <div key={card.label} className="rounded-lg border border-border bg-card p-4">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2"><card.icon size={14} className={card.color} />{card.label}</div>
@@ -261,7 +260,7 @@ export default function Security() {
                       <td className="px-4 py-2.5 font-mono text-xs text-card-foreground">{b.ip}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground max-w-[200px] truncate" title={b.path}>{b.path}</td>
                       <td className="px-4 py-2.5">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${reasonColors[b.reason] || 'bg-slate-500/15 text-muted-foreground'}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground`}>
                           {reasonLabels[b.reason] || b.reason}
                         </span>
                       </td>

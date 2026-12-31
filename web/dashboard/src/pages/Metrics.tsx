@@ -108,9 +108,9 @@ export default function Metrics() {
         <button
           onClick={load}
           disabled={loading}
-          className="flex items-center gap-2 rounded-md bg-card border border-border px-3 py-2 text-sm text-card-foreground transition hover:bg-accent disabled:opacity-50"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground transition hover:bg-accent disabled:opacity-50"
         >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           Refresh
         </button>
       </div>
@@ -136,27 +136,29 @@ export default function Metrics() {
       )}
 
       {/* All metrics table */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
-        <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">
-            All Metrics ({filter ? `${visibleMetrics.length} of ${metrics.length}` : metrics.length})
+      <div className="rounded-lg border border-border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <h2 className="text-base font-semibold text-foreground">
+            All metrics ({filter ? `${visibleMetrics.length} of ${metrics.length}` : metrics.length})
           </h2>
           <div className="relative w-72 max-w-full">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={filter}
               onChange={e => setFilter(e.target.value)}
+              aria-label="Filter metrics"
               placeholder="Filter by name or description…"
-              className="w-full rounded-md border border-border bg-background py-1.5 pl-7 pr-7 text-xs text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-8 text-sm text-foreground outline-none focus:border-blue-500"
             />
             {filter && (
               <button
                 onClick={() => setFilter('')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 title="Clear filter"
+                aria-label="Clear filter"
               >
-                <X size={12} />
+                <X size={16} />
               </button>
             )}
           </div>
@@ -164,7 +166,7 @@ export default function Metrics() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Metric</th>
                 <th className="px-5 py-3 font-medium">Value</th>
                 <th className="hidden px-5 py-3 font-medium md:table-cell">
@@ -178,8 +180,8 @@ export default function Metrics() {
                   key={`${m.name}-${i}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="px-5 py-2.5 font-mono text-xs">{m.name}</td>
-                  <td className="px-5 py-2.5 font-mono text-xs text-blue-400">
+                  <td className="break-all px-5 py-2.5 font-mono text-xs">{m.name}</td>
+                  <td className="px-5 py-2.5 font-mono text-xs text-foreground">
                     {m.value}
                   </td>
                   <td className="hidden px-5 py-2.5 text-xs text-muted-foreground md:table-cell">
@@ -203,9 +205,9 @@ export default function Metrics() {
       </div>
 
       {/* Raw output */}
-      <details className="rounded-lg border border-border bg-card shadow-md">
+      <details className="rounded-lg border border-border bg-card">
         <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-card-foreground">
-          Raw Prometheus Output
+          Raw Prometheus output
         </summary>
         <pre className="max-h-96 overflow-auto border-t border-border p-5 font-mono text-xs text-muted-foreground">
           {raw || 'No data'}

@@ -177,7 +177,7 @@ export default function ConfigEditor() {
         {/* File sidebar */}
         <div className="shrink-0 rounded-lg md:w-56 border border-border bg-card">
           <div className="border-b border-border px-4 py-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Config Files
             </h3>
           </div>

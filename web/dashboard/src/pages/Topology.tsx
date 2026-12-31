@@ -16,6 +16,7 @@ import {
   type DomainData, type CertInfo, type DomainPHP,
 } from '@/lib/api';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
+import { useTheme } from '@/hooks/useTheme';
 
 /* ------------------------------------------------------------------ */
 /*  Graph builder                                                      */
@@ -219,6 +220,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
 /* ------------------------------------------------------------------ */
 
 export default function Topology() {
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [domains, setDomains] = useState<DomainData[]>([]);
   const [certs, setCerts] = useState<Record<string, CertInfo> | null>({});
@@ -267,21 +269,21 @@ export default function Topology() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Topology</h1>
           <p className="text-sm text-muted-foreground">
             Click a domain node to open it. Drag nodes to rearrange.
           </p>
         </div>
-        <button onClick={loadAll} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
-          <RefreshCw size={12} /> Refresh
+        <button onClick={loadAll} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+          <RefreshCw size={16} /> Refresh
         </button>
       </div>
 
       {error && (
         <div className="flex items-center gap-2 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          <AlertTriangle size={14} className="shrink-0" /> Failed to load the topology: {error}
+          <AlertTriangle size={16} className="shrink-0" /> Failed to load the topology: {error}
         </div>
       )}
 
@@ -292,9 +294,12 @@ export default function Topology() {
           <p className="mt-1 text-xs">Add a domain on the Domains page to see how requests flow through UWAS.</p>
         </div>
       ) : (
-        <div className="h-[calc(100vh-12rem)] rounded-lg border border-border bg-card shadow-md">
+        <div className="h-[calc(100vh-12rem)] rounded-lg border border-border bg-card">
           <ReactFlow
             key={graphKey}
+            // Its default puts the class `light` on the canvas, which switches the
+            // panel's own colours to the light theme inside it.
+            colorMode={theme}
             defaultNodes={initial.nodes}
             edges={initial.edges}
             onNodeClick={(_, node) => {
@@ -320,9 +325,8 @@ export default function Topology() {
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f97316]" /> Proxy</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#22c55e]" /> App</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground" /> Redirect</span>
-        <span>|</span>
-        <span>🔒 SSL Active</span>
-        <span>⏳ SSL Pending</span>
+        <span>🔒 SSL active</span>
+        <span>⏳ SSL pending</span>
         <span>🔓 No SSL</span>
       </div>
     </div>

@@ -20,7 +20,7 @@ export function HealthStatus({ health }: { health: Pick<DomainHealth, 'status' |
       <span className={`text-xs font-medium ${textClass[word]}`}>
         {word}{word === 'Error' && health.code ? ` ${health.code}` : ''}
       </span>
-      {health.ms > 0 && <span className="text-[10px] text-muted-foreground">{health.ms}ms</span>}
+      {health.ms > 0 && <span className="text-xs text-muted-foreground">{health.ms}ms</span>}
     </span>
   );
 }

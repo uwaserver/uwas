@@ -1451,7 +1451,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
           {/* Left sidebar — tables */}
           <div className="rounded-lg border border-border bg-card">
-            <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">Tables</div>
+            <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">Tables</div>
             <div className="max-h-[50vh] overflow-auto">
               {tables.map(t => (
                 <button key={t.name} onClick={() => loadColumns(t.name)}

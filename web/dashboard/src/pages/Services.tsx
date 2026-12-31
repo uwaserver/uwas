@@ -95,9 +95,9 @@ export default function Services() {
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={16} /> Refresh
         </button>
       </div>
 
@@ -108,7 +108,7 @@ export default function Services() {
             status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
           }`}
         >
-          {status.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}
+          {status.ok ? <CheckCircle size={16} className="shrink-0" /> : <XCircle size={16} className="shrink-0" />}
           {status.message}
         </div>
       )}
@@ -118,19 +118,19 @@ export default function Services() {
       )}
 
       {/* Services Table */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">
+          <h2 className="text-base font-semibold text-foreground">
             Services ({services.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th className="px-5 py-3 font-medium">Service Name</th>
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="px-5 py-3 font-medium">Service</th>
                 <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">Enabled</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Starts at boot</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
@@ -146,57 +146,50 @@ export default function Services() {
                   <td className="px-5 py-3">
                     <span className="flex items-center gap-2">
                       <span
-                        className={`inline-block h-2.5 w-2.5 rounded-full ${
-                          svc.running ? 'bg-emerald-400' : 'bg-red-400'
+                        className={`inline-block h-2 w-2 rounded-full ${
+                          svc.running ? 'bg-emerald-400' : 'bg-muted-foreground/50'
                         }`}
                       />
-                      <span className={svc.running ? 'text-emerald-400' : 'text-red-400'}>
+                      <span className={svc.running ? 'text-emerald-400' : 'text-muted-foreground'}>
                         {svc.running ? 'Running' : 'Stopped'}
                       </span>
                     </span>
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{svc.enabled ? 'Yes' : 'No'}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground md:table-cell">{svc.enabled ? 'Yes' : 'No'}</td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => handleAction(svc.name, 'start')}
-                        disabled={!!actionLoading[svc.name]}
-                        className="flex items-center gap-1 rounded-md bg-emerald-600/15 px-2.5 py-1.5 text-xs font-medium text-emerald-400 transition hover:bg-emerald-600/25 disabled:opacity-50"
-                        title="Start service"
-                      >
-                        {actionLoading[svc.name] === 'start' ? (
-                          <RefreshCw size={12} className="animate-spin" />
-                        ) : (
-                          <Play size={12} />
-                        )}
-                        Start
-                      </button>
-                      <button
-                        onClick={() => requestServiceAction(svc.name, 'stop')}
-                        disabled={!!actionLoading[svc.name]}
-                        className="flex items-center gap-1 rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/25 disabled:opacity-50"
-                        title="Stop service"
-                      >
-                        {actionLoading[svc.name] === 'stop' ? (
-                          <RefreshCw size={12} className="animate-spin" />
-                        ) : (
-                          <Square size={12} />
-                        )}
-                        Stop
-                      </button>
-                      <button
-                        onClick={() => requestServiceAction(svc.name, 'restart')}
-                        disabled={!!actionLoading[svc.name]}
-                        className="flex items-center gap-1 rounded-md bg-blue-600/15 px-2.5 py-1.5 text-xs font-medium text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-50"
-                        title="Restart service"
-                      >
-                        {actionLoading[svc.name] === 'restart' ? (
-                          <RefreshCw size={12} className="animate-spin" />
-                        ) : (
-                          <RotateCw size={12} />
-                        )}
-                        Restart
-                      </button>
+                      {svc.running ? (
+                        <>
+                          <button
+                            onClick={() => requestServiceAction(svc.name, 'restart')}
+                            disabled={!!actionLoading[svc.name]}
+                            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
+                            title="Restart service"
+                          >
+                            {actionLoading[svc.name] === 'restart' ? <RefreshCw size={16} className="animate-spin" /> : <RotateCw size={16} />}
+                            <span className="sr-only sm:not-sr-only">Restart</span>
+                          </button>
+                          <button
+                            onClick={() => requestServiceAction(svc.name, 'stop')}
+                            disabled={!!actionLoading[svc.name]}
+                            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                            title="Stop service"
+                          >
+                            {actionLoading[svc.name] === 'stop' ? <RefreshCw size={16} className="animate-spin" /> : <Square size={16} />}
+                            <span className="sr-only sm:not-sr-only">Stop</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={() => handleAction(svc.name, 'start')}
+                          disabled={!!actionLoading[svc.name]}
+                          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
+                          title="Start service"
+                        >
+                          {actionLoading[svc.name] === 'start' ? <RefreshCw size={16} className="animate-spin" /> : <Play size={16} />}
+                          <span className="sr-only sm:not-sr-only">Start</span>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

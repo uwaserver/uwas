@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Save, RefreshCw, Code, Sliders, CheckCircle, Zap, RotateCw } from 'lucide-react';
+import { Save, RefreshCw, CheckCircle, RotateCw, XCircle } from 'lucide-react';
 import {
   fetchPHP, fetchPHPConfig, updatePHPConfigKey, fetchPHPConfigRaw, savePHPConfigRaw,
   restartPHP,
@@ -269,20 +269,22 @@ export default function PHPConfig() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">PHP Configuration</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Edit php.ini — PHP auto-restarts after saving.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Edit php.ini. PHP restarts after saving.</p>
         </div>
         {selectedVer && (
           <button onClick={handleRestart} disabled={restarting}
             className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50">
-            <RotateCw size={14} className={restarting ? 'animate-spin' : ''} />
+            <RotateCw size={16} className={restarting ? 'animate-spin' : ''} />
             {restarting ? 'Restarting...' : 'Restart PHP'}
           </button>
         )}
       </div>
 
       {/* Version + tab selector */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <label htmlFor="php-config-version" className="text-sm text-muted-foreground">Version</label>
         <select
+          id="php-config-version"
           value={selectedVer}
           onChange={async e => {
             // Capture the picked value BEFORE awaiting: React restores a
@@ -302,38 +304,37 @@ export default function PHPConfig() {
           className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
           {versions.map(v => <option key={v} value={v}>PHP {v}</option>)}
         </select>
-        <div className="flex rounded-md border border-border overflow-hidden">
-          <button onClick={async () => { if (tab !== 'form' && await confirmDiscard()) setTab('form'); }}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition ${tab === 'form' ? 'bg-blue-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground'}`}>
-            <Sliders size={13} /> Settings
+      </div>
+
+      <div className="flex overflow-x-auto border-b border-border">
+        {([['form', 'Settings'], ['raw', 'Raw php.ini']] as const).map(([id, label]) => (
+          <button key={id} onClick={async () => { if (tab !== id && await confirmDiscard()) setTab(id); }}
+            className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition ${tab === id ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {label}
           </button>
-          <button onClick={async () => { if (tab !== 'raw' && await confirmDiscard()) setTab('raw'); }}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-medium transition ${tab === 'raw' ? 'bg-blue-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground'}`}>
-            <Code size={13} /> Raw php.ini
-          </button>
-        </div>
+        ))}
       </div>
 
       {status && (
-        <div className={`flex items-center gap-2 rounded-md px-4 py-2.5 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-          <CheckCircle size={14} /> {status.msg}
+        <div className={`flex items-center gap-2 rounded-md px-4 py-3 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+          {status.ok ? <CheckCircle size={16} className="shrink-0" /> : <XCircle size={16} className="shrink-0" />} {status.msg}
         </div>
       )}
 
       {(versionsError || cfgError || rawError) && (
-        <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-2.5 text-sm text-red-400">
+        <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <div className="space-y-0.5">
             {[versionsError, cfgError, rawError].filter(Boolean).map(m => <p key={m}>{m}</p>)}
           </div>
           <button onClick={async () => { if (await confirmDiscard()) setReloadTick(t => t + 1); }}
-            className="shrink-0 rounded-md border border-red-500/40 px-3 py-1 text-xs font-medium hover:bg-red-500/10">
+            className="shrink-0 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">
             Retry
           </button>
         </div>
       )}
 
       {iniTarget && (
-        <p className="text-xs text-muted-foreground" data-testid="php-ini-target">
+        <p className="break-words text-xs text-muted-foreground" data-testid="php-ini-target">
           Editing <span className="font-mono text-foreground">{iniTarget.path}</span>
           {' '}({iniTarget.sapi === 'fpm-fcgi' ? 'PHP-FPM: used by domains on the system php-fpm socket' : iniTarget.sapi === 'cgi-fcgi' ? 'php-cgi: used by UWAS-managed PHP workers' : iniTarget.sapi})
         </p>
@@ -342,20 +343,20 @@ export default function PHPConfig() {
       {/* Settings tab */}
       {tab === 'form' && (<>
         {/* Quick Presets */}
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h2 className="text-xs font-semibold text-muted-foreground mb-3 flex items-center gap-1.5">
-            <Zap size={12} /> Quick Presets
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 text-base font-semibold text-foreground">
+            Quick presets
           </h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {presets.map(p => (
               <button key={p.name} onClick={() => handlePreset(p)}
                 disabled={!!applyingPreset}
-                className="rounded-lg border border-border bg-background px-3 py-2.5 text-left hover:border-blue-500/50 hover:bg-blue-500/5 transition disabled:opacity-50">
-                <p className="text-sm font-medium text-card-foreground flex items-center gap-1.5">
-                  {applyingPreset === p.name ? <RefreshCw size={11} className="animate-spin" /> : null}
+                className="rounded-lg border border-border bg-background px-3 py-2.5 text-left transition hover:border-blue-500/50 hover:bg-accent disabled:opacity-50">
+                <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  {applyingPreset === p.name ? <RefreshCw size={14} className="animate-spin" /> : null}
                   {p.name}
                 </p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">{p.desc}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{p.desc}</p>
               </button>
             ))}
           </div>
@@ -368,22 +369,24 @@ export default function PHPConfig() {
             const dirty = value !== (savedValues[s.key] ?? '');
             const invalid = s.validate && (dirty || value) && !s.validate.test(value);
             return (
-              <div key={s.key} className={`flex items-center gap-4 px-5 py-3 ${dirty ? 'bg-blue-500/5' : ''}`}>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-card-foreground">{s.label}</p>
-                  <p className="text-[10px] text-muted-foreground"><code>{s.key}</code> — {s.hint}</p>
+              <div key={s.key} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 ${dirty ? 'bg-blue-500/5' : ''}`}>
+                <div className="min-w-0 flex-1 basis-56">
+                  <label htmlFor={`ini-${s.key}`} className="text-sm font-medium text-foreground">{s.label}</label>
+                  <p className="mt-0.5 text-xs text-muted-foreground"><code>{s.key}</code>: {s.hint}</p>
                 </div>
-                <div className="relative">
+                <div>
                   <input
+                    id={`ini-${s.key}`}
+                    aria-invalid={!!invalid}
                     value={value}
                     disabled={!!cfgError}
                     onChange={e => setFormValues(prev => ({ ...prev, [s.key]: e.target.value }))}
                     placeholder={s.placeholder}
-                    className={`w-44 rounded-md border px-3 py-1.5 text-sm font-mono text-foreground outline-none ${
+                    className={`w-44 rounded-md border px-3 py-2 text-sm font-mono text-foreground outline-none ${
                       invalid ? 'border-red-500 bg-red-500/5' : dirty ? 'border-blue-500 bg-blue-500/5' : 'border-border bg-background focus:border-blue-500'
                     }`}
                   />
-                  {invalid && <p className="absolute -bottom-3.5 left-0 text-[9px] text-red-400">Invalid format</p>}
+                  {invalid && <p className="mt-1 text-xs text-red-400">Invalid format</p>}
                 </div>
               </div>
             );
@@ -395,8 +398,8 @@ export default function PHPConfig() {
           <button
             onClick={handleSaveAll}
             disabled={!hasDirty || savingAll || !!cfgError}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40 transition">
-            {savingAll ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            {savingAll ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
             {savingAll ? 'Saving...' : hasDirty ? `Save ${dirtyKeys.length} change${dirtyKeys.length > 1 ? 's' : ''}` : 'No changes'}
           </button>
         </div>
@@ -405,13 +408,13 @@ export default function PHPConfig() {
       {/* Raw editor tab */}
       {tab === 'raw' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">
-              Full php.ini — <span className="text-emerald-400">PHP auto-restarts after saving</span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              The whole php.ini file. PHP restarts after saving.
             </p>
             <button onClick={handleRawSave} disabled={rawSaving || !rawDirty || !!rawError}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-              {rawSaving ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
+              className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              {rawSaving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
               {rawSaving ? 'Saving...' : 'Save php.ini'}
             </button>
           </div>
@@ -420,7 +423,8 @@ export default function PHPConfig() {
             readOnly={!!rawError}
             onChange={e => { rawLatestRef.current = e.target.value; setRawContent(e.target.value); setRawDirty(true); }}
             spellCheck={false}
-            className="w-full h-[60vh] rounded-lg border border-border bg-background px-4 py-3 font-mono text-xs text-foreground outline-none focus:border-blue-500 resize-none leading-relaxed"
+            aria-label="php.ini"
+            className="h-[60vh] w-full rounded-lg border border-border bg-background px-4 py-3 font-mono text-xs text-foreground outline-none focus:border-blue-500 resize-none leading-relaxed"
           />
         </div>
       )}

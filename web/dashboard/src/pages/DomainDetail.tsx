@@ -35,7 +35,7 @@ function securitySnapshot(v: SecuritySnapshotValues): string {
 // "off" is neutral, as on the Domains page: a choice, not an error (#156).
 function Badge({ ok, label }: { ok: boolean; label: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-muted-foreground'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />{label}
     </span>
   );
@@ -974,7 +974,7 @@ export default function DomainDetail() {
                 {wpSite.plugins.map((p: WPPlugin) => (
                   <div key={p.name} className="flex items-center justify-between rounded bg-background px-3 py-2">
                     <div className="flex items-center gap-2">
-                      <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                       <span className="text-xs text-card-foreground">{p.name}</span>
                       <span className="text-xs text-muted-foreground">v{p.version}</span>
                       {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">{p.update}</span>}
@@ -1222,7 +1222,7 @@ function RoutesEditor({ detail, onSave, saving }: {
   const typeColors: Record<string, string> = {
     proxy: 'text-orange-400 bg-orange-500/10 border-orange-500/30',
     static: 'text-green-400 bg-green-500/10 border-green-500/30',
-    redirect: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
+    redirect: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
     headers: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
   };
 
@@ -1250,7 +1250,7 @@ function RoutesEditor({ detail, onSave, saving }: {
             {routes.map((r, i) => (
               <div key={i} className={`rounded-lg border p-3 space-y-2 ${typeColors[r.type]}`}>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase">{r.type}</span>
+                  <span className="text-xs font-semibold capitalize">{r.type}</span>
                   <div className="flex-1" />
                   <button onClick={() => removeRoute(i)} className="text-muted-foreground hover:text-red-400"><Trash2 size={12} /></button>
                 </div>
@@ -1279,7 +1279,7 @@ function RoutesEditor({ detail, onSave, saving }: {
                     Status:
                     {[301, 302, 307, 308].map(c => (
                       <button key={c} type="button" onClick={() => updateRoute(i, { redirectCode: c })}
-                        className={`rounded px-1.5 py-0.5 ${r.redirectCode === c ? 'bg-purple-500/30 text-purple-300' : 'text-muted-foreground hover:text-foreground'}`}>
+                        className={`rounded px-1.5 py-0.5 ${r.redirectCode === c ? 'bg-blue-500/20 text-blue-400' : 'text-muted-foreground hover:text-foreground'}`}>
                         {c}
                       </button>
                     ))}

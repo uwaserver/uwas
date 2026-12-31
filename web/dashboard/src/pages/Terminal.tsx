@@ -161,7 +161,7 @@ export default function TerminalPage() {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Terminal</h1>
@@ -169,20 +169,20 @@ export default function TerminalPage() {
         </div>
         {!connected ? (
           <button onClick={connect}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
-            <TerminalIcon size={14} /> Connect
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <TerminalIcon size={16} /> Connect
           </button>
         ) : (
           <button onClick={disconnect}
-            className="flex items-center gap-1.5 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">
-            <X size={14} /> Disconnect
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+            <X size={16} /> Disconnect
           </button>
         )}
       </div>
 
       {error && (
         <div className="flex items-center gap-2 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          <AlertTriangle size={14} /> {error}
+          <AlertTriangle size={16} className="shrink-0" /> {error}
         </div>
       )}
 
@@ -190,7 +190,7 @@ export default function TerminalPage() {
         <div ref={hostRef} data-testid="terminal-host" className="h-[60vh] w-full" />
       </div>
 
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Keys go straight to the shell, so <kbd className="rounded bg-accent px-1">Ctrl+C</kbd> interrupts and
         full-screen programs (nano, less, htop) work. Copy and paste through the browser&apos;s right-click menu.
       </p>

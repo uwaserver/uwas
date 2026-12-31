@@ -712,7 +712,7 @@ export default function DNS() {
               {!showAddForm ? (
                 <button
                   onClick={() => setShowAddForm(true)}
-                  className="flex items-center gap-1.5 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground transition hover:border-slate-400 hover:text-card-foreground"
+                  className="flex items-center gap-1.5 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground transition hover:border-foreground/30 hover:text-card-foreground"
                 >
                   <Plus size={14} />
                   Add Record

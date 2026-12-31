@@ -446,7 +446,7 @@ export default function WordPress() {
                           {site.plugins.map((p: WPPlugin) => (
                             <div key={p.name} className="flex flex-wrap items-center justify-between gap-2 rounded bg-background px-3 py-2">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                                <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                                 <span className="text-xs text-card-foreground">{p.name}</span>
                                 <span className="text-xs text-muted-foreground">v{p.version}</span>
                                 {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-400">{p.update} available</span>}
@@ -593,9 +593,9 @@ export default function WordPress() {
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                                  u.role === 'administrator' ? 'bg-purple-500/15 text-purple-400' :
+                                  u.role === 'administrator' ? 'bg-blue-500/15 text-blue-400' :
                                   u.role === 'editor' ? 'bg-blue-500/15 text-blue-400' :
-                                  'bg-slate-500/15 text-muted-foreground'
+                                  'bg-muted text-muted-foreground'
                                 }`}>{u.role}</span>
                                 <button
                                   onClick={() => { setShowPasswordForm(showPasswordForm === u.login ? '' : u.login); setNewPassword(''); }}

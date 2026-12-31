@@ -107,7 +107,7 @@ export default function BrowserCacheCard({
               placeholder="no-cache"
               className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono"
             />
-            <span className="block text-[10px] text-muted-foreground">
+            <span className="block text-xs text-muted-foreground">
               <code>no-cache</code> lets the browser keep a copy but revalidate
               first, which the ETag turns into a cheap 304.
             </span>
@@ -122,7 +122,7 @@ export default function BrowserCacheCard({
               placeholder={'/assets/*\n/_next/static/*'}
               className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono"
             />
-            <span className="block rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-300">
+            <span className="block rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-400">
               Matches are cached for a year and never revalidated. Only list
               build output whose filenames contain a content hash — something
               like <code>app.4f2a1c.js</code>, where the name changes whenever
@@ -188,7 +188,7 @@ export default function BrowserCacheCard({
                 </p>
               </div>
               {probe.source !== 'browser_cache' && probe.source !== 'none' && (
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   This path is decided elsewhere in the domain config, so the
                   settings on the left do not apply to it.
                 </p>
@@ -196,7 +196,7 @@ export default function BrowserCacheCard({
             </div>
           )}
 
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Precedence, highest first: cache rules, then headers, then
             locations, then these settings. Pages always win over immutable
             paths, so an HTML file under <code>/assets/*</code> still

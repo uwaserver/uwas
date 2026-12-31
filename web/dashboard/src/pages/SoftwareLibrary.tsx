@@ -56,7 +56,7 @@ function statusBadgeClass(status?: string): string {
   if (status === 'running') return 'bg-emerald-500/15 text-emerald-400';
   if (status === 'needs-compose' || status === 'restarting') return 'bg-amber-500/15 text-amber-300';
   if (status === 'unknown') return 'bg-red-500/10 text-red-300';
-  return 'bg-slate-500/15 text-muted-foreground';
+  return 'bg-muted text-muted-foreground';
 }
 
 function statusLabel(status?: string): string {
@@ -779,7 +779,7 @@ export default function SoftwareLibrary() {
                     ) : (
                       <div className="overflow-x-auto rounded-md border border-border">
                         <table className="min-w-full text-left text-xs">
-                          <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
+                          <thead className="bg-muted/60 text-xs text-muted-foreground">
                             <tr>
                               <th className="px-3 py-2 font-medium">Service</th>
                               <th className="px-3 py-2 font-medium">PID</th>

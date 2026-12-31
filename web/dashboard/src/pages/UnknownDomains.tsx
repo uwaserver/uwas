@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ArrowRight, ShieldAlert, ShieldOff, ShieldCheck, Trash2, RefreshCw } from 'lucide-react';
+import { ArrowRight, ShieldAlert, ShieldOff, ShieldCheck, X, RefreshCw } from 'lucide-react';
 import {
   fetchUnknownDomains, blockUnknownDomain, unblockUnknownDomain, dismissUnknownDomain,
   fetchFeatures, fetchDomains, redirectUnknownDomain,
@@ -93,16 +93,15 @@ export default function UnknownDomains() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Unknown Domains</h1>
-          <p className="mt-1 text-sm text-muted-foreground flex items-center gap-2">
-            Hostnames hitting your server that aren't configured.
-            <span className="flex items-center gap-1 text-[10px] text-emerald-400"><span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Auto-refresh 10s</span>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Hostnames that reach this server but are not configured. Refreshed every 10 seconds.
           </p>
         </div>
         <button
           onClick={load}
           className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={14} />
+          <RefreshCw size={16} />
           Refresh
         </button>
       </div>
@@ -119,10 +118,10 @@ export default function UnknownDomains() {
       )}
 
       {redirectHost && (
-        <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-blue-200">
+              <p className="text-sm font-medium text-foreground">
                 Redirect <span className="font-mono">{redirectHost}</span>
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -131,6 +130,7 @@ export default function UnknownDomains() {
             </div>
             <select
               value={redirectTarget}
+              aria-label="Target domain"
               onChange={e => setRedirectTarget(e.target.value)}
               className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none"
             >
@@ -138,6 +138,7 @@ export default function UnknownDomains() {
             </select>
             <select
               value={redirectCode}
+              aria-label="Status code"
               onChange={e => setRedirectCode(e.target.value as '301' | '302')}
               className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none"
             >
@@ -149,11 +150,11 @@ export default function UnknownDomains() {
                 type="button"
                 onClick={createRedirect}
                 disabled={!redirectTarget || acting === redirectHost}
-                className="rounded-md bg-blue-500 px-3 py-2 text-sm font-medium text-white hover:bg-blue-600 disabled:opacity-50"
+                className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
                 Redirect
               </button>
-              <button type="button" onClick={() => setRedirectHost('')} className="rounded-md border border-border px-3 py-2 text-sm text-foreground hover:bg-card">
+              <button type="button" onClick={() => setRedirectHost('')} className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
                 Cancel
               </button>
             </div>
@@ -167,7 +168,7 @@ export default function UnknownDomains() {
 
       {!loading && !loadError && entries.length === 0 && (
         <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
-          <ShieldCheck size={40} className="mx-auto mb-3 text-green-400" />
+          <ShieldCheck size={40} className="mx-auto mb-3 text-muted-foreground" />
           <p className="text-card-foreground font-medium">No unknown domains detected</p>
           <p className="text-sm text-muted-foreground mt-1">All incoming requests match a configured domain.</p>
         </div>
@@ -176,31 +177,29 @@ export default function UnknownDomains() {
       {/* Unblocked — candidate domains */}
       {unblocked.length > 0 && (
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-            Unconfigured Hosts ({unblocked.length})
+          <h2 className="mb-3 text-base font-semibold text-foreground">
+            Unconfigured hosts ({unblocked.length})
           </h2>
-          <div className="overflow-hidden rounded-lg border border-border">
+          <div className="overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-border bg-card/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-3">Hostname</th>
-                  <th className="px-4 py-3 text-right">Hits</th>
-                  <th className="px-4 py-3">First Seen</th>
-                  <th className="px-4 py-3">Last Seen</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="px-4 py-3 font-medium">Hostname</th>
+                  <th className="px-4 py-3 text-right font-medium">Hits</th>
+                  <th className="hidden px-4 py-3 font-medium lg:table-cell">First seen</th>
+                  <th className="hidden px-4 py-3 font-medium md:table-cell">Last seen</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {unblocked.map(e => (
-                  <tr key={e.host} className="bg-background hover:bg-card/50 transition-colors">
-                    <td className="px-4 py-3 font-mono text-foreground">{e.host}</td>
+                  <tr key={e.host} className="hover:bg-accent/40">
+                    <td className="px-4 py-3 break-all font-mono text-foreground">{e.host}</td>
                     <td className="px-4 py-3 text-right">
-                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
-                        {e.hits.toLocaleString()}
-                      </span>
+                      <span className="tabular-nums text-foreground">{e.hits.toLocaleString()}</span>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{timeAgo(e.first_seen)}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{timeAgo(e.last_seen)}</td>
+                    <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{timeAgo(e.first_seen)}</td>
+                    <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{timeAgo(e.last_seen)}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button
@@ -209,28 +208,29 @@ export default function UnknownDomains() {
                             if (!redirectTarget && domains.length > 0) setRedirectTarget(domains[0].host);
                           }}
                           disabled={acting === e.host || domains.length === 0}
-                          className="flex items-center gap-1 rounded-md bg-blue-500/15 px-2.5 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-500/25 disabled:opacity-50"
+                          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
                           title="Redirect to an existing domain"
                         >
-                          <ArrowRight size={13} />
-                          Redirect
+                          <ArrowRight size={16} />
+                          <span className="sr-only sm:not-sr-only">Redirect</span>
                         </button>
                         <button
                           onClick={() => act(e.host, blockUnknownDomain)}
                           disabled={acting === e.host}
-                          className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25 disabled:opacity-50"
+                          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                           title="Block this domain (403)"
                         >
-                          <ShieldAlert size={13} />
-                          Block
+                          <ShieldAlert size={16} />
+                          <span className="sr-only sm:not-sr-only">Block</span>
                         </button>
                         <button
                           onClick={() => act(e.host, dismissUnknownDomain)}
                           disabled={acting === e.host}
-                          className="flex items-center gap-1 rounded-md bg-slate-500/15 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-slate-500/25 disabled:opacity-50"
+                          className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                           title="Dismiss from list"
+                          aria-label={`Dismiss ${e.host}`}
                         >
-                          <Trash2 size={13} />
+                          <X size={16} />
                         </button>
                       </div>
                     </td>
@@ -245,29 +245,27 @@ export default function UnknownDomains() {
       {/* Blocked domains */}
       {blocked.length > 0 && (
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-red-400 mb-3">
+          <h2 className="mb-3 text-base font-semibold text-foreground">
             Blocked ({blocked.length})
           </h2>
-          <div className="overflow-hidden rounded-lg border border-red-500/30">
+          <div className="overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-red-500/20 bg-red-500/5 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-3">Hostname</th>
-                  <th className="px-4 py-3 text-right">Hits</th>
-                  <th className="px-4 py-3">Last Seen</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="px-4 py-3 font-medium">Hostname</th>
+                  <th className="px-4 py-3 text-right font-medium">Hits</th>
+                  <th className="hidden px-4 py-3 font-medium md:table-cell">Last seen</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-red-500/10">
+              <tbody className="divide-y divide-border">
                 {blocked.map(e => (
-                  <tr key={e.host} className="bg-background hover:bg-red-500/5 transition-colors">
-                    <td className="px-4 py-3 font-mono text-card-foreground line-through decoration-red-500/40">{e.host}</td>
+                  <tr key={e.host} className="hover:bg-accent/40">
+                    <td className="px-4 py-3 break-all font-mono text-muted-foreground">{e.host}</td>
                     <td className="px-4 py-3 text-right">
-                      <span className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-400">
-                        {e.hits.toLocaleString()}
-                      </span>
+                      <span className="tabular-nums text-foreground">{e.hits.toLocaleString()}</span>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{timeAgo(e.last_seen)}</td>
+                    <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">{timeAgo(e.last_seen)}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button
@@ -276,28 +274,29 @@ export default function UnknownDomains() {
                             if (!redirectTarget && domains.length > 0) setRedirectTarget(domains[0].host);
                           }}
                           disabled={acting === e.host || domains.length === 0}
-                          className="flex items-center gap-1 rounded-md bg-blue-500/15 px-2.5 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-500/25 disabled:opacity-50"
+                          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
                           title="Redirect to an existing domain"
                         >
-                          <ArrowRight size={13} />
-                          Redirect
+                          <ArrowRight size={16} />
+                          <span className="sr-only sm:not-sr-only">Redirect</span>
                         </button>
                         <button
                           onClick={() => act(e.host, unblockUnknownDomain)}
                           disabled={acting === e.host}
-                          className="flex items-center gap-1 rounded-md bg-green-500/15 px-2.5 py-1.5 text-xs font-medium text-green-400 hover:bg-green-500/25 disabled:opacity-50"
+                          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
                           title="Unblock"
                         >
-                          <ShieldOff size={13} />
-                          Unblock
+                          <ShieldOff size={16} />
+                          <span className="sr-only sm:not-sr-only">Unblock</span>
                         </button>
                         <button
                           onClick={() => act(e.host, dismissUnknownDomain)}
                           disabled={acting === e.host}
-                          className="flex items-center gap-1 rounded-md bg-slate-500/15 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-slate-500/25 disabled:opacity-50"
+                          className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                           title="Remove from list"
+                          aria-label={`Remove ${e.host} from the list`}
                         >
-                          <Trash2 size={13} />
+                          <X size={16} />
                         </button>
                       </div>
                     </td>

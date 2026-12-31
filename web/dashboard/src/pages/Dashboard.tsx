@@ -53,7 +53,7 @@ function Meter({ icon, label, value, sub, used, total }: {
       <p className="mt-2 text-xl font-semibold tracking-tight text-foreground">{value}</p>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-accent">
         <div
-          className={`h-full rounded-full transition-[width] duration-500 ${pct !== null && pct > 80 ? 'bg-red-500' : pct !== null && pct > 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+          className={`h-full rounded-full transition-[width] duration-500 ${pct !== null && pct > 80 ? 'bg-red-500' : pct !== null && pct > 60 ? 'bg-amber-500' : 'bg-blue-600'}`}
           style={{ width: `${Math.min(pct ?? 0, 100)}%` }}
         />
       </div>
@@ -136,7 +136,7 @@ export default function Dashboard() {
           <div className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium ${
             health.status === 'ok' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
           }`}>
-            {health.status === 'ok' ? <CheckCircle size={14} /> : <AlertTriangle size={14} />}
+            {health.status === 'ok' ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
             {health.status === 'ok' ? 'Healthy' : health.status}
             {health.uptime && <span className="text-xs font-normal">({health.uptime})</span>}
           </div>
@@ -159,45 +159,29 @@ export default function Dashboard() {
       {domainsError && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>Could not load domains: {domainsError}</span>
-          <button onClick={loadDomains} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Retry</button>
+          <button onClick={loadDomains} className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">Retry</button>
         </div>
       )}
 
       {domainsLoaded && !domainsError && domains.length === 0 && (
-        <div className="rounded-xl border-2 border-dashed border-blue-500/30 bg-blue-500/5 p-8">
-          <div className="text-center mb-6">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15">
-              <Zap size={24} className="text-blue-400" />
-            </div>
-            <h2 className="text-lg font-semibold text-foreground">Welcome to UWAS</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Let's get your first site online in under 5 minutes.</p>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="text-base font-semibold text-foreground">Welcome to UWAS</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Three steps to your first site.</p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {([
+              ['/domains', <Globe size={16} key="i" />, '1. Add a domain', "Point the domain's DNS A record to this server, then add it here."],
+              ['/certificates', <Lock size={16} key="i" />, '2. SSL certificate', "Issued by Let's Encrypt on its own for domains with SSL set to auto."],
+              ['/php', <Server size={16} key="i" />, '3. Install PHP', 'Needed for WordPress, Laravel and other PHP apps.'],
+            ] as const).map(([to, icon, title, text]) => (
+              <RouterLink key={to} to={to} className="rounded-lg border border-border bg-background p-4 transition hover:border-blue-500/50">
+                <span className="flex items-center gap-2 text-sm font-medium text-foreground"><span className="text-muted-foreground">{icon}</span>{title}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">{text}</span>
+              </RouterLink>
+            ))}
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-2xl mx-auto">
-            <RouterLink to="/domains" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 hover:border-blue-500/50 transition-colors group">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/15 group-hover:bg-emerald-500/25 transition-colors">
-                <Globe size={18} className="text-emerald-400" />
-              </div>
-              <span className="text-sm font-medium text-foreground">1. Add Domain</span>
-              <span className="text-[10px] text-muted-foreground text-center">Point your domain's DNS A record to this server, then add it here</span>
-            </RouterLink>
-            <RouterLink to="/certificates" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 hover:border-blue-500/50 transition-colors group">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/15 group-hover:bg-purple-500/25 transition-colors">
-                <Lock size={18} className="text-purple-400" />
-              </div>
-              <span className="text-sm font-medium text-foreground">2. SSL Certificate</span>
-              <span className="text-[10px] text-muted-foreground text-center">Auto-issued via Let's Encrypt when domain is added with ssl: auto</span>
-            </RouterLink>
-            <RouterLink to="/php" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 hover:border-blue-500/50 transition-colors group">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/15 group-hover:bg-cyan-500/25 transition-colors">
-                <Server size={18} className="text-cyan-400" />
-              </div>
-              <span className="text-sm font-medium text-foreground">3. Install PHP</span>
-              <span className="text-[10px] text-muted-foreground text-center">One-click PHP install for WordPress, Laravel, and other apps</span>
-            </RouterLink>
-          </div>
-          <div className="mt-6 text-center">
-            <RouterLink to="/migrate" className="text-xs text-blue-400 hover:text-blue-300 transition-colors">
-              Migrating from cPanel? Use the cPanel Import tool →
+          <div className="mt-4">
+            <RouterLink to="/migrate" className="text-sm text-blue-400 hover:underline">
+              Moving from cPanel? Use the cPanel import
             </RouterLink>
           </div>
         </div>
@@ -277,38 +261,38 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {/* SSL Status */}
         <div className="rounded-lg border border-border bg-card p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
-            <Lock size={15} className="text-emerald-400" /> SSL Certificates
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Lock size={16} className="text-muted-foreground" /> SSL certificates
           </div>
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Active</span>
-              <span className="text-emerald-400 font-medium">{activeCerts}</span>
+              <span className="font-medium text-foreground">{activeCerts}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Pending</span>
-              <span className="text-blue-400 font-medium">{pendingCerts}</span>
+              <span className="font-medium text-foreground">{pendingCerts}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Total hostnames</span>
-              <span className="text-card-foreground font-medium">{certs.length}</span>
+              <span className="font-medium text-foreground">{certs.length}</span>
             </div>
           </div>
         </div>
 
         {/* PHP Status */}
         <div className="rounded-lg border border-border bg-card p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
-            <Cpu size={15} className="text-purple-400" /> PHP Engines
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Cpu size={16} className="text-muted-foreground" /> PHP engines
           </div>
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Detected</span>
-              <span className="text-card-foreground font-medium">{php.length}</span>
+              <span className="font-medium text-foreground">{php.length}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Running</span>
-              <span className="text-emerald-400 font-medium">{phpRunning}</span>
+              <span className="font-medium text-foreground">{phpRunning}</span>
             </div>
             {php.length > 0 && (
               <p className="text-xs text-muted-foreground mt-1">
@@ -316,29 +300,29 @@ export default function Dashboard() {
               </p>
             )}
             {php.length === 0 && (
-              <p className="text-xs text-amber-400 mt-1">No PHP detected — install from PHP page</p>
+              <p className="mt-1 text-xs text-amber-400">No PHP found. Install it on the PHP page.</p>
             )}
           </div>
         </div>
 
         {/* Security */}
         <div className="rounded-lg border border-border bg-card p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
-            <ShieldAlert size={15} className="text-red-400" /> Security
+          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <ShieldAlert size={16} className="text-muted-foreground" /> Security
           </div>
           {security ? (
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">WAF blocks</span>
-                <span className="text-red-400 font-medium">{security.waf_blocked}</span>
+                <span className="font-medium text-foreground">{security.waf_blocked}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Bot blocks</span>
-                <span className="text-orange-400 font-medium">{security.bot_blocked}</span>
+                <span className="font-medium text-foreground">{security.bot_blocked}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Rate limited</span>
-                <span className="text-amber-400 font-medium">{security.rate_blocked}</span>
+                <span className="font-medium text-foreground">{security.rate_blocked}</span>
               </div>
             </div>
           ) : (
@@ -350,17 +334,17 @@ export default function Dashboard() {
       {/* Domains table */}
       <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">Domains ({domains.length})</h2>
+          <h2 className="text-base font-semibold text-foreground">Domains ({domains.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-muted-foreground">
+              <tr className="border-b border-border text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Host</th>
-                <th className="px-5 py-3 font-medium">Type</th>
-                <th className="px-5 py-3 font-medium">SSL</th>
+                <th className="hidden px-5 py-3 font-medium sm:table-cell">Type</th>
+                <th className="hidden px-5 py-3 font-medium sm:table-cell">SSL</th>
                 <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium">IP</th>
+                <th className="hidden px-5 py-3 font-medium lg:table-cell">IP</th>
               </tr>
             </thead>
             <tbody>
@@ -371,22 +355,11 @@ export default function Dashboard() {
                   className="cursor-pointer border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                   title={`Open ${d.host}`}
                 >
-                  <td className="px-5 py-3 font-medium text-blue-400 hover:underline">{d.host}</td>
                   <td className="px-5 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      d.type === 'php' ? 'bg-purple-500/15 text-purple-400' :
-                      d.type === 'proxy' ? 'bg-orange-500/15 text-orange-400' :
-                      d.type === 'redirect' ? 'bg-slate-500/15 text-muted-foreground' :
-                      'bg-blue-500/15 text-blue-400'
-                    }`}>{d.type}</span>
+                    <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()} className="break-all font-medium text-blue-400 hover:underline">{d.host}</RouterLink>
                   </td>
-                  <td className="px-5 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      d.ssl === 'auto' ? 'bg-emerald-500/15 text-emerald-400' :
-                      d.ssl === 'manual' ? 'bg-amber-500/15 text-amber-400' :
-                      'bg-slate-500/15 text-muted-foreground'
-                    }`}>{d.ssl}</span>
-                  </td>
+                  <td className="hidden px-5 py-3 sm:table-cell"><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.type}</span></td>
+                  <td className="hidden px-5 py-3 sm:table-cell"><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.ssl}</span></td>
                   <td className="px-5 py-3">
                     {(() => {
                       const h = domainHealth.find(dh => dh.host === d.host);
@@ -394,7 +367,7 @@ export default function Dashboard() {
                       return <HealthStatus health={h} />;
                     })()}
                   </td>
-                  <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{d.ip || 'shared'}</td>
+                  <td className="hidden px-5 py-3 font-mono text-xs text-muted-foreground lg:table-cell">{d.ip || 'shared'}</td>
                 </tr>
               ))}
               {domains.length === 0 && (

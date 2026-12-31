@@ -139,7 +139,7 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
           >
             <Bug size={15} className={`shrink-0 ${snapshot.enabled ? 'text-emerald-500' : ''}`} />
             <span className="truncate">Debug log</span>
-            <span className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+            <span className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
               {entries.length}
             </span>
           </button>
@@ -215,7 +215,7 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
                       </div>
                       <div className="mt-1 text-foreground">{entry.message}</div>
                       {entry.detail && (
-                        <pre className="mt-2 max-h-44 overflow-auto rounded bg-card p-2 font-mono text-[11px] text-muted-foreground whitespace-pre-wrap">
+                        <pre className="mt-2 max-h-44 overflow-auto rounded bg-card p-2 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
                           {entry.detail}
                         </pre>
                       )}

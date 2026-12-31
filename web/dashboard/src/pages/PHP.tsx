@@ -703,7 +703,7 @@ export default function PHP() {
                       <span className="ml-2 text-xs text-muted-foreground">{fullVer}</span>
                     </div>
                     <span className="flex items-center gap-1.5">
-                      <span className={`h-2.5 w-2.5 rounded-full ${isDisabled ? 'bg-slate-600' : anyRunning ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+                      <span className={`h-2.5 w-2.5 rounded-full ${isDisabled ? 'bg-muted-foreground/30' : anyRunning ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                       <span className={`text-xs ${isDisabled ? 'text-muted-foreground' : anyRunning ? 'text-emerald-400' : 'text-muted-foreground'}`}>
                         {isDisabled ? 'Disabled' : anyRunning ? 'Running' : 'Stopped'}
                       </span>
@@ -730,7 +730,7 @@ export default function PHP() {
                   <div className="space-y-1 mb-3">
                     {variants.map(v => (
                       <div key={v.binary} className="flex items-center gap-2 text-xs">
-                        <span className={`rounded px-1.5 py-0.5 font-medium ${v.sapi === 'fpm-fcgi' ? 'bg-purple-500/15 text-purple-400' : 'bg-blue-500/15 text-blue-400'}`}>
+                        <span className={`rounded px-1.5 py-0.5 font-medium ${'bg-muted text-muted-foreground'}`}>
                           {v.sapi === 'fpm-fcgi' ? 'FPM' : 'CGI'}
                         </span>
                         <span className="text-muted-foreground truncate" title={v.binary}>{v.binary.split('/').pop()}</span>
@@ -1107,7 +1107,7 @@ function InstanceRow({
             const branch = (v: string) => v.split('.').slice(0, 2).join('.');
             if (opts.length < 2) {
               return (
-                <span className="rounded bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400">
+                <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   PHP {inst.version}
                 </span>
               );
@@ -1119,7 +1119,7 @@ function InstanceRow({
                 value={current}
                 onChange={e => { if (e.target.value !== current) onChangeVersion(e.target.value); }}
                 title="Switch this domain to another PHP version in one step (its php.ini overrides are kept)"
-                className="rounded border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-xs font-medium text-purple-300 outline-none"
+                className="rounded border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground outline-none"
               >
                 {!opts.some(o => o.version === current) && <option value={current}>PHP {current}</option>}
                 {opts.map(o => <option key={o.version} value={o.version}>PHP {o.version}</option>)}
@@ -1138,7 +1138,7 @@ function InstanceRow({
         {/* Status */}
         <td className="px-5 py-3">
           <span className="flex items-center gap-1.5">
-            <span className={`inline-block h-2 w-2 rounded-full ${inst.running ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+            <span className={`inline-block h-2 w-2 rounded-full ${inst.running ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
             <span className={`text-xs ${inst.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
               {inst.running ? 'Running' : 'Stopped'}
             </span>
@@ -1187,7 +1187,7 @@ function InstanceRow({
             <button
               onClick={onRemove}
               disabled={row.removing}
-              className="flex items-center gap-1 rounded-md bg-slate-500/10 px-2.5 py-1 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
               title="Remove"
               aria-label={`Remove PHP from ${inst.domain}`}
             >
