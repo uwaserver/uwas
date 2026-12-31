@@ -359,7 +359,7 @@ func IsImplicitWWWRedirectForDomains(d config.Domain, domains []config.Domain) b
 	if d.Type != string(config.DomainTypeRedirect) {
 		return false
 	}
-	host := CanonicalDomainHostname(d.Host)
+	host := hostKey(d.Host)
 	if host == "" {
 		return false
 	}
@@ -367,7 +367,7 @@ func IsImplicitWWWRedirectForDomains(d config.Domain, domains []config.Domain) b
 		if candidate.Type == string(config.DomainTypeRedirect) {
 			continue
 		}
-		if CanonicalDomainHostname(candidate.Host) == host && IsCanonicalRedirectAliasDomain(d, d.Host, candidate.Host) {
+		if hostKey(candidate.Host) == host && IsCanonicalRedirectAliasDomain(d, d.Host, candidate.Host) {
 			return true
 		}
 	}

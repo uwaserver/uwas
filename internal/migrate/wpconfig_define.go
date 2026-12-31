@@ -59,10 +59,12 @@ func phpCallEnd(src string, pos int) int {
 	return -1
 }
 
-// phpIgnoredEnd skips one quoted string or comment beginning at pos.
+// phpIgnoredEnd skips one string literal or comment beginning at pos.
 // The returned exclusive end is pos when the byte begins ordinary code.
 func phpIgnoredEnd(src string, pos int) int {
 	switch src[pos] {
+	case '<':
+		return phpHeredocEnd(src, pos)
 	case '\'', '"':
 		quote := src[pos]
 		for i := pos + 1; i < len(src); i++ {
@@ -98,6 +100,50 @@ func phpIgnoredEnd(src string, pos int) int {
 		}
 	}
 	return pos
+}
+
+// phpHeredocEnd skips a heredoc/nowdoc as a single string, so quotes or
+// example calls in its body do not change the surrounding code's state.
+func phpHeredocEnd(src string, pos int) int {
+	if !strings.HasPrefix(src[pos:], "<<<") {
+		return pos
+	}
+	newline := strings.IndexByte(src[pos:], '\n')
+	if newline < 0 {
+		return pos
+	}
+	headerEnd := pos + newline
+	label := strings.TrimSpace(src[pos+3 : headerEnd])
+	if len(label) >= 2 && (label[0] == '\'' || label[0] == '"') && label[len(label)-1] == label[0] {
+		label = label[1 : len(label)-1]
+	}
+	if label == "" || !phpLabelByte(label[0], true) {
+		return pos
+	}
+	for i := 1; i < len(label); i++ {
+		if !phpLabelByte(label[i], false) {
+			return pos
+		}
+	}
+	for start := headerEnd + 1; start < len(src); {
+		end := len(src)
+		if n := strings.IndexByte(src[start:], '\n'); n >= 0 {
+			end = start + n
+		}
+		line := strings.TrimLeft(src[start:end], " \t")
+		if strings.HasPrefix(line, label) && (len(line) == len(label) || !phpLabelByte(line[len(label)], false)) {
+			return start + (end - start - len(line)) + len(label)
+		}
+		if end == len(src) {
+			break
+		}
+		start = end + 1
+	}
+	return len(src)
+}
+
+func phpLabelByte(b byte, first bool) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b == '_' || b >= 0x80 || !first && b >= '0' && b <= '9'
 }
 
 // replacePHPDefines replaces every active define(key, …) call with call and

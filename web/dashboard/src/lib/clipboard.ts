@@ -8,6 +8,7 @@ export async function copyText(text: string): Promise<boolean> {
     // Fall through to the legacy textarea path.
   }
 
+  const focused = document.activeElement;
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.setAttribute('readonly', '');
@@ -23,5 +24,6 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   } finally {
     document.body.removeChild(ta);
+    if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
   }
 }

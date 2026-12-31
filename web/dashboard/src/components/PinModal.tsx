@@ -37,7 +37,11 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
   // Focus the input when modal opens.
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement;
     inputRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
   }, [open]);
 
   // Escape cancels with the current onCancel, not the one from when the
@@ -95,7 +99,7 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
             </div>
             <h2 id="pin-modal-title" className="text-sm font-semibold text-foreground">{title || 'Pin Required'}</h2>
           </div>
-          <button onClick={handleCancel} className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+          <button onClick={handleCancel} aria-label="Close dialog" className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
             <X size={16} />
           </button>
         </div>
@@ -115,7 +119,6 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
             onChange={e => { setPin(e.target.value); setError(''); }}
             placeholder="Enter pin code"
             autoComplete="off"
-            autoFocus
             className={`w-full rounded-md border px-3 py-2.5 text-sm text-center font-mono tracking-widest text-foreground outline-none ${
               error ? 'border-red-500 bg-red-500/5' : 'border-border bg-background focus:border-blue-500'
             }`}

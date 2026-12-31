@@ -561,9 +561,9 @@ func ConvertToUWAS(configs []NginxConfig) []config.Domain {
 // has the same name.
 func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 	domains := make([]config.Domain, 0, len(configs))
-	placeholders := 0
+	placeholders := nginxPlaceholderNames(configs)
 
-	for _, nc := range configs {
+	for i, nc := range configs {
 		nc = liftRootLocation(nc)
 		d := config.Domain{}
 
@@ -576,8 +576,7 @@ func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 				d.Aliases = nc.ServerNames[1:]
 			}
 		} else {
-			placeholders++
-			d.Host = nginxPlaceholderHost(placeholders)
+			d.Host = placeholders[i]
 			if len(nc.ServerNames) > 1 {
 				d.Aliases = nc.ServerNames[1:]
 			}
@@ -641,6 +640,8 @@ func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 			if code, _ := parseReturnDirective(nc.Return); !isRedirectCode(code) {
 				for _, i := range nginxLocationOrder(nc.Locations) {
 					if lc, ok, _ := locationRedirectConfig(nc.Locations[i]); ok {
+						d.Locations = append(d.Locations, lc)
+					} else if lc, ok, _ := locationRootConfig(nc.Locations[i]); ok {
 						d.Locations = append(d.Locations, lc)
 					}
 				}
@@ -992,7 +993,7 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) (_ []config.Domain, war
 	owner := map[string]int{}
 	for i, d := range domains {
 		for _, n := range names(d) {
-			key := domainutil.CanonicalDomainHostname(n)
+			key := nginxNameKey(n)
 			if j, taken := owner[key]; !taken || rank(d) > rank(domains[j]) {
 				owner[key] = i
 			}
@@ -1002,13 +1003,13 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) (_ []config.Domain, war
 	for i, d := range domains {
 		if empty(d) {
 			// All its names, or none: it says nothing about the others.
-			drop[i] = !slices.ContainsFunc(names(d), func(n string) bool { return owner[domainutil.CanonicalDomainHostname(n)] == i })
+			drop[i] = !slices.ContainsFunc(names(d), func(n string) bool { return owner[nginxNameKey(n)] == i })
 			continue
 		}
 		if d.Type != "redirect" {
 			var left []string
 			for _, n := range names(d) {
-				j := owner[domainutil.CanonicalDomainHostname(n)]
+				j := owner[nginxNameKey(n)]
 				if j == i {
 					left = append(left, n)
 				} else if w := n + ": another server of this name has other settings; only one was migrated"; !sameNginxSite(d, domains[j]) && !slices.Contains(warnings, w) {
@@ -1026,8 +1027,8 @@ func dropShadowedHTTPSRedirects(domains []config.Domain) (_ []config.Domain, war
 		target, _, _ = strings.Cut(target, "/")
 		var left []string
 		for _, n := range names(d) {
-			key := domainutil.CanonicalDomainHostname(n)
-			toSelf := domainutil.CanonicalDomainHostname(target) == key
+			key := nginxNameKey(n)
+			toSelf := nginxNameKey(target) == key
 			j := owner[key]
 			if j == i || (scheme != "https" && !toSelf) {
 				left = append(left, n)
@@ -1063,6 +1064,57 @@ func sameNginxSite(a, b config.Domain) bool {
 		d.Host, d.Aliases, d.CanonicalHost, d.SSL = "", nil, "", config.SSLConfig{}
 	}
 	return reflect.DeepEqual(a, b)
+}
+
+// nginxNameKey follows the loader's www and IDN equivalence for comparisons.
+func nginxNameKey(name string) string {
+	for i := 0; i < len(name); i++ {
+		if name[i] >= 0x80 {
+			return domainutil.CanonicalDomainHostname(config.CanonicalHost(name))
+		}
+	}
+	return domainutil.CanonicalDomainHostname(name)
+}
+
+// nginxPlaceholderNames allocates names against every configured host/alias,
+// before conversion can fold domains or drop names. Warnings use the same plan.
+func nginxPlaceholderNames(configs []NginxConfig) []string {
+	needed := false
+	for i := range configs {
+		if len(configs[i].ServerNames) == 0 || configs[i].ServerNames[0] == "_" {
+			needed = true
+			break
+		}
+	}
+	if !needed {
+		return nil
+	}
+	names := make([]string, len(configs))
+	occupied := map[string]bool{}
+	for _, nc := range configs {
+		for _, name := range nc.ServerNames {
+			if name != "_" {
+				occupied[nginxNameKey(name)] = true
+			}
+		}
+	}
+	next := 1
+	for i, nc := range configs {
+		if len(nc.ServerNames) > 0 && nc.ServerNames[0] != "_" {
+			continue
+		}
+		for {
+			candidate := nginxPlaceholderHost(next)
+			next++
+			key := nginxNameKey(candidate)
+			if !occupied[key] {
+				names[i] = candidate
+				occupied[key] = true
+				break
+			}
+		}
+	}
+	return names
 }
 
 // nginxPlaceholderHost is the host given to the n-th server that has no usable
@@ -1101,8 +1153,8 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 	}
 
 	var warnings []string
-	placeholders := 0
-	for _, nc := range configs {
+	placeholders := nginxPlaceholderNames(configs)
+	for i, nc := range configs {
 		name := "_"
 		if len(nc.ServerNames) > 0 {
 			name = nc.ServerNames[0]
@@ -1150,8 +1202,7 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 			}
 		}
 		if name == "_" {
-			placeholders++
-			warnings = append(warnings, name+": no usable server_name; the host was set to the placeholder "+nginxPlaceholderHost(placeholders)+", edit it")
+			warnings = append(warnings, name+": no usable server_name; the host was set to the placeholder "+placeholders[i]+", edit it")
 		}
 	}
 	domains, lost := convertNginx(configs)

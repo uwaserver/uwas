@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { Eye, Copy, Check, Trash2, ExternalLink } from 'lucide-react';
+import { copyText } from '@/lib/clipboard';
 import { fetchPreviewLinks, createPreviewLink, revokePreviewLink, type PreviewLink } from '@/lib/api';
 
 const LIFETIMES = [
@@ -20,9 +21,32 @@ export default function DomainPreviewCard({ host }: { host: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
+  const loadSequence = useRef(0);
+  const copySequence = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const owner = useRef<string | null>(host);
+
+  useEffect(() => {
+    owner.current = host;
+    const loads = loadSequence;
+    const copies = copySequence;
+    return () => {
+      owner.current = null;
+      loads.current++;
+      copies.current++;
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = null;
+    };
+  }, [host]);
 
   const load = useCallback(() => {
-    fetchPreviewLinks(host).then(setLinks).catch(e => setError(e instanceof Error ? e.message : String(e)));
+    if (owner.current !== host) return;
+    const sequence = ++loadSequence.current;
+    fetchPreviewLinks(host).then(result => {
+      if (sequence === loadSequence.current) setLinks(result);
+    }).catch(e => {
+      if (sequence === loadSequence.current) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [host]);
   useEffect(load, [load]);
 
@@ -50,10 +74,16 @@ export default function DomainPreviewCard({ host }: { host: string }) {
   };
 
   const copy = (link: PreviewLink) => {
-    navigator.clipboard?.writeText(link.url).then(() => {
+    const sequence = ++copySequence.current;
+    void copyText(link.url).then(ok => {
+      if (!ok || sequence !== copySequence.current) return;
       setCopied(link.token);
-      setTimeout(() => setCopied(''), 1500);
-    }).catch(() => {});
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = null;
+        setCopied('');
+      }, 1500);
+    });
   };
 
   return (
