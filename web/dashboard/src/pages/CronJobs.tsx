@@ -178,8 +178,8 @@ export default function CronJobs() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* Schedule preset */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Schedule</label>
-            <select
+            <label htmlFor="cron-jobs-schedule" className="mb-1.5 block text-xs font-medium text-muted-foreground">Schedule</label>
+            <select id="cron-jobs-schedule"
               value={preset}
               onChange={e => setPreset(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
@@ -193,8 +193,8 @@ export default function CronJobs() {
           {/* Custom schedule input */}
           {preset === '' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Cron Expression</label>
-              <input
+              <label htmlFor="cron-jobs-cron-expression" className="mb-1.5 block text-xs font-medium text-muted-foreground">Cron Expression</label>
+              <input id="cron-jobs-cron-expression"
                 type="text"
                 value={customSchedule}
                 onChange={e => setCustomSchedule(e.target.value)}
@@ -206,8 +206,8 @@ export default function CronJobs() {
 
           {/* Command */}
           <div className={preset === '' ? '' : 'lg:col-span-2'}>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Command</label>
-            <input
+            <label htmlFor="cron-jobs-command" className="mb-1.5 block text-xs font-medium text-muted-foreground">Command</label>
+            <input id="cron-jobs-command"
               type="text"
               value={command}
               onChange={e => setCommand(e.target.value)}
@@ -218,8 +218,8 @@ export default function CronJobs() {
 
           {/* Domain */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain (optional)</label>
-            <select
+            <label htmlFor="cron-jobs-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain (optional)</label>
+            <select id="cron-jobs-domain"
               value={domain}
               onChange={e => setDomain(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
@@ -235,8 +235,8 @@ export default function CronJobs() {
         {/* Comment + submit */}
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Comment (optional)</label>
-            <input
+            <label htmlFor="cron-jobs-comment" className="mb-1.5 block text-xs font-medium text-muted-foreground">Comment (optional)</label>
+            <input id="cron-jobs-comment"
               type="text"
               value={comment}
               onChange={e => setComment(e.target.value)}

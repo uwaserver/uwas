@@ -676,7 +676,7 @@ export default function DomainDetail() {
                 <p className="text-sm font-medium text-card-foreground">WAF</p>
                 <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
               </div>
-              <button onClick={() => setWafEnabled(!wafEnabled)}
+              <button role="switch" aria-checked={wafEnabled} aria-label="WAF" onClick={() => setWafEnabled(!wafEnabled)}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
@@ -687,7 +687,7 @@ export default function DomainDetail() {
                 <p className="text-sm font-medium text-card-foreground">Hotlink Protection</p>
                 <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
               </div>
-              <button onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
+              <button role="switch" aria-checked={hotlinkEnabled} aria-label="Hotlink protection" onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
@@ -701,7 +701,7 @@ export default function DomainDetail() {
                 <p className="text-sm font-medium text-card-foreground">Basic Auth (Root)</p>
                 <p className="text-xs text-muted-foreground">Site-wide username/password protection with multiple users.</p>
               </div>
-              <button
+              <button role="switch" aria-checked={basicAuthEnabled} aria-label="Basic auth"
                 onClick={() => setBasicAuthEnabled(!basicAuthEnabled)}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition ${basicAuthEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
               >
@@ -712,8 +712,8 @@ export default function DomainDetail() {
             {basicAuthEnabled && (
               <div className="mt-3 space-y-3">
                 <div>
-                  <label className="text-xs text-muted-foreground">Realm (optional)</label>
-                  <input
+                  <label htmlFor="domain-detail-realm" className="text-xs text-muted-foreground">Realm (optional)</label>
+                  <input id="domain-detail-realm"
                     value={basicAuthRealm}
                     onChange={e => setBasicAuthRealm(e.target.value)}
                     placeholder={host}
@@ -724,21 +724,21 @@ export default function DomainDetail() {
                 <div className="space-y-2">
                   {basicAuthUsers.map((u, i) => (
                     <div key={i} className="grid grid-cols-2 gap-2">
-                      <input
+                      <input aria-label={`Username ${i + 1}`}
                         value={u.username}
                         onChange={e => setBasicAuthUsers(basicAuthUsers.map((x, j) => j === i ? { ...x, username: e.target.value } : x))}
                         placeholder="username"
                         className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono"
                       />
                       <div className="flex gap-2">
-                        <input
+                        <input aria-label={`Password of ${u.username}`}
                           value={u.password}
                           onChange={e => setBasicAuthUsers(basicAuthUsers.map((x, j) => j === i ? { ...x, password: e.target.value } : x))}
                           type="password"
                           placeholder="password"
                           className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono"
                         />
-                        <button
+                        <button aria-label={`Remove ${u.username}`}
                           onClick={() => setBasicAuthUsers(basicAuthUsers.filter((_, j) => j !== i))}
                           className="rounded-md bg-red-600 px-2 py-1.5 text-xs text-white hover:bg-red-700"
                         >
@@ -750,14 +750,14 @@ export default function DomainDetail() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <input
+                  <input aria-label="New username"
                     value={newBasicAuthUser}
                     onChange={e => setNewBasicAuthUser(e.target.value)}
                     placeholder="new username"
                     className="rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono"
                   />
                   <div className="flex gap-2">
-                    <input
+                    <input aria-label="New password"
                       value={newBasicAuthPass}
                       onChange={e => setNewBasicAuthPass(e.target.value)}
                       type="password"
@@ -771,7 +771,7 @@ export default function DomainDetail() {
                         }
                       }}
                     />
-                    <button
+                    <button aria-label="Add user"
                       onClick={() => {
                         if (!newBasicAuthUser.trim() || !newBasicAuthPass) return;
                         setBasicAuthUsers([...basicAuthUsers, { username: newBasicAuthUser.trim(), password: newBasicAuthPass }]);
@@ -793,13 +793,13 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">Rate Limiting</p>
             <div className="flex gap-3">
               <div className="flex-1">
-                <label className="text-xs text-muted-foreground">Requests</label>
-                <input type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
+                <label htmlFor="domain-detail-requests" className="text-xs text-muted-foreground">Requests</label>
+                <input id="domain-detail-requests" type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" placeholder="0 = off" />
               </div>
               <div className="flex-1">
-                <label className="text-xs text-muted-foreground">Window</label>
-                <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
+                <label htmlFor="domain-detail-window" className="text-xs text-muted-foreground">Window</label>
+                <select id="domain-detail-window" value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
                   {WINDOW_OPTIONS.map(({ value }) => (
                     <option key={value} value={value}>{value.replace(/m0s$/, 'm')}</option>
@@ -810,8 +810,8 @@ export default function DomainDetail() {
                 </select>
               </div>
               <div className="flex-1">
-                <label className="text-xs text-muted-foreground">Key by</label>
-                <select value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
+                <label htmlFor="domain-detail-key-by" className="text-xs text-muted-foreground">Key by</label>
+                <select id="domain-detail-key-by" value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
                   <option value="ip">Client IP</option>
                   <option value="header:X-API-Key">Header: X-API-Key</option>
@@ -830,14 +830,14 @@ export default function DomainDetail() {
             <div className="flex flex-wrap gap-1.5 mb-2">
               {blockedPaths.map((p, i) => (
                 <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
-                  {p} <button onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+                  {p} <button aria-label={`Remove ${p}`} onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
                 </span>
               ))}
             </div>
             <div className="flex gap-2">
-              <input value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env" onKeyDown={e => { if (e.key === 'Enter' && newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
+              <input aria-label="Path to block" value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env" onKeyDown={e => { if (e.key === 'Enter' && newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
-              <button onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
+              <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
                 className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
             </div>
           </div>
@@ -848,14 +848,14 @@ export default function DomainDetail() {
             <div className="flex flex-wrap gap-1.5 mb-2">
               {ipBlacklist.map((ip, i) => (
                 <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
-                  {ip} <button onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+                  {ip} <button aria-label={`Remove ${ip}`} onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
                 </span>
               ))}
             </div>
             <div className="flex gap-2">
-              <input value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8" onKeyDown={e => { if (e.key === 'Enter' && newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
+              <input aria-label="Address to block" value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8" onKeyDown={e => { if (e.key === 'Enter' && newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
-              <button onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
+              <button aria-label="Add address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
                 className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
             </div>
           </div>
@@ -865,13 +865,13 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">GeoIP Blocking</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <label className="text-xs text-muted-foreground">Block Countries (comma-separated ISO codes)</label>
-                <input value={geoBlock} onChange={e => setGeoBlock(e.target.value)} placeholder="CN, RU, KP"
+                <label htmlFor="domain-detail-block-countries" className="text-xs text-muted-foreground">Block Countries (comma-separated ISO codes)</label>
+                <input id="domain-detail-block-countries" value={geoBlock} onChange={e => setGeoBlock(e.target.value)} placeholder="CN, RU, KP"
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               </div>
               <div>
-                <label className="text-xs text-muted-foreground">Allow Only (whitelist mode, leave empty for all)</label>
-                <input value={geoAllow} onChange={e => setGeoAllow(e.target.value)} placeholder="US, TR, DE"
+                <label htmlFor="domain-detail-allow-only" className="text-xs text-muted-foreground">Allow Only (whitelist mode, leave empty for all)</label>
+                <input id="domain-detail-allow-only" value={geoAllow} onChange={e => setGeoAllow(e.target.value)} placeholder="US, TR, DE"
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               </div>
             </div>
@@ -882,18 +882,18 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">Resource Limits (Linux cgroups)</p>
             <div className="grid gap-2 sm:grid-cols-3">
               <div>
-                <label className="text-xs text-muted-foreground">CPU % (0 = unlimited)</label>
-                <input type="number" min={0} max={400} value={cpuPercent} onChange={e => setCpuPercent(Number(e.target.value))}
+                <label htmlFor="domain-detail-cpu" className="text-xs text-muted-foreground">CPU % (0 = unlimited)</label>
+                <input id="domain-detail-cpu" type="number" min={0} max={400} value={cpuPercent} onChange={e => setCpuPercent(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
               <div>
-                <label className="text-xs text-muted-foreground">Memory MB (0 = unlimited)</label>
-                <input type="number" min={0} value={memoryMB} onChange={e => setMemoryMB(Number(e.target.value))}
+                <label htmlFor="domain-detail-memory-mb" className="text-xs text-muted-foreground">Memory MB (0 = unlimited)</label>
+                <input id="domain-detail-memory-mb" type="number" min={0} value={memoryMB} onChange={e => setMemoryMB(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
               <div>
-                <label className="text-xs text-muted-foreground">Max PIDs (0 = unlimited)</label>
-                <input type="number" min={0} value={pidMax} onChange={e => setPidMax(Number(e.target.value))}
+                <label htmlFor="domain-detail-max-pids" className="text-xs text-muted-foreground">Max PIDs (0 = unlimited)</label>
+                <input id="domain-detail-max-pids" type="number" min={0} value={pidMax} onChange={e => setPidMax(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
             </div>
@@ -1015,7 +1015,7 @@ export default function DomainDetail() {
                     </div>
                     {pwUser === u.login && (
                       <div className="flex gap-2 mt-2">
-                        <input type="password" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password (min 8)"
+                        <input aria-label={`New password for ${u.login}`} type="password" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password (min 8)"
                           className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none" />
                         <button onClick={() => doAction('Change password', async () => { await wpChangePassword(host, u.login, newPw); setPwUser(''); setNewPw(''); })}
                           disabled={!!actionLoading || newPw.length < 8} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white disabled:opacity-50">Save</button>
@@ -1245,19 +1245,19 @@ function RoutesEditor({ detail, onSave, saving }: {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold capitalize">{r.type}</span>
                   <div className="flex-1" />
-                  <button onClick={() => removeRoute(i)} className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
+                  <button aria-label={`Remove route ${r.match}`} onClick={() => removeRoute(i)} className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
                 </div>
                 <div className="grid grid-cols-[1fr_100px_1fr] gap-2 items-center">
-                  <input value={r.match} onChange={e => updateRoute(i, { match: e.target.value })} placeholder="/path/"
+                  <input aria-label="Route path" value={r.match} onChange={e => updateRoute(i, { match: e.target.value })} placeholder="/path/"
                     className="rounded-md border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none" />
-                  <select value={r.type} onChange={e => updateRoute(i, { type: e.target.value as RouteRow['type'] })}
+                  <select aria-label="Route type" value={r.type} onChange={e => updateRoute(i, { type: e.target.value as RouteRow['type'] })}
                     className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none">
                     <option value="proxy">Proxy</option>
                     <option value="static">Static</option>
                     <option value="redirect">Redirect</option>
                     <option value="headers">Cache</option>
                   </select>
-                  <input value={r.target} onChange={e => updateRoute(i, { target: e.target.value })}
+                  <input aria-label="Route target" value={r.target} onChange={e => updateRoute(i, { target: e.target.value })}
                     placeholder={r.type === 'proxy' ? 'http://127.0.0.1:4000 or apps://my-app' : r.type === 'static' ? '/var/www/docs' : r.type === 'redirect' ? 'https://example.com/new' : 'public, max-age=3600'}
                     className="rounded-md border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none" />
                 </div>
@@ -1291,13 +1291,13 @@ function RoutesEditor({ detail, onSave, saving }: {
 
                   {r.basicAuthEnabled && (
                     <div className="space-y-2">
-                      <input
+                      <input aria-label="Basic auth realm"
                         value={r.basicAuthRealm}
                         onChange={e => updateRoute(i, { basicAuthRealm: e.target.value })}
                         placeholder="Realm (optional)"
                         className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none"
                       />
-                      <textarea
+                      <textarea aria-label="Basic auth users"
                         value={r.basicAuthUsers}
                         onChange={e => updateRoute(i, { basicAuthUsers: e.target.value })}
                         placeholder={'username1:password1\\nusername2:password2'}

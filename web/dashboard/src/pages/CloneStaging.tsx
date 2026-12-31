@@ -102,8 +102,8 @@ export default function CloneStaging() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr,auto,1fr]">
           {/* Source */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Source Domain</label>
-            <select
+            <label htmlFor="clone-staging-source-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Source Domain</label>
+            <select id="clone-staging-source-domain"
               value={sourceDomain}
               onChange={e => { setSourceDomain(e.target.value); setResult(null); }}
               disabled={cloning}
@@ -123,8 +123,8 @@ export default function CloneStaging() {
 
           {/* Target */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Target Domain</label>
-            <input
+            <label htmlFor="clone-staging-target-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Target Domain</label>
+            <input id="clone-staging-target-domain"
               type="text"
               value={targetDomain}
               onChange={e => { setTypedTarget(e.target.value); setTargetAuto(e.target.value === ''); setResult(null); }}
@@ -209,7 +209,7 @@ export default function CloneStaging() {
                   <span className="text-xs text-muted-foreground">{label}</span>
                   <p className="font-mono text-sm text-foreground">{value}</p>
                 </div>
-                <button
+                <button aria-label={`Copy ${label}`}
                   onClick={() => copy(String(value), String(label))}
                   className="ml-2 rounded p-1 text-muted-foreground hover:text-foreground"
                 >

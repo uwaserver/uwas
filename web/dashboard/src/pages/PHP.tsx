@@ -1238,7 +1238,7 @@ function InstanceRow({
                   {CONFIG_KEYS.map(key => (
                     <div key={key}>
                       <label className="mb-1 block text-xs text-muted-foreground">{CONFIG_LABELS[key]}</label>
-                      <input
+                      <input aria-label={CONFIG_LABELS[key]}
                         type="text"
                         value={row.configEdits[key] ?? ''}
                         onChange={e => onConfigEdit(key, e.target.value)}

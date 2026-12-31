@@ -261,7 +261,7 @@ export default function Cache() {
           <div className="flex gap-3">
             <div className="relative flex-1">
               <Tag size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-              <input type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
+              <input aria-label="Cache tag to purge" type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
                 className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 onKeyDown={e => e.key === 'Enter' && handlePurgeTag()} />
             </div>
@@ -269,9 +269,9 @@ export default function Cache() {
           </div>
         </div>
         <div className="mb-4">
-          <label className="mb-1.5 block text-xs text-muted-foreground">Purge by Domain</label>
+          <label htmlFor="cache-purge-by-domain" className="mb-1.5 block text-xs text-muted-foreground">Purge by Domain</label>
           <div className="flex gap-3">
-            <select value={purgeHost} onChange={e => setPurgeHost(e.target.value)} className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
+            <select id="cache-purge-by-domain" value={purgeHost} onChange={e => setPurgeHost(e.target.value)} className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
               <option value="">Select domain...</option>
               {cacheStats?.domains?.filter(d => d.enabled).map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
             </select>

@@ -296,7 +296,7 @@ export default function DBExplorer() {
         {/* Left Sidebar - Database & Tables */}
         <div className="col-span-3">
           <SimpleCard title="Database" icon={<Database className="h-4 w-4" />}>
-            <select
+            <select aria-label="Database"
               value={selectedDB}
               onChange={(e) => selectDB(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -377,7 +377,7 @@ export default function DBExplorer() {
                 </span>
               </div>
             )}
-            <textarea
+            <textarea aria-label="SQL query"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {

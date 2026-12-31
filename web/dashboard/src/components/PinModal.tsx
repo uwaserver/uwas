@@ -112,7 +112,7 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
         </p>
 
         <form onSubmit={handleSubmit}>
-          <input
+          <input aria-label="Admin PIN"
             ref={inputRef}
             type="password"
             value={pin}

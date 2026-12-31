@@ -174,7 +174,7 @@ function ConfirmModal({
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-foreground">{title}</h3>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground">
+          <button aria-label="Close" onClick={onCancel} className="text-muted-foreground hover:text-foreground">
             <X size={18} />
           </button>
         </div>
@@ -722,10 +722,10 @@ export default function Backups() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Interval */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                <label htmlFor="backups-interval" className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Interval
                 </label>
-                <select
+                <select id="backups-interval"
                   value={scheduleForm.interval}
                   onChange={(e) =>
                     setScheduleForm((prev) => ({ ...prev, interval: e.target.value, customInterval: '' }))
@@ -740,7 +740,7 @@ export default function Backups() {
                 </select>
                 {scheduleForm.interval === '__custom__' && (
                   <div className="mt-2">
-                    <input
+                    <input aria-label="Custom interval"
                       type="text"
                       placeholder={CUSTOM_INTERVAL_PLACEHOLDER}
                       value={scheduleForm.customInterval}
@@ -763,10 +763,10 @@ export default function Backups() {
 
               {/* Keep last N */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                <label htmlFor="backups-keep-last-n-backups" className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Keep Last N Backups
                 </label>
-                <input
+                <input id="backups-keep-last-n-backups"
                   type="number"
                   min={1}
                   max={100}

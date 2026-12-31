@@ -160,7 +160,7 @@ export function CredentialsPanel({
         <h3 className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
           <CheckCircle size={16} /> Database Created Successfully
         </h3>
-        <button onClick={onDismiss} className="text-muted-foreground hover:text-foreground">
+        <button aria-label="Dismiss" onClick={onDismiss} className="text-muted-foreground hover:text-foreground">
           <X size={16} />
         </button>
       </div>
@@ -737,10 +737,10 @@ export default function Database() {
         <div className="border-b border-border px-5 py-4">
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-start">
             <div className="flex-1">
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+              <label htmlFor="database-database-name" className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 Database Name
               </label>
-              <input
+              <input id="database-database-name"
                 type="text"
                 value={newDbName}
                 onChange={(e) => setNewDbName(e.target.value)}
@@ -755,10 +755,10 @@ export default function Database() {
               </p>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+              <label htmlFor="database-user-host" className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 User Host
               </label>
-              <select
+              <select id="database-user-host"
                 value={newDbHost}
                 onChange={(e) => setNewDbHost(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
@@ -1046,8 +1046,8 @@ export default function Database() {
           <div className="border-t border-border p-5">
           <div className="grid gap-3 md:grid-cols-4">
             <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Database grant</label>
-              <select
+              <label htmlFor="database-database-grant" className="mb-1 block text-xs text-muted-foreground">Database grant</label>
+              <select id="database-database-grant"
                 value={remoteForm.database}
                 onChange={e => setRemoteForm(f => ({ ...f, database: e.target.value, user: f.user || e.target.value }))}
                 className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
@@ -1057,8 +1057,8 @@ export default function Database() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted-foreground">User</label>
-              <input
+              <label htmlFor="database-user" className="mb-1 block text-xs text-muted-foreground">User</label>
+              <input id="database-user"
                 value={remoteForm.user}
                 onChange={e => setRemoteForm(f => ({ ...f, user: e.target.value }))}
                 placeholder="remote_user"
@@ -1066,8 +1066,8 @@ export default function Database() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Host</label>
-              <input
+              <label htmlFor="database-host" className="mb-1 block text-xs text-muted-foreground">Host</label>
+              <input id="database-host"
                 value={remoteForm.host}
                 onChange={e => setRemoteForm(f => ({ ...f, host: e.target.value }))}
                 placeholder="%"
@@ -1075,8 +1075,8 @@ export default function Database() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Password</label>
-              <input
+              <label htmlFor="database-password" className="mb-1 block text-xs text-muted-foreground">Password</label>
+              <input id="database-password"
                 type="password"
                 value={remoteForm.password}
                 onChange={e => setRemoteForm(f => ({ ...f, password: e.target.value }))}
@@ -1133,8 +1133,8 @@ export default function Database() {
             <div className="border-b border-border p-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">Engine</label>
-                  <select value={dockerForm.engine} onChange={e => setDockerForm({ ...dockerForm, engine: e.target.value })}
+                  <label htmlFor="database-engine" className="mb-1 block text-xs text-muted-foreground">Engine</label>
+                  <select id="database-engine" value={dockerForm.engine} onChange={e => setDockerForm({ ...dockerForm, engine: e.target.value })}
                     className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
                     <option value="mariadb">MariaDB</option>
                     <option value="mysql">MySQL</option>
@@ -1142,18 +1142,18 @@ export default function Database() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">Name</label>
-                  <input type="text" value={dockerForm.name} onChange={e => setDockerForm({ ...dockerForm, name: e.target.value })}
+                  <label htmlFor="database-name" className="mb-1 block text-xs text-muted-foreground">Name</label>
+                  <input id="database-name" type="text" value={dockerForm.name} onChange={e => setDockerForm({ ...dockerForm, name: e.target.value })}
                     placeholder="mydb" className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">Port</label>
-                  <input type="text" value={dockerForm.port} onChange={e => setDockerForm({ ...dockerForm, port: e.target.value })}
+                  <label htmlFor="database-port" className="mb-1 block text-xs text-muted-foreground">Port</label>
+                  <input id="database-port" type="text" value={dockerForm.port} onChange={e => setDockerForm({ ...dockerForm, port: e.target.value })}
                     placeholder="3307" className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-muted-foreground">Root Password</label>
-                  <input type="password" value={dockerForm.root_pass} onChange={e => setDockerForm({ ...dockerForm, root_pass: e.target.value })}
+                  <label htmlFor="database-root-password" className="mb-1 block text-xs text-muted-foreground">Root Password</label>
+                  <input id="database-root-password" type="password" value={dockerForm.root_pass} onChange={e => setDockerForm({ ...dockerForm, root_pass: e.target.value })}
                     placeholder="password" className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
                 </div>
               </div>
@@ -1268,9 +1268,9 @@ export default function Database() {
                               <div className="flex items-center justify-between">
                                 <h3 className="text-xs font-semibold text-muted-foreground">Databases in {c.name}</h3>
                                 <div className="flex items-center gap-2">
-                                  <input value={newDockerDBName} onChange={e => setNewDockerDBName(e.target.value)} placeholder="new_database"
+                                  <input aria-label="New database name" value={newDockerDBName} onChange={e => setNewDockerDBName(e.target.value)} placeholder="new_database"
                                     className="rounded border border-border bg-card px-2 py-1 text-xs text-foreground outline-none font-mono w-40" />
-                                  <button disabled={!newDockerDBName.trim()} onClick={async () => {
+                                  <button aria-label="Create database" disabled={!newDockerDBName.trim()} onClick={async () => {
                                     try {
                                       const r = await createDockerDBDatabase(shortName, newDockerDBName.trim());
                                       setDockerDBResult({ ...r, container: shortName });
@@ -1297,7 +1297,7 @@ export default function Database() {
                                   {containerDBs.map(db => (
                                     <div key={db.name} className="flex items-center justify-between rounded bg-card px-3 py-2">
                                       <span className="font-mono text-xs text-card-foreground">{db.name}</span>
-                                      <button onClick={() => {
+                                      <button aria-label={`Drop ${db.name}`} onClick={() => {
                                         setConfirmAction({
                                           title: 'Drop Database',
                                           message: `Drop database "${db.name}" from container? This cannot be undone.`,
@@ -1448,7 +1448,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
       {/* Database selector */}
       <div className="flex items-center gap-3">
         <DatabaseIcon size={14} className="text-muted-foreground" />
-        <select value={selectedDB} onChange={e => loadTables(e.target.value)}
+        <select aria-label="Database" value={selectedDB} onChange={e => loadTables(e.target.value)}
           className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none">
           <option value="">Select database...</option>
           {databases.map(db => <option key={db.name} value={db.name}>{db.name}</option>)}
@@ -1495,7 +1495,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
 
             {/* SQL editor */}
             <div className="rounded-lg border border-border dark-surface bg-[#0d1117] overflow-hidden">
-              <textarea value={sql} onChange={e => setSQL(e.target.value)}
+              <textarea aria-label="SQL query" value={sql} onChange={e => setSQL(e.target.value)}
                 onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(); } }}
                 rows={4} placeholder="SELECT * FROM users WHERE id > 10"
                 className="w-full bg-transparent px-4 py-3 text-xs font-mono text-foreground outline-none resize-none placeholder:text-muted-foreground" />

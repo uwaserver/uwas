@@ -268,7 +268,7 @@ export default function ConfigEditor() {
                 Loading configuration...
               </div>
             ) : (
-              <textarea
+              <textarea aria-label="Configuration YAML"
                 value={content}
                 readOnly={loadFailed}
                 onChange={(e) => handleContentChange(e.target.value)}

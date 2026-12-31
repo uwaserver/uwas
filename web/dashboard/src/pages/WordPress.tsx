@@ -504,7 +504,7 @@ export default function WordPress() {
                                 <p className="text-sm font-medium text-card-foreground">{item.label}</p>
                                 <p className="text-xs text-muted-foreground">{item.desc}</p>
                               </div>
-                              <button
+                              <button role="switch" aria-checked={item.on} aria-label={item.label}
                                 onClick={() => doAction('harden-' + item.key, async () => {
                                   const siteHost = site.domain;
                                   await wpHarden(siteHost, { [item.field]: !item.on });
@@ -610,7 +610,7 @@ export default function WordPress() {
                             <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 mt-2">
                               <p className="text-xs text-blue-400 mb-2">Change password for <span className="font-bold">{showPasswordForm}</span></p>
                               <div className="flex gap-2">
-                                <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
+                                <input aria-label={`New password for ${showPasswordForm}`} type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
                                   placeholder="New password (min 8 chars)"
                                   className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500" />
                                 <button
@@ -739,16 +739,16 @@ export default function WordPress() {
               <h2 className="text-sm font-semibold text-card-foreground mb-4">Install WordPress</h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs text-muted-foreground">Domain</label>
-                  <select value={installDomain} onChange={e => setSelectedDomain(e.target.value)}
+                  <label htmlFor="word-press-domain" className="mb-1.5 block text-xs text-muted-foreground">Domain</label>
+                  <select id="word-press-domain" value={installDomain} onChange={e => setSelectedDomain(e.target.value)}
                     className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
                     {installableDomains.map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs text-muted-foreground">Database Host</label>
+                  <label htmlFor="word-press-database-host" className="mb-1.5 block text-xs text-muted-foreground">Database Host</label>
                   {dockerDBs.length > 0 ? (
-                    <select value={installDbHost} onChange={e => setDbHost(e.target.value)}
+                    <select id="word-press-database-host" value={installDbHost} onChange={e => setDbHost(e.target.value)}
                       className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
                       {mysqlOk && <option value="localhost">localhost (Native MariaDB/MySQL)</option>}
                       {dockerDBs.filter(c => c.engine !== 'postgresql').map(c => (
@@ -758,7 +758,7 @@ export default function WordPress() {
                       ))}
                     </select>
                   ) : (
-                    <input value={dbHost} onChange={e => setDbHost(e.target.value)}
+                    <input aria-label="Database host" value={dbHost} onChange={e => setDbHost(e.target.value)}
                       className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500" placeholder="localhost" />
                   )}
                 </div>
@@ -790,7 +790,7 @@ export default function WordPress() {
                   .filter(([,v]) => v).map(([label, value]) => (
                     <div key={label} className="flex items-center justify-between rounded bg-background px-3 py-2">
                       <div><span className="text-xs text-muted-foreground">{label}</span><p className="font-mono text-xs text-foreground">{value}</p></div>
-                      <button onClick={() => copy(value, label)} className="ml-2 rounded p-1 text-muted-foreground hover:text-card-foreground">
+                      <button aria-label={`Copy ${label}`} onClick={() => copy(value, label)} className="ml-2 rounded p-1 text-muted-foreground hover:text-card-foreground">
                         {copied === label ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                       </button>
                     </div>

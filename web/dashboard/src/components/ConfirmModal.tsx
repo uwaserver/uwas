@@ -177,7 +177,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             {dialog.kind === 'prompt' ? (
               <form onSubmit={submitPrompt} className="space-y-4">
                 {dialog.options.multiline ? (
-                  <textarea
+                  <textarea aria-label={dialog.options.title}
                     value={dialog.value}
                     onChange={e => updatePromptValue(e.target.value)}
                     placeholder={dialog.options.placeholder}
@@ -185,7 +185,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     className="h-40 w-full resize-none rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-blue-500"
                   />
                 ) : (
-                  <input
+                  <input aria-label={dialog.options.title}
                     value={dialog.value}
                     onChange={e => updatePromptValue(e.target.value)}
                     placeholder={dialog.options.placeholder}

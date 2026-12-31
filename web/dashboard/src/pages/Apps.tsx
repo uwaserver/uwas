@@ -915,7 +915,7 @@ export default function Apps() {
         >
           {status.ok ? <CheckCircle size={16} className="mt-0.5" /> : <AlertCircle size={16} className="mt-0.5" />}
           <span className="flex-1">{status.message}</span>
-          <button onClick={() => setStatus(null)} className="opacity-60 hover:opacity-100">
+          <button aria-label="Dismiss" onClick={() => setStatus(null)} className="opacity-60 hover:opacity-100">
             <X size={14} />
           </button>
         </div>
@@ -1476,7 +1476,7 @@ export default function Apps() {
                 ? `"${createOutcome.name}" started but is not listening on its port`
                 : `"${createOutcome.name}" was saved but failed to start`}
             </span>
-            <button
+            <button aria-label="Dismiss"
               onClick={() => setCreateOutcome(null)}
               className="text-muted-foreground hover:text-foreground"
             >

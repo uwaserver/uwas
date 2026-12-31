@@ -235,16 +235,16 @@ export default function Migration() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">SSH Host</label>
-                <input
+                <label htmlFor="migration-ssh-host" className="mb-1.5 block text-xs font-medium text-muted-foreground">SSH Host</label>
+                <input id="migration-ssh-host"
                   type="text" value={sourceHost} onChange={e => setSourceHost(e.target.value)}
                   placeholder="root@192.168.1.100"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Port</label>
-                <input
+                <label htmlFor="migration-port" className="mb-1.5 block text-xs font-medium text-muted-foreground">Port</label>
+                <input id="migration-port"
                   type="text" value={sourcePort} onChange={e => setSourcePort(e.target.value)}
                   placeholder="22"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
@@ -253,8 +253,8 @@ export default function Migration() {
             </div>
 
             <div className="mt-4">
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Remote Web Root</label>
-              <input
+              <label htmlFor="migration-remote-web-root" className="mb-1.5 block text-xs font-medium text-muted-foreground">Remote Web Root</label>
+              <input id="migration-remote-web-root"
                 type="text" value={sourcePath} onChange={e => setSourcePath(e.target.value)}
                 placeholder="/var/www/example.com/public_html"
                 className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
@@ -283,13 +283,13 @@ export default function Migration() {
               </div>
               <div className="mt-3">
                 {authMethod === 'key' ? (
-                  <input
+                  <input aria-label="SSH key path"
                     type="text" value={sshKey} onChange={e => setSSHKey(e.target.value)}
                     placeholder="/root/.ssh/id_rsa"
                     className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
                   />
                 ) : (
-                  <input
+                  <input aria-label="SSH password"
                     type="password" value={sshPass} onChange={e => setSSHPass(e.target.value)}
                     placeholder="SSH password"
                     className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
@@ -307,8 +307,8 @@ export default function Migration() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain</label>
-              <select
+              <label htmlFor="migration-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain</label>
+              <select id="migration-domain"
                 value={domain} onChange={e => setDomain(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
               >
@@ -322,7 +322,7 @@ export default function Migration() {
 
             {domain === '__new__' && (
               <div className="mt-3">
-                <input
+                <input aria-label="New domain"
                   type="text" value={newDomain} onChange={e => setNewDomain(e.target.value)}
                   placeholder="example.com"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
@@ -341,32 +341,32 @@ export default function Migration() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Name</label>
-                <input
+                <label htmlFor="migration-db-name" className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Name</label>
+                <input id="migration-db-name"
                   type="text" value={dbName} onChange={e => setDBName(e.target.value)}
                   placeholder="wp_database"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Host</label>
-                <input
+                <label htmlFor="migration-db-host" className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Host</label>
+                <input id="migration-db-host"
                   type="text" value={dbHost} onChange={e => setDBHost(e.target.value)}
                   placeholder="localhost"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">DB User</label>
-                <input
+                <label htmlFor="migration-db-user" className="mb-1.5 block text-xs font-medium text-muted-foreground">DB User</label>
+                <input id="migration-db-user"
                   type="text" value={dbUser} onChange={e => setDBUser(e.target.value)}
                   placeholder="root"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Password</label>
-                <input
+                <label htmlFor="migration-db-password" className="mb-1.5 block text-xs font-medium text-muted-foreground">DB Password</label>
+                <input id="migration-db-password"
                   type="password" value={dbPass} onChange={e => setDBPass(e.target.value)}
                   placeholder="password"
                   className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"

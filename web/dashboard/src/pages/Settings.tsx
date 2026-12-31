@@ -641,7 +641,7 @@ export default function Settings() {
                       <label className="mb-1 block text-sm font-medium text-card-foreground">
                         Verify Code
                       </label>
-                      <input
+                      <input aria-label="Verify code"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
@@ -688,7 +688,7 @@ export default function Settings() {
                     <label className="mb-1 block text-sm font-medium text-card-foreground">
                       Current Code (to disable)
                     </label>
-                    <input
+                    <input aria-label="Current code"
                       type="text"
                       inputMode="numeric"
                       maxLength={6}

@@ -320,7 +320,7 @@ export default function DNS() {
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+            <label htmlFor="dns-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">
               Domain
             </label>
             {domainsLoading ? (
@@ -328,7 +328,7 @@ export default function DNS() {
                 Loading domains...
               </div>
             ) : (
-              <select
+              <select id="dns-domain"
                 value={selectedDomain}
                 onChange={(e) => changeDomain(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
@@ -621,7 +621,7 @@ export default function DNS() {
                       </td>
                       <td className={`${editId ? '' : 'hidden'} max-w-[200px] py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
-                          <input
+                          <input aria-label={`Content of ${rec.name}`}
                             type="text" value={editRec.content}
                             onChange={e => setEditRec({ ...editRec, content: e.target.value })}
                             className="w-full rounded border border-blue-500 bg-background px-2 py-1 font-mono text-sm text-foreground outline-none"
@@ -635,7 +635,7 @@ export default function DNS() {
                       </td>
                       <td className={`${editId ? '' : 'hidden'} py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
-                          <input
+                          <input aria-label={`TTL of ${rec.name}`}
                             type="text" value={editRec.ttl}
                             onChange={e => setEditRec({ ...editRec, ttl: e.target.value })}
                             className="w-16 rounded border border-border bg-background px-2 py-1 text-sm text-foreground outline-none"
@@ -646,7 +646,7 @@ export default function DNS() {
                       </td>
                       <td className={`${editId ? '' : 'hidden'} py-2.5 pr-4 md:table-cell`}>
                         {editId === rec.id ? (
-                          <input type="checkbox" checked={editRec.proxied} onChange={e => setEditRec({ ...editRec, proxied: e.target.checked })} />
+                          <input aria-label={`Proxy ${rec.name} through Cloudflare`} type="checkbox" checked={editRec.proxied} onChange={e => setEditRec({ ...editRec, proxied: e.target.checked })} />
                         ) : rec.proxied ? (
                           <span className="text-foreground">Yes</span>
                         ) : (
@@ -726,8 +726,8 @@ export default function DNS() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
                     {/* Type */}
                     <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">Type</label>
-                      <select
+                      <label htmlFor="dns-type" className="mb-1 block text-xs text-muted-foreground">Type</label>
+                      <select id="dns-type"
                         value={newRec.type}
                         onChange={(e) => setNewRec({ ...newRec, type: e.target.value })}
                         className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
@@ -745,8 +745,8 @@ export default function DNS() {
 
                     {/* Name */}
                     <div className="lg:col-span-2">
-                      <label className="mb-1 block text-xs text-muted-foreground">Name</label>
-                      <input
+                      <label htmlFor="dns-name" className="mb-1 block text-xs text-muted-foreground">Name</label>
+                      <input id="dns-name"
                         type="text"
                         value={newRec.name}
                         onChange={(e) => setNewRec({ ...newRec, name: e.target.value })}
@@ -757,8 +757,8 @@ export default function DNS() {
 
                     {/* Content */}
                     <div className="lg:col-span-2">
-                      <label className="mb-1 block text-xs text-muted-foreground">Content</label>
-                      <input
+                      <label htmlFor="dns-content" className="mb-1 block text-xs text-muted-foreground">Content</label>
+                      <input id="dns-content"
                         type="text"
                         value={newRec.content}
                         onChange={(e) => setNewRec({ ...newRec, content: e.target.value })}
@@ -769,8 +769,8 @@ export default function DNS() {
 
                     {/* TTL */}
                     <div>
-                      <label className="mb-1 block text-xs text-muted-foreground">TTL</label>
-                      <input
+                      <label htmlFor="dns-ttl" className="mb-1 block text-xs text-muted-foreground">TTL</label>
+                      <input id="dns-ttl"
                         type="text"
                         value={newRec.ttl}
                         onChange={(e) => setNewRec({ ...newRec, ttl: e.target.value })}

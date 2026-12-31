@@ -527,10 +527,10 @@ export default function Cloudflare() {
           </h2>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="cloudflare-api-token" className="block text-sm font-medium text-foreground mb-1">
                 API Token
               </label>
-              <input
+              <input id="cloudflare-api-token"
                 type="password"
                 value={apiToken}
                 onChange={(e) => setApiToken(e.target.value)}
@@ -551,10 +551,10 @@ export default function Cloudflare() {
               </p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="cloudflare-account-id" className="block text-sm font-medium text-foreground mb-1">
                 Account ID
               </label>
-              <input
+              <input id="cloudflare-account-id"
                 type="text"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
@@ -629,8 +629,8 @@ export default function Cloudflare() {
               <div className="p-4 border-b border-border bg-muted/40 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Tunnel name</label>
-                    <input
+                    <label htmlFor="cloudflare-tunnel-name" className="block text-xs font-medium text-foreground mb-1">Tunnel name</label>
+                    <input id="cloudflare-tunnel-name"
                       type="text"
                       value={newTunnel.name}
                       onChange={(e) => setNewTunnel({ ...newTunnel, name: e.target.value })}
@@ -639,8 +639,8 @@ export default function Cloudflare() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Public hostname</label>
-                    <input
+                    <label htmlFor="cloudflare-public-hostname" className="block text-xs font-medium text-foreground mb-1">Public hostname</label>
+                    <input id="cloudflare-public-hostname"
                       type="text"
                       value={newTunnel.hostname}
                       onChange={(e) => setNewTunnel({ ...newTunnel, hostname: e.target.value.toLowerCase() })}
@@ -650,8 +650,8 @@ export default function Cloudflare() {
                     <p className="text-xs text-muted-foreground mt-1">Must be in a connected Cloudflare zone.</p>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Local target</label>
-                    <input
+                    <label htmlFor="cloudflare-local-target" className="block text-xs font-medium text-foreground mb-1">Local target</label>
+                    <input id="cloudflare-local-target"
                       type="text"
                       value={newTunnel.local_target}
                       onChange={(e) => setNewTunnel({ ...newTunnel, local_target: e.target.value })}
@@ -819,10 +819,10 @@ export default function Cloudflare() {
               </div>
               {!purgeEverything && (
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-1">
+                  <label htmlFor="cloudflare-url-to-purge" className="block text-sm font-medium text-foreground mb-1">
                     URL to purge
                   </label>
-                  <input
+                  <input id="cloudflare-url-to-purge"
                     type="text"
                     value={purgeUrl}
                     onChange={(e) => setPurgeUrl(e.target.value)}
@@ -856,7 +856,7 @@ export default function Cloudflare() {
                   </span>
                 </h2>
                 <div className="relative">
-                  <input
+                  <input aria-label="Filter zones"
                     type="text"
                     value={zoneSearch}
                     onChange={(e) => setZoneSearch(e.target.value)}
@@ -948,7 +948,7 @@ export default function Cloudflare() {
                                 <label className="block text-xs font-medium text-foreground mb-1">
                                   Default site type
                                 </label>
-                                <select
+                                <select aria-label="Default site type"
                                   value={importType}
                                   onChange={(e) => setImportType(e.target.value as 'static' | 'php')}
                                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -961,7 +961,7 @@ export default function Cloudflare() {
                                 <label className="block text-xs font-medium text-foreground mb-1">
                                   Web root directory
                                 </label>
-                                <input
+                                <input aria-label="Web root directory"
                                   type="text"
                                   value={importRoot}
                                   onChange={(e) => setImportRoot(e.target.value)}
@@ -1094,7 +1094,7 @@ export default function Cloudflare() {
           </div>
         </div>
         <div className="p-4">
-          <textarea
+          <textarea aria-label="Cloudflare IP ranges"
             value={ipListText}
             onChange={(e) => setIpListText(e.target.value)}
             spellCheck={false}

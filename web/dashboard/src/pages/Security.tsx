@@ -348,12 +348,12 @@ export default function Security() {
                             {wafBypassPaths.map((p, i) => (
                               <span key={i} className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 font-mono text-xs text-card-foreground">
                                 {p}
-                                <button onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
+                                <button aria-label={`Remove ${p}`} onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
                               </span>
                             ))}
                           </div>
                           <div className="flex gap-2">
-                            <input value={newBypassPath} onChange={e => setNewBypassPath(e.target.value)}
+                            <input aria-label="WAF bypass path" value={newBypassPath} onChange={e => setNewBypassPath(e.target.value)}
                               placeholder="/api/webhooks/" className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 font-mono text-sm text-foreground outline-none" />
                             <button onClick={() => { if (newBypassPath) { setWafBypassPaths([...wafBypassPaths, newBypassPath]); setNewBypassPath(''); } }}
                               className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs text-white hover:bg-blue-500"><Plus size={14} /> Add</button>
@@ -380,12 +380,12 @@ export default function Security() {
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div>
                           <label className="text-xs text-muted-foreground">Requests</label>
-                          <input type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
+                          <input aria-label="Requests" type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none" placeholder="0 = disabled" />
                         </div>
                         <div>
                           <label className="text-xs text-muted-foreground">Window</label>
-                          <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
+                          <select aria-label="Window" value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none">
                             {WINDOW_OPTIONS.map(({ value, seconds }) => (
                               <option key={value} value={value}>{seconds < 60 ? `${seconds} seconds` : seconds === 60 ? '1 minute' : `${seconds / 60} minutes`}</option>
@@ -397,7 +397,7 @@ export default function Security() {
                         </div>
                         <div>
                           <label className="text-xs text-muted-foreground">Key by</label>
-                          <select value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
+                          <select aria-label="Key by" value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none">
                             <option value="ip">Client IP</option>
                             <option value="header:X-API-Key">Header: X-API-Key</option>
@@ -418,12 +418,12 @@ export default function Security() {
                         {blockedPaths.map((p, i) => (
                           <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
                             {p}
-                            <button onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
+                            <button aria-label={`Remove ${p}`} onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
                           </span>
                         ))}
                       </div>
                       <div className="flex gap-2">
-                        <input value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env, .git, wp-config.php"
+                        <input aria-label="Path to block" value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env, .git, wp-config.php"
                           className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                         <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
                           className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
@@ -438,12 +438,12 @@ export default function Security() {
                           {ipWhitelist.map((ip, i) => (
                             <span key={i} className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 font-mono">
                               {ip}
-                              <button onClick={() => setIpWhitelist(ipWhitelist.filter((_, j) => j !== i))} className="hover:text-emerald-400"><Trash2 size={14} /></button>
+                              <button aria-label={`Remove ${ip}`} onClick={() => setIpWhitelist(ipWhitelist.filter((_, j) => j !== i))} className="hover:text-emerald-400"><Trash2 size={14} /></button>
                             </span>
                           ))}
                         </div>
                         <div className="flex gap-2">
-                          <input value={newWhitelistIP} onChange={e => setNewWhitelistIP(e.target.value)} placeholder="192.168.1.0/24"
+                          <input aria-label="Address to allow" value={newWhitelistIP} onChange={e => setNewWhitelistIP(e.target.value)} placeholder="192.168.1.0/24"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add whitelist address" onClick={() => { if (newWhitelistIP.trim()) { setIpWhitelist([...ipWhitelist, newWhitelistIP.trim()]); setNewWhitelistIP(''); } }}
                             className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
@@ -457,12 +457,12 @@ export default function Security() {
                           {ipBlacklist.map((ip, i) => (
                             <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
                               {ip}
-                              <button onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
+                              <button aria-label={`Remove ${ip}`} onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
                             </span>
                           ))}
                         </div>
                         <div className="flex gap-2">
-                          <input value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8"
+                          <input aria-label="Address to block" value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add blacklist address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
                             className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>

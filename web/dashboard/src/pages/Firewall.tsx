@@ -428,8 +428,8 @@ export default function Firewall() {
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Port</label>
-              <input
+              <label htmlFor="firewall-port" className="mb-1.5 block text-xs font-medium text-muted-foreground">Port</label>
+              <input id="firewall-port"
                 type="text"
                 value={port}
                 onChange={e => setPort(e.target.value)}
@@ -439,8 +439,8 @@ export default function Firewall() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Source IP / CIDR</label>
-              <input
+              <label htmlFor="firewall-source-ip-cidr" className="mb-1.5 block text-xs font-medium text-muted-foreground">Source IP / CIDR</label>
+              <input id="firewall-source-ip-cidr"
                 type="text"
                 value={from}
                 onChange={e => setFrom(e.target.value)}

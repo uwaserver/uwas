@@ -198,8 +198,8 @@ export default function AutoBlockPanel() {
           {/* Manual block form */}
           <div className="flex flex-wrap items-end gap-2 border-t border-border px-5 py-4">
             <div className="flex-1 min-w-[10rem]">
-              <label className="mb-1 block text-xs text-muted-foreground">IP address</label>
-              <input
+              <label htmlFor="auto-block-panel-ip-address" className="mb-1 block text-xs text-muted-foreground">IP address</label>
+              <input id="auto-block-panel-ip-address"
                 value={ip}
                 onChange={(e) => setIp(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
@@ -208,8 +208,8 @@ export default function AutoBlockPanel() {
               />
             </div>
             <div className="w-32">
-              <label className="mb-1 block text-xs text-muted-foreground">Duration</label>
-              <input
+              <label htmlFor="auto-block-panel-duration" className="mb-1 block text-xs text-muted-foreground">Duration</label>
+              <input id="auto-block-panel-duration"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAdd()}

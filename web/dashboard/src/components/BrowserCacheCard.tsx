@@ -156,7 +156,7 @@ export default function BrowserCacheCard({
         <div className="space-y-2 text-xs">
           <span className="text-muted-foreground">What will this path get?</span>
           <div className="flex gap-2">
-            <input
+            <input aria-label="Path to check"
               value={probePath}
               onChange={e => setProbePath(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void runProbe(); }}
