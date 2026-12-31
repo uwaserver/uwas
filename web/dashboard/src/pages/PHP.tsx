@@ -592,9 +592,9 @@ export default function PHP() {
         </div>
         <button
           onClick={() => void loadAll()}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -645,7 +645,7 @@ export default function PHP() {
             <>
               <p className="mb-1 text-red-400">{jobAction === 'update' ? 'Update' : 'Uninstall'} failed: {installJob.error}</p>
               {installJob.output && (
-                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-[10px] text-muted-foreground">{installJob.output}</pre>
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">{installJob.output}</pre>
               )}
             </>
           )}
@@ -654,7 +654,7 @@ export default function PHP() {
 
       {/* ============ Section 1: Detected PHP Versions ============ */}
       <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Detected PHP Versions</h2>
+        <h2 className="mb-3 text-base font-semibold text-foreground">Detected PHP Versions</h2>
         {loadError && (
           <div className="mb-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
             Failed to load PHP installations: {loadError}
@@ -667,7 +667,7 @@ export default function PHP() {
             <p className="mt-1 text-xs text-muted-foreground">Install PHP directly from here — pick a version below.</p>
             <button
               onClick={() => { setShowInstall(true); fetchPHPInstallInfo('8.4').then(setInstallInfo).catch(() => {}); }}
-              className="mt-4 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
               Install PHP
             </button>
@@ -696,12 +696,11 @@ export default function PHP() {
 
               return (
                 <div key={shortVer}
-                  className={`rounded-lg border border-border bg-card p-5 shadow-md transition-opacity ${isDisabled ? 'opacity-50' : ''}`}>
+                  className={`flex flex-col rounded-lg border border-border bg-card p-5 transition-opacity ${isDisabled ? 'opacity-50' : ''}`}>
                   <div className="flex items-start justify-between mb-3">
                     <div>
-                      <span className={`text-3xl font-bold ${isDisabled ? 'text-muted-foreground' : 'text-foreground'}`}>{shortVer}</span>
+                      <span className={`text-2xl font-semibold tracking-tight ${isDisabled ? 'text-muted-foreground' : 'text-foreground'}`}>{shortVer}</span>
                       <span className="ml-2 text-xs text-muted-foreground">{fullVer}</span>
-                      {isDisabled && <span className="ml-2 rounded bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">Disabled</span>}
                     </div>
                     <span className="flex items-center gap-1.5">
                       <span className={`h-2.5 w-2.5 rounded-full ${isDisabled ? 'bg-slate-600' : anyRunning ? 'bg-emerald-400' : 'bg-slate-500'}`} />
@@ -714,12 +713,12 @@ export default function PHP() {
                   {advisory && (
                     <div role="alert" className="mb-3 rounded bg-red-500/10 px-3 py-2">
                       <p className="text-xs font-medium text-red-400">{isEol ? 'End-of-life' : 'Security update required'}</p>
-                      <p className="text-[10px] text-red-300">{advisory}</p>
+                      <p className="text-xs text-red-300">{advisory}</p>
                       {!isEol && (
                         <button
                           onClick={() => void handleUpdate(shortVer)}
                           disabled={taskActive}
-                          className="mt-2 flex items-center gap-1 rounded bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                          className="mt-2 flex items-center gap-1 rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                         >
                           <RefreshCw size={11} /> Update now
                         </button>
@@ -736,7 +735,7 @@ export default function PHP() {
                         </span>
                         <span className="text-muted-foreground truncate" title={v.binary}>{v.binary.split('/').pop()}</span>
                         {v.running && v.listen_addr && (
-                          <span className="text-emerald-400 truncate text-[10px]" title={v.listen_addr}>
+                          <span className="text-emerald-400 truncate text-xs" title={v.listen_addr}>
                             {v.listen_addr.length > 30 ? '...' + v.listen_addr.slice(-25) : v.listen_addr}
                           </span>
                         )}
@@ -746,45 +745,36 @@ export default function PHP() {
 
                   {/* Domain count */}
                   {domainCount > 0 && (
-                    <div className="mb-3 rounded bg-blue-500/10 px-3 py-2">
-                      <p className="text-xs text-blue-400 font-medium">{domainCount} domain{domainCount > 1 ? 's' : ''} attached</p>
-                      <p className="text-[10px] text-blue-300 truncate">{domains.join(', ')}</p>
+                    <div className="mb-3">
+                      <p className="text-xs font-medium text-card-foreground">{domainCount} domain{domainCount > 1 ? 's' : ''} attached</p>
+                      <p className="truncate text-xs text-muted-foreground" title={domains.join(', ')}>{domains.join(', ')}</p>
                     </div>
                   )}
 
-                  {/* Disable/Enable */}
-                  <button
-                    onClick={() => void handleTogglePHP(bestVariant.version, isDisabled)}
-                    disabled={toggling[bestVariant.version] || (!isDisabled && domainCount > 0)}
-                    title={!isDisabled && domainCount > 0 ? `Cannot disable — ${domainCount} domain(s) attached` : ''}
-                    className={`flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition disabled:opacity-50 disabled:cursor-not-allowed ${
-                      isDisabled
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
-                    }`}
-                  >
-                    <Power size={12} />
-                    {toggling[bestVariant.version]
-                      ? (isDisabled ? 'Enabling...' : 'Disabling...')
-                      : (isDisabled ? 'Enable' : (domainCount > 0 ? `${domainCount} domains — can't disable` : 'Disable'))}
-                  </button>
-
-                  {/* Update / Uninstall */}
-                  <div className="mt-2 flex gap-2">
+                  <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
                     {!isEol && (
-                      <button
-                        onClick={() => void handleUpdate(shortVer)}
-                        disabled={taskActive}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-400 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
+                      <button onClick={() => void handleUpdate(shortVer)} disabled={taskActive}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50">
                         <RefreshCw size={12} /> Update
                       </button>
                     )}
+                    {/* A version that serves domains can be neither disabled nor removed */}
+                    <button
+                      onClick={() => void handleTogglePHP(bestVariant.version, isDisabled)}
+                      disabled={toggling[bestVariant.version] || (!isDisabled && domainCount > 0)}
+                      title={!isDisabled && domainCount > 0 ? `Cannot disable — ${domainCount} domain(s) attached` : ''}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Power size={12} />
+                      {toggling[bestVariant.version]
+                        ? (isDisabled ? 'Enabling...' : 'Disabling...')
+                        : (isDisabled ? 'Enable' : 'Disable')}
+                    </button>
                     <button
                       onClick={() => void handleUninstall(shortVer)}
                       disabled={domainCount > 0 || taskActive}
                       title={domainCount > 0 ? `Cannot uninstall — ${domainCount} domain(s) attached` : ''}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400 transition hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Trash2 size={12} /> Uninstall
                     </button>
@@ -798,7 +788,7 @@ export default function PHP() {
         {/* Install button */}
         <button
           onClick={() => setShowInstall(!showInstall)}
-          className="mt-3 text-xs text-blue-400 hover:text-blue-300"
+          className="mt-3 rounded-md border border-dashed border-border px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
           + Install {installs.filter(i => i.sapi !== 'cli').length > 0 ? 'another' : ''} PHP version
         </button>
@@ -806,17 +796,17 @@ export default function PHP() {
 
       {/* ============ Install Panel ============ */}
       {showInstall && (
-        <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-5">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex items-start justify-between mb-4">
-            <h2 className="text-sm font-semibold text-blue-400">Install PHP</h2>
-            <button onClick={() => setShowInstall(false)} className="text-muted-foreground hover:text-card-foreground">
+            <h2 className="text-sm font-semibold text-foreground">Install PHP</h2>
+            <button onClick={() => setShowInstall(false)} aria-label="Close" className="text-muted-foreground hover:text-card-foreground">
               <X size={16} />
             </button>
           </div>
 
           {/* Version picker + install button */}
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex items-center gap-1.5">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
               {['8.2', '8.3', '8.4', '8.5', '8.6'].map(v => (
                 <button
                   key={v}
@@ -828,7 +818,7 @@ export default function PHP() {
                   }`}
                 >
                   {v}
-                  {v === '8.6' && <span className="ml-1 text-[10px] opacity-70">new</span>}
+                  {v === '8.6' && <span className="ml-1 text-xs opacity-70">new</span>}
                 </button>
               ))}
             </div>
@@ -844,7 +834,7 @@ export default function PHP() {
                 }
               }}
               disabled={taskActive}
-              className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {taskActive ? (
                 <><RefreshCw size={13} className="animate-spin" /> Installing...</>
@@ -874,7 +864,7 @@ export default function PHP() {
             <div className="rounded-md bg-red-500/10 p-3 text-xs">
               <p className="text-red-400 mb-1">Installation failed: {installJob.error}</p>
               {installJob.output && (
-                <pre className="mt-2 max-h-40 overflow-auto text-[10px] text-muted-foreground whitespace-pre-wrap">{installJob.output}</pre>
+                <pre className="mt-2 max-h-40 overflow-auto text-xs text-muted-foreground whitespace-pre-wrap">{installJob.output}</pre>
               )}
             </div>
           )}
@@ -894,18 +884,42 @@ export default function PHP() {
       {/* ============ Section 2: Per-Domain PHP Assignments ============ */}
       {installs.length > 0 && (
         <div>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Per-Domain PHP Assignments</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-foreground">Per-Domain PHP Assignments</h2>
+            <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => void handleStartAll()}
+              disabled={startingAll || instances.filter(i => !i.running).length === 0}
+              className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Play size={14} /> {startingAll ? 'Starting...' : 'Start All'}
+            </button>
+            <button
+              onClick={() => void handleStopAll()}
+              disabled={stoppingAll || instances.filter(i => i.running).length === 0}
+              className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Square size={14} /> {stoppingAll ? 'Stopping...' : 'Stop All'}
+            </button>
+            <button
+              onClick={() => void handleWPSetup()}
+              disabled={wpSetup || availableDomains.length === 0 || installs.length === 0}
+              title="Picks a PHP domain, assigns PHP 8.4, sets limits that suit WordPress (256M, 300s, 64M) and starts it"
+              className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Zap size={14} /> {wpSetup ? 'Setting up...' : 'Quick WordPress Setup'}
+            </button>
             <button
               onClick={openAssignModal}
               disabled={availableDomains.length === 0 || installs.length === 0}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus size={12} /> Assign PHP to Domain
+              <Plus size={14} /> Assign PHP to Domain
             </button>
+            </div>
           </div>
 
-          <div className="rounded-lg border border-border bg-card shadow-md">
+          <div className="rounded-lg border border-border bg-card">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -954,81 +968,17 @@ export default function PHP() {
         </div>
       )}
 
-      {/* ============ Section 3: Quick Actions ============ */}
-      {installs.length > 0 && (
-        <div>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Quick Actions</h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {/* Start All */}
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="mb-3 flex items-center gap-2">
-                <Play size={18} className="text-emerald-400" />
-                <h3 className="text-sm font-semibold text-card-foreground">Start All PHP</h3>
-              </div>
-              <p className="mb-4 text-xs text-muted-foreground">
-                Start all stopped PHP instances at once.
-              </p>
-              <button
-                onClick={() => void handleStartAll()}
-                disabled={startingAll || instances.filter(i => !i.running).length === 0}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Play size={14} />
-                {startingAll ? 'Starting...' : 'Start All'}
-              </button>
-            </div>
-
-            {/* Stop All */}
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="mb-3 flex items-center gap-2">
-                <Square size={18} className="text-red-400" />
-                <h3 className="text-sm font-semibold text-card-foreground">Stop All PHP</h3>
-              </div>
-              <p className="mb-4 text-xs text-muted-foreground">
-                Stop all running PHP instances at once.
-              </p>
-              <button
-                onClick={() => void handleStopAll()}
-                disabled={stoppingAll || instances.filter(i => i.running).length === 0}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Square size={14} />
-                {stoppingAll ? 'Stopping...' : 'Stop All'}
-              </button>
-            </div>
-
-            {/* WordPress Setup */}
-            <div className="rounded-lg border border-amber-500/20 bg-card p-5 shadow-md">
-              <div className="mb-3 flex items-center gap-2">
-                <Zap size={18} className="text-amber-400" />
-                <h3 className="text-sm font-semibold text-card-foreground">WordPress Setup</h3>
-              </div>
-              <p className="mb-4 text-xs text-muted-foreground">
-                One-click: picks a PHP domain, assigns PHP 8.4, sets optimal config (256M, 300s, 64M), and starts.
-              </p>
-              <button
-                onClick={() => void handleWPSetup()}
-                disabled={wpSetup || availableDomains.length === 0 || installs.length === 0}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Zap size={14} />
-                {wpSetup ? 'Setting up...' : 'Quick WordPress Setup'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ============ Assign Modal ============ */}
       {showAssignModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-10">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:py-10">
           <div className="absolute inset-0 bg-black/60" onClick={() => setShowAssignModal(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="assign-dialog-title" className="relative z-10 w-full max-w-md rounded-xl border border-border bg-background p-6 shadow-2xl">
             {/* Modal header */}
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">Assign PHP to Domain</h2>
+              <h2 id="assign-dialog-title" className="text-lg font-semibold tracking-tight text-foreground">Assign PHP to Domain</h2>
               <button
                 onClick={() => setShowAssignModal(false)}
+                aria-label="Close"
                 className="rounded-md p-1 text-muted-foreground hover:bg-card hover:text-card-foreground"
               >
                 <X size={18} />
@@ -1217,7 +1167,7 @@ function InstanceRow({
               <button
                 onClick={onStop}
                 disabled={row.stopping}
-                className="flex items-center gap-1 rounded-md bg-red-500/10 px-2.5 py-1 text-xs text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs text-card-foreground hover:bg-accent-hover disabled:opacity-50"
                 title="Stop"
               >
                 <Square size={12} />
@@ -1239,6 +1189,7 @@ function InstanceRow({
               disabled={row.removing}
               className="flex items-center gap-1 rounded-md bg-slate-500/10 px-2.5 py-1 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
               title="Remove"
+              aria-label={`Remove PHP from ${inst.domain}`}
             >
               <Trash2 size={12} />
             </button>

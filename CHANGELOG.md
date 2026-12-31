@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dashboard: redesigned left menu. PHP, applications and databases have their own group, Apps & Data; the other pages stay in their groups. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
 - Dashboard: new colours for the dark and the light theme (charcoal and off-white instead of blue-grey), and the Inter and JetBrains Mono fonts, which are part of the panel and need no internet access.
+- Dashboard: the list of blocked requests on the Security page scrolls sideways on phones; before, the reason was cut off and could not be reached. The rows of the per-domain rules open with the keyboard.
+- Dashboard: on the PHP page, Start All, Stop All and the WordPress setup sit beside the list of domains they act on, and each PHP version has one row of buttons.
 - Dashboard: a WordPress site shows only what wants attention, such as waiting updates, in amber; its row opens with the keyboard and fits on phones. The Software Library lists all software in one grid with its category, and shows Start or Stop according to the state.
 - Dashboard: the buttons on an application card no longer run over the edge of the card, where the next card covered Delete. A stopped application is shown in grey instead of red, and the Deploy window keeps its title and buttons in view.
 - Dashboard: the Database page shows the server, its state and its buttons in one row and lists the databases first. Remote access is folded away, the buttons of a Docker container have names, and the SQL Explorer works on phones.

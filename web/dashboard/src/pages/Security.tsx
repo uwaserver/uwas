@@ -162,8 +162,8 @@ export default function Security() {
   };
 
   const Badge = ({ ok, label }: { ok: boolean; label: string }) => (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />{label}
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-muted-foreground'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />{label}
     </span>
   );
 
@@ -181,10 +181,10 @@ export default function Security() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 rounded-lg bg-background p-1">
+      <div className="flex border-b border-border">
         {(['monitor', 'domains'] as Tab[]).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition ${tab === t ? 'bg-card text-foreground shadow' : 'text-muted-foreground hover:text-card-foreground'}`}>
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${tab === t ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t === 'monitor' ? 'Threat Monitor' : `Per-Domain Rules (${domains.length})`}
           </button>
         ))}
@@ -194,7 +194,7 @@ export default function Security() {
       {tab === 'monitor' && (<>
         {/* Stats cards */}
         {stats && (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {([
               { label: 'Total Blocked', value: stats.total_blocked, icon: Shield, color: 'text-red-400' },
               { label: 'WAF Blocked', value: stats.waf_blocked, icon: ShieldAlert, color: 'text-red-400' },
@@ -203,8 +203,8 @@ export default function Security() {
               { label: 'Hotlinks Blocked', value: stats.hotlink_blocked, icon: Link2Off, color: 'text-purple-400' },
             ] as const).map(card => (
               <div key={card.label} className="rounded-lg border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2"><card.icon size={14} className={card.color} />{card.label}</div>
-                <p className={`text-xl font-bold sm:text-2xl ${card.color}`}>{card.value.toLocaleString()}</p>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2"><card.icon size={14} className={card.color} />{card.label}</div>
+                <p className="text-xl font-semibold tracking-tight text-foreground">{card.value.toLocaleString()}</p>
               </div>
             ))}
           </div>
@@ -224,7 +224,7 @@ export default function Security() {
                 <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                 <div>
                   <p className="text-xs font-medium text-card-foreground">{p.name}</p>
-                  <p className="text-[10px] text-muted-foreground">{p.detail}</p>
+                  <p className="text-xs text-muted-foreground">{p.detail}</p>
                 </div>
               </div>
             ))}
@@ -233,7 +233,7 @@ export default function Security() {
 
         {/* Recent blocked requests */}
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">Recent Blocked Requests ({blocked.length})</h2>
+          <h2 className="mb-3 text-base font-semibold text-foreground">Recent Blocked Requests ({blocked.length})</h2>
           {loading ? (
             <div className="text-center text-sm text-muted-foreground py-8">Loading...</div>
           ) : loadError && blocked.length === 0 ? (
@@ -247,25 +247,25 @@ export default function Security() {
               <p className="text-sm text-muted-foreground mt-1">All traffic is clean.</p>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div className="overflow-x-auto rounded-lg border border-border bg-card">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-card/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                    <th className="px-4 py-3">Time</th><th className="px-4 py-3">IP</th><th className="px-4 py-3">Path</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3">User Agent</th>
+                  <tr className="border-b border-border text-left text-sm text-muted-foreground">
+                    <th className="px-4 py-3 font-medium">Time</th><th className="px-4 py-3 font-medium">IP</th><th className="px-4 py-3 font-medium">Path</th><th className="px-4 py-3 font-medium">Reason</th><th className="px-4 py-3 font-medium">User Agent</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {blocked.slice(0, 100).map((b, i) => (
-                    <tr key={i} className="bg-background hover:bg-card/50">
+                    <tr key={i} className="hover:bg-accent/30">
                       <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{timeAgo(b.time)}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-card-foreground">{b.ip}</td>
                       <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground max-w-[200px] truncate" title={b.path}>{b.path}</td>
                       <td className="px-4 py-2.5">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${reasonColors[b.reason] || 'bg-slate-500/15 text-muted-foreground'}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${reasonColors[b.reason] || 'bg-slate-500/15 text-muted-foreground'}`}>
                           {reasonLabels[b.reason] || b.reason}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-[10px] text-muted-foreground max-w-[250px] truncate" title={b.ua}>{b.ua || '-'}</td>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground max-w-[250px] truncate" title={b.ua}>{b.ua || '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -287,12 +287,12 @@ export default function Security() {
             {domains.map(d => (
               <div key={d.host} className="rounded-lg border border-border bg-card overflow-hidden">
                 {/* Domain header */}
-                <div className="flex items-center justify-between px-5 py-3.5 cursor-pointer hover:bg-accent/30" onClick={() => openDomain(d.host)}>
+                <button type="button" aria-expanded={expanded === d.host} className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-accent/30" onClick={() => openDomain(d.host)}>
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400"><Shield size={14} /></div>
                     <div>
                       <p className="text-sm font-medium text-foreground">{d.host}</p>
-                      <p className="text-[10px] text-muted-foreground">{d.type}</p>
+                      <p className="text-xs text-muted-foreground">{d.type}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -302,7 +302,7 @@ export default function Security() {
                     </>)}
                     {expanded === d.host ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
                   </div>
-                </div>
+                </button>
 
                 {expanded === d.host && !detail && detailError && (
                   <div className="border-t border-border p-5">
@@ -325,10 +325,10 @@ export default function Security() {
                       <div className="flex items-center justify-between rounded-lg bg-background px-4 py-3">
                         <div>
                           <p className="text-sm font-medium text-card-foreground">WAF (Web Application Firewall)</p>
-                          <p className="text-[10px] text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
+                          <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
                         </div>
-                        <button onClick={() => setWafEnabled(!wafEnabled)}
-                          className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                        <button role="switch" aria-checked={wafEnabled} aria-label="WAF" onClick={() => setWafEnabled(!wafEnabled)}
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -339,20 +339,20 @@ export default function Security() {
                           <div className="flex items-center justify-between mb-2">
                             <div>
                               <p className="text-sm font-medium text-card-foreground">WAF Bypass Paths</p>
-                              <p className="text-[10px] text-muted-foreground">Skip WAF for these path prefixes (API webhooks, etc.)</p>
+                              <p className="text-xs text-muted-foreground">Skip WAF for these path prefixes (API webhooks, etc.)</p>
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-1.5 mb-2">
                             {wafBypassPaths.map((p, i) => (
-                              <span key={i} className="inline-flex items-center gap-1 rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-200">
+                              <span key={i} className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 font-mono text-xs text-card-foreground">
                                 {p}
-                                <button onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-400"><Trash2 size={10} /></button>
+                                <button onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-400"><Trash2 size={10} /></button>
                               </span>
                             ))}
                           </div>
                           <div className="flex gap-2">
                             <input value={newBypassPath} onChange={e => setNewBypassPath(e.target.value)}
-                              placeholder="/api/webhooks/" className="flex-1 rounded bg-slate-800 px-2 py-1 text-xs border border-border text-foreground" />
+                              placeholder="/api/webhooks/" className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 font-mono text-sm text-foreground outline-none" />
                             <button onClick={() => { if (newBypassPath) { setWafBypassPaths([...wafBypassPaths, newBypassPath]); setNewBypassPath(''); } }}
                               className="flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-500"><Plus size={10} /> Add</button>
                           </div>
@@ -363,10 +363,10 @@ export default function Security() {
                       <div className="flex items-center justify-between rounded-lg bg-background px-4 py-3">
                         <div>
                           <p className="text-sm font-medium text-card-foreground">Hotlink Protection</p>
-                          <p className="text-[10px] text-muted-foreground">Block direct linking to images/files</p>
+                          <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
                         </div>
-                        <button onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                          className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                        <button role="switch" aria-checked={hotlinkEnabled} aria-label="Hotlink Protection" onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -375,14 +375,14 @@ export default function Security() {
                     {/* Rate Limiting */}
                     <div className="rounded-lg bg-background px-4 py-3">
                       <p className="text-sm font-medium text-card-foreground mb-2">Rate Limiting</p>
-                      <div className="flex items-center gap-3">
-                        <div className="flex-1">
-                          <label className="text-[10px] text-muted-foreground">Requests</label>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="text-xs text-muted-foreground">Requests</label>
                           <input type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none" placeholder="0 = disabled" />
                         </div>
-                        <div className="flex-1">
-                          <label className="text-[10px] text-muted-foreground">Window</label>
+                        <div>
+                          <label className="text-xs text-muted-foreground">Window</label>
                           <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none">
                             {WINDOW_OPTIONS.map(({ value, seconds }) => (
@@ -393,8 +393,8 @@ export default function Security() {
                             )}
                           </select>
                         </div>
-                        <div className="flex-1">
-                          <label className="text-[10px] text-muted-foreground">Key by</label>
+                        <div>
+                          <label className="text-xs text-muted-foreground">Key by</label>
                           <select value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
                             className="w-full rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none">
                             <option value="ip">Client IP</option>
@@ -406,7 +406,7 @@ export default function Security() {
                           </select>
                         </div>
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-1">{rateLimitReqs > 0 ? `Max ${rateLimitReqs} requests per ${rateLimitWindow} per ${rateLimitBy === 'ip' ? 'IP' : rateLimitBy}` : 'Disabled (0 = no limit)'}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{rateLimitReqs > 0 ? `Max ${rateLimitReqs} requests per ${rateLimitWindow} per ${rateLimitBy === 'ip' ? 'IP' : rateLimitBy}` : 'Disabled (0 = no limit)'}</p>
                     </div>
 
                     {/* Blocked Paths */}
@@ -422,9 +422,9 @@ export default function Security() {
                       </div>
                       <div className="flex gap-2">
                         <input value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env, .git, wp-config.php"
-                          className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
-                        <button onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
-                          className="rounded bg-red-600 px-2 py-1.5 text-xs text-white hover:bg-red-700"><Plus size={12} /></button>
+                          className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
+                        <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
+                          className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
                       </div>
                     </div>
 
@@ -442,9 +442,9 @@ export default function Security() {
                         </div>
                         <div className="flex gap-2">
                           <input value={newWhitelistIP} onChange={e => setNewWhitelistIP(e.target.value)} placeholder="192.168.1.0/24"
-                            className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
-                          <button onClick={() => { if (newWhitelistIP.trim()) { setIpWhitelist([...ipWhitelist, newWhitelistIP.trim()]); setNewWhitelistIP(''); } }}
-                            className="rounded bg-emerald-600 px-2 py-1.5 text-xs text-white hover:bg-emerald-700"><Plus size={12} /></button>
+                            className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
+                          <button aria-label="Add whitelist address" onClick={() => { if (newWhitelistIP.trim()) { setIpWhitelist([...ipWhitelist, newWhitelistIP.trim()]); setNewWhitelistIP(''); } }}
+                            className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
                         </div>
                       </div>
 
@@ -461,9 +461,9 @@ export default function Security() {
                         </div>
                         <div className="flex gap-2">
                           <input value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8"
-                            className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
-                          <button onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
-                            className="rounded bg-red-600 px-2 py-1.5 text-xs text-white hover:bg-red-700"><Plus size={12} /></button>
+                            className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
+                          <button aria-label="Add blacklist address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
+                            className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
                         </div>
                       </div>
                     </div>

@@ -168,10 +168,10 @@ export default function Migration() {
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-3">
               <h3 className="text-sm font-semibold text-emerald-400">Import Complete</h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
-                <div className="rounded-md bg-background p-3"><p className="text-lg font-bold text-foreground">{(cpResult.domains ?? []).length}</p><p className="text-[10px] text-muted-foreground">Domains</p></div>
-                <div className="rounded-md bg-background p-3"><p className="text-lg font-bold text-foreground">{(cpResult.databases ?? []).length}</p><p className="text-[10px] text-muted-foreground">Databases</p></div>
-                <div className="rounded-md bg-background p-3"><p className="text-lg font-bold text-foreground">{cpResult.ssl_certs}</p><p className="text-[10px] text-muted-foreground">SSL Certs</p></div>
-                <div className="rounded-md bg-background p-3"><p className="text-lg font-bold text-foreground">{(cpResult.files_count ?? 0).toLocaleString()}</p><p className="text-[10px] text-muted-foreground">Files</p></div>
+                <div className="rounded-md bg-background p-3"><p className="text-xl font-semibold tracking-tight text-foreground">{(cpResult.domains ?? []).length}</p><p className="text-xs text-muted-foreground">Domains</p></div>
+                <div className="rounded-md bg-background p-3"><p className="text-xl font-semibold tracking-tight text-foreground">{(cpResult.databases ?? []).length}</p><p className="text-xs text-muted-foreground">Databases</p></div>
+                <div className="rounded-md bg-background p-3"><p className="text-xl font-semibold tracking-tight text-foreground">{cpResult.ssl_certs}</p><p className="text-xs text-muted-foreground">SSL Certs</p></div>
+                <div className="rounded-md bg-background p-3"><p className="text-xl font-semibold tracking-tight text-foreground">{(cpResult.files_count ?? 0).toLocaleString()}</p><p className="text-xs text-muted-foreground">Files</p></div>
               </div>
               {(cpResult.domains_added ?? []).length > 0 && (
                 <div>
@@ -188,10 +188,10 @@ export default function Migration() {
                     <div key={db.name} className="flex items-center gap-2 text-xs text-card-foreground">
                       <Database size={11} /> {db.name} ({db.size_mb.toFixed(1)} MB)
                       {db.imported
-                        ? <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">imported</span>
+                        ? <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-400">imported</span>
                         : cpRequestedDB
-                          ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">not imported, see warnings</span>
-                          : <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">not imported</span>}
+                          ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">not imported, see warnings</span>
+                          : <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">not imported</span>}
                     </div>
                   ))}
                 </div>
@@ -199,7 +199,7 @@ export default function Migration() {
               {(cpResult.errors ?? []).length > 0 && (
                 <div>
                   <p className="text-xs font-medium text-amber-400 mb-1">Warnings ({(cpResult.errors ?? []).length}):</p>
-                  <pre className="max-h-32 overflow-auto rounded bg-background p-2 text-[10px] text-amber-400">
+                  <pre className="max-h-32 overflow-auto rounded bg-background p-2 text-xs text-amber-400">
                     {(cpResult.errors ?? []).join('\n')}
                   </pre>
                 </div>
@@ -229,7 +229,7 @@ export default function Migration() {
           {/* Step 1: SSH Connection */}
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-center gap-2 mb-4">
-              <Server size={16} className="text-blue-400" />
+              <Server size={16} className="text-muted-foreground" />
               <h2 className="text-sm font-semibold text-foreground">1. Remote Server</h2>
             </div>
 
@@ -302,7 +302,7 @@ export default function Migration() {
           {/* Step 2: Target */}
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-center gap-2 mb-4">
-              <FolderOpen size={16} className="text-emerald-400" />
+              <FolderOpen size={16} className="text-muted-foreground" />
               <h2 className="text-sm font-semibold text-foreground">2. Target Domain</h2>
             </div>
 
@@ -334,7 +334,7 @@ export default function Migration() {
           {/* Step 3: Database (optional) */}
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-center gap-2 mb-1">
-              <Database size={16} className="text-amber-400" />
+              <Database size={16} className="text-muted-foreground" />
               <h2 className="text-sm font-semibold text-foreground">3. Remote Database</h2>
             </div>
             <p className="text-xs text-muted-foreground mb-4">Leave empty to use the settings in the site's wp-config.php (WordPress). Fill in for other sites with a database.</p>
