@@ -11,6 +11,8 @@
   --color-muted: #1e293b;
   --color-muted-foreground: #94a3b8;
   --color-accent: #334155;
+  --color-sidebar: #131c31;
+  --color-sidebar-foreground: #a9b6ca;
   --color-accent-foreground: #e2e8f0;
   --color-destructive: #ef4444;
   --color-success: #10b981;
@@ -18,6 +20,15 @@
   --radius-lg: 0.5rem;
   --radius-md: 0.375rem;
   --radius-sm: 0.25rem;
+}
+
+/* Width of the desktop sidebar. Everything that lines up with it (stats bar,
+   debug log) reads this variable; the sidebar switches the class. */
+:root {
+  --sidebar-width: 16rem;
+}
+:root.sidebar-rail {
+  --sidebar-width: 4rem;
 }
 
 /* Light theme overrides */
@@ -30,6 +41,8 @@
   --color-muted: #f1f5f9;
   --color-muted-foreground: #64748b;
   --color-accent: #e2e8f0;
+  --color-sidebar: #f1f5f9;
+  --color-sidebar-foreground: #475569;
   --color-accent-foreground: #0f172a;
 }
 

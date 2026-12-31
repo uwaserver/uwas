@@ -667,6 +667,8 @@ UWAS includes a 42-page React 19 dashboard at `/_uwas/dashboard/` with dark/ligh
 
 **Not in the sidebar:** Domain Detail, Login
 
+`Ctrl+K` (`⌘K`) searches all pages and sites. The sidebar can be collapsed to icons.
+
 **Auth:** Login (with 2FA/TOTP support)
 
 ## Comparison

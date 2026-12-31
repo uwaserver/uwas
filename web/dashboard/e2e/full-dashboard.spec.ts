@@ -110,6 +110,19 @@ test.describe('Dashboard - All Pages', () => {
     }
   });
 
+  test('sidebar search opens a page and the icon rail opens a group', async ({ page }) => {
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('ssl');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/certificates/, { timeout: 5000 });
+
+    await page.getByRole('button', { name: 'Collapse menu' }).click();
+    await page.getByRole('button', { name: 'Performance', exact: true }).click();
+    await page.getByRole('link', { name: 'Logs', exact: true }).click();
+    await page.waitForURL(/\/logs/, { timeout: 5000 });
+    await expect(page.getByRole('button', { name: 'Expand menu' })).toBeVisible();
+  });
+
   // --- Logout ---
   test('logout button works', async ({ page }) => {
     await page.click('text=Logout');

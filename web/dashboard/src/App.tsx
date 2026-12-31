@@ -103,9 +103,9 @@ function RequireAuth() {
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
-      <div className="flex flex-col flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <SystemStatsBar />
-        <main className="flex-1 overflow-y-auto p-4 pt-12 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 pt-16 sm:p-6 sm:pt-16 lg:p-8 lg:pt-14">
           <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>

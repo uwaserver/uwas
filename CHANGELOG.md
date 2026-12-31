@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard: quick search in the left menu (`Ctrl+K` or `⌘K`) opens any page or site by name, also by related words such as `ssl` or `mysql`.
+- Dashboard: the left menu can be collapsed to icons, whose pages open in a panel beside them. The choice is remembered. Windows between 1024 and 1279 pixels wide start with the icons.
+
+### Changed
+
+- Dashboard: redesigned left menu, with the same groups and pages. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
+
+### Fixed
+
+- Dashboard: on phones the statistics bar no longer covers the menu button or wraps its text, and page titles no longer touch that bar.
+- Dashboard: the closed menu on phones can no longer be reached with the keyboard.
+
 ## [0.11.52] - 2026-12-31
 
 ### Changed

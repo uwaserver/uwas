@@ -29,7 +29,8 @@ function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export default function DebugLogDrawer() {
+/** compact: a single icon for the sidebar's icon rail; the switch moves into the panel. */
+export default function DebugLogDrawer({ compact = false }: { compact?: boolean }) {
   const snapshot = useSyncExternalStore(subscribeDebugLog, getDebugLogSnapshot, getDebugLogSnapshot);
   const [open, setOpen] = useState(false);
   // Clipboard feedback: copyText resolves false on total failure — silence
@@ -96,39 +97,55 @@ export default function DebugLogDrawer() {
     setCopyState(ok ? 'ok' : 'failed');
   };
 
+  const captureSwitch = (
+    <button
+      type="button"
+      onClick={() => setDebugLogEnabled(!snapshot.enabled)}
+      className={`relative min-h-0! h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+      title="Toggle debug log"
+      aria-label="Toggle debug log"
+    >
+      <span
+        className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+          snapshot.enabled ? 'translate-x-4' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+
   return (
     <>
       {/* Lives in the sidebar footer, beside the theme toggle and logout.
           It used to float at right-3 top-3, on top of the fixed system stats
           bar, covering the version number at that bar's right end on every
           page. A control that is always present belongs in the chrome. */}
-      <div className="flex items-center gap-2 rounded-md px-3 py-2">
+      {compact ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          className="flex h-10 w-10 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          aria-label="Open debug log"
           title="Open debug log"
         >
-          <Bug size={18} className={snapshot.enabled ? 'text-emerald-400' : ''} />
-          <span className="truncate">Debug log</span>
-          <span className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
-            {entries.length}
-          </span>
+          <Bug size={18} className={snapshot.enabled ? 'text-emerald-500' : ''} />
         </button>
-        <button
-          type="button"
-          onClick={() => setDebugLogEnabled(!snapshot.enabled)}
-          className={`relative h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-emerald-500' : 'bg-muted'}`}
-          title="Toggle debug log"
-          aria-label="Toggle debug log"
-        >
-          <span
-            className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-              snapshot.enabled ? 'translate-x-4' : 'translate-x-0'
-            }`}
-          />
-        </button>
-      </div>
+      ) : (
+        <div className="flex min-h-11 items-center gap-2 px-3 lg:min-h-9">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-sidebar-foreground transition-colors hover:text-foreground"
+            title="Open debug log"
+          >
+            <Bug size={15} className={`shrink-0 ${snapshot.enabled ? 'text-emerald-500' : ''}`} />
+            <span className="truncate">Debug log</span>
+            <span className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+              {entries.length}
+            </span>
+          </button>
+          {captureSwitch}
+        </div>
+      )}
 
       {/* Portalled to <body> on purpose. The sidebar <aside> carries
           transition-transform and a translate-x utility, and a transformed
@@ -138,11 +155,11 @@ export default function DebugLogDrawer() {
           narrow column. A portal escapes the transform entirely.
 
           Docked to the content area rather than overlaid: left-0 on mobile,
-          where the sidebar is off-canvas, and lg:left-60 on desktop so it
+          where the sidebar is off-canvas, and the sidebar width on desktop so it
           lines up with the wide column. No dimming backdrop either — a debug
           log is for watching while you use the app, not a modal. */}
       {open && createPortal(
-        <div className="fixed bottom-0 left-0 right-0 z-40 lg:left-60">
+        <div className="fixed bottom-0 left-0 right-0 z-40 lg:left-(--sidebar-width)">
           <div className="w-full border-t border-border bg-card shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
               <div className="min-w-0">
@@ -152,6 +169,7 @@ export default function DebugLogDrawer() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {compact && captureSwitch}
                 <button
                   type="button"
                   onClick={copyLogs}

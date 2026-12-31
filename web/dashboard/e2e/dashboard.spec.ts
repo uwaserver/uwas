@@ -14,7 +14,7 @@ async function login(page: import('@playwright/test').Page) {
 
 async function openNav(page: import('@playwright/test').Page, group: string, label: string, url: RegExp) {
   await page.getByRole('button', { name: group }).click();
-  await page.getByRole('link', { name: label }).click();
+  await page.getByRole('link', { name: label, exact: true }).click();
   await page.waitForURL(url, { timeout: 5000 });
 }
 

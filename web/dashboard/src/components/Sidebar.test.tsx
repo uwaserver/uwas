@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import Sidebar from './Sidebar';
+import { setSidebarCollapsed } from '@/lib/sidebarMode';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -16,6 +17,7 @@ vi.mock('@/lib/api', () => ({
   fetchBranding: () => mockFetchBranding(),
   fetchFeatures: () => mockFetchFeatures(),
   logout: () => mockLogout(),
+  fetchDomains: () => Promise.resolve([{ host: 'shop.example.org' }]),
 }));
 
 vi.mock('@/hooks/useTheme', () => ({
@@ -23,6 +25,10 @@ vi.mock('@/hooks/useTheme', () => ({
 }));
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+function Where() {
+  return <span data-testid="path">{useLocation().pathname}</span>;
+}
 
 async function renderSidebar(
   overrides?: {
@@ -42,6 +48,7 @@ async function renderSidebar(
     result = render(
       <MemoryRouter initialEntries={initialEntries}>
         <Sidebar />
+        <Where />
       </MemoryRouter>,
     );
   });
@@ -53,6 +60,11 @@ function expandGroup(label: string) {
   const btn = screen.getByText(label);
   fireEvent.click(btn);
 }
+
+beforeEach(() => {
+  act(() => setSidebarCollapsed(false));
+  localStorage.clear();
+});
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
@@ -140,7 +152,7 @@ describe('Sidebar', () => {
     expect(img).toHaveAttribute('src', '/custom-logo.svg');
   });
 
-  it('dims a nav item when its feature is disabled', async () => {
+  it('marks a nav item when its feature is disabled', async () => {
     await renderSidebar({
       features: { apps: { enabled: false, reason: 'license limit' } },
     });
@@ -150,8 +162,10 @@ describe('Sidebar', () => {
     });
 
     const appsLink = screen.getByText('Applications').closest('a');
-    expect(appsLink?.className).toContain('opacity-50');
-    expect(screen.getByText('off')).toBeInTheDocument();
+    expect(appsLink).toHaveTextContent('off');
+    expect(appsLink).toHaveAttribute('title', expect.stringContaining('license limit'));
+    // The page can still be opened, so its name stays fully readable.
+    expect(appsLink?.className).not.toContain('opacity');
   });
 
   it('renders theme toggle and logout buttons', async () => {
@@ -270,5 +284,94 @@ describe('debug log control', () => {
     for (let el = toggle as HTMLElement | null; el && el !== aside; el = el.parentElement) {
       expect(el.className).not.toMatch(/\bfixed\b/);
     }
+  });
+});
+
+describe('menu state', () => {
+  const current = () => screen.getAllByRole('link').filter(l => l.getAttribute('aria-current') === 'page').map(l => l.textContent);
+  const group = (name: string) => screen.getByRole('button', { name });
+
+  it('marks only the page itself, not one whose address starts the same', async () => {
+    await renderSidebar({}, ['/php-config']);
+    expect(current()).toEqual(['PHP Config']);
+  });
+
+  it('marks Domains on a domain detail page', async () => {
+    await renderSidebar({}, ['/domains/example.com']);
+    expect(current()).toEqual(['Domains']);
+  });
+
+  it('remembers the groups the operator opened and closed', async () => {
+    const first = await renderSidebar();
+    expandGroup('Sites');
+    expandGroup('Server');
+    expandGroup('Sites');
+    first.unmount();
+
+    await renderSidebar();
+    expect(group('Server')).toHaveAttribute('aria-expanded', 'true');
+    expect(group('Sites')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('starts closed when the remembered groups are damaged', async () => {
+    localStorage.setItem('uwas-sidebar-groups', '{not json');
+    await renderSidebar();
+    expect(group('Sites')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('collapses to icons that still reach every page', async () => {
+    await renderSidebar();
+    fireEvent.click(screen.getByLabelText('Collapse menu'));
+    expect(document.documentElement).toHaveClass('sidebar-rail');
+    expect(localStorage.getItem('uwas-sidebar-collapsed')).toBe('1');
+
+    fireEvent.click(group('System'));
+    expect(screen.getByText('Setup Wizard').closest('a')).toHaveFocus(); // opened from the keyboard
+    fireEvent.click(screen.getByText('About'));
+    expect(screen.getByTestId('path')).toHaveTextContent('/about');
+    expect(screen.queryByText('About')).not.toBeInTheDocument();
+  });
+});
+
+describe('quick search', () => {
+  it('opens with Ctrl+K and goes to the page a keyword names', async () => {
+    await renderSidebar();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    const input = screen.getByRole('combobox');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'ssl' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByTestId('path')).toHaveTextContent('/certificates');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // The group of the page opens too.
+    expect(screen.getByText('Certificates')).toBeInTheDocument();
+  });
+
+  it('finds a configured site', async () => {
+    await renderSidebar();
+    await act(async () => { fireEvent.click(screen.getByLabelText('Quick search')); });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'shop' } });
+    fireEvent.click(screen.getByText('shop.example.org'));
+    expect(screen.getByTestId('path')).toHaveTextContent('/domains/shop.example.org');
+  });
+
+  it('leaves Ctrl+K to a text field such as the terminal', async () => {
+    await renderSidebar();
+    const field = document.body.appendChild(document.createElement('textarea'));
+    fireEvent.keyDown(field, { key: 'k', ctrlKey: true });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    field.remove();
+  });
+
+  it('says so when nothing matches, and Escape closes it', async () => {
+    await renderSidebar();
+    await act(async () => { fireEvent.click(screen.getByLabelText('Quick search')); });
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'zzz' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing matches');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
   });
 });

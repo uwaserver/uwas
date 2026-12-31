@@ -19,7 +19,7 @@ export default function SystemStatsBar() {
     : null;
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex items-center gap-4 border-b border-border bg-background/95 backdrop-blur px-4 py-1.5 text-xs lg:left-60 lg:pl-4">
+    <div className="fixed top-0 left-0 right-0 z-30 flex h-11 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-border bg-background/95 backdrop-blur pl-14 pr-4 text-xs *:shrink-0 sm:gap-4 lg:left-(--sidebar-width) lg:h-8 lg:pl-4">
       {/* CPU */}
       <div className="flex items-center gap-1.5 text-muted-foreground" title={`Load: ${sys.load_1m || '?'} (1m), ${sys.load_5m || '?'} (5m)`}>
         <Cpu size={12} />
@@ -63,16 +63,16 @@ export default function SystemStatsBar() {
         </span>
       </div>
 
-      <div className="h-3 w-px bg-border" />
+      <div className="h-3 w-px bg-border max-sm:hidden" />
 
       {/* Uptime */}
-      <div className="flex items-center gap-1.5 text-muted-foreground" title="Uptime">
+      <div className="flex max-sm:hidden items-center gap-1.5 text-muted-foreground" title="Uptime">
         <Activity size={12} />
         <span className="font-mono text-foreground">{sys.uptime || '--'}</span>
       </div>
 
       {/* Version - right aligned */}
-      <div className="ml-auto text-muted-foreground">
+      <div className="ml-auto text-muted-foreground max-sm:hidden">
         <span className="font-mono">{sys.version || ''}</span>
       </div>
     </div>
