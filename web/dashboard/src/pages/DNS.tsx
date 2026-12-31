@@ -45,7 +45,7 @@ function RecordSection({
   if (!records || records.length === 0) return null;
   return (
     <div>
-      <h4 className="mb-1.5 text-xs font-medium uppercase text-muted-foreground">{label}</h4>
+      <h4 className="mb-1.5 text-xs font-medium text-muted-foreground">{label}</h4>
       <div className="space-y-1">
         {records.map((r, i) => (
           <div
@@ -313,14 +313,14 @@ export default function DNS() {
       </div>
 
       {/* Domain Selector */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Search size={18} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Check Domain DNS</h2>
+          <Search size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Check Domain DNS</h2>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
               Domain
             </label>
             {domainsLoading ? (
@@ -347,7 +347,7 @@ export default function DNS() {
           <button
             onClick={handleCheck}
             disabled={loading || !selectedDomain}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
           >
             {loading ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -369,20 +369,20 @@ export default function DNS() {
         <>
           {/* Points Here Badge */}
           <div
-            className={`flex items-center gap-3 rounded-lg border p-5 shadow-md ${
+            className={`flex items-center gap-3 rounded-lg border p-5 ${
               result.points_here
                 ? 'border-emerald-500/30 bg-emerald-500/10'
                 : 'border-red-500/30 bg-red-500/10'
             }`}
           >
             {result.points_here ? (
-              <CheckCircle size={32} className="shrink-0 text-emerald-400" />
+              <CheckCircle size={24} className="shrink-0 text-emerald-400" />
             ) : (
-              <XCircle size={32} className="shrink-0 text-red-400" />
+              <XCircle size={24} className="shrink-0 text-red-400" />
             )}
             <div>
               <h3
-                className={`text-lg font-bold ${
+                className={`text-base font-semibold ${
                   result.points_here ? 'text-emerald-400' : 'text-red-400'
                 }`}
               >
@@ -407,7 +407,7 @@ export default function DNS() {
           )}
 
           {/* Server IPs */}
-          <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+          <div className="rounded-lg border border-border bg-card p-5">
             <div className="mb-3 flex items-center gap-2">
               <Server size={16} className="text-muted-foreground" />
               <h3 className="text-sm font-semibold text-card-foreground">Server IP Addresses</h3>
@@ -429,9 +429,9 @@ export default function DNS() {
           </div>
 
           {/* DNS Records */}
-          <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+          <div className="rounded-lg border border-border bg-card p-5">
             <div className="mb-4 flex items-center gap-2">
-              <Globe size={16} className="text-blue-400" />
+              <Globe size={16} className="text-muted-foreground" />
               <h3 className="text-sm font-semibold text-card-foreground">
                 DNS Records for {result.domain}
               </h3>
@@ -441,7 +441,7 @@ export default function DNS() {
               <RecordSection label="AAAA Records" records={result.aaaa} />
               {result.cname && (
                 <div>
-                  <h4 className="mb-1.5 text-xs font-medium uppercase text-muted-foreground">CNAME</h4>
+                  <h4 className="mb-1.5 text-xs font-medium text-muted-foreground">CNAME</h4>
                   <div className="rounded-md bg-background px-3 py-2 font-mono text-sm text-card-foreground">
                     {result.cname}
                   </div>
@@ -468,7 +468,7 @@ export default function DNS() {
 
           {/* Guidance if not pointing here */}
           {!result.points_here && (
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+            <div className="rounded-lg border border-border bg-card p-5">
               <div className="mb-3 flex items-center gap-2">
                 <AlertTriangle size={16} className="text-amber-400" />
                 <h3 className="text-sm font-semibold text-card-foreground">How to Fix</h3>
@@ -517,11 +517,11 @@ export default function DNS() {
       {/* DNS Records (Cloudflare)                                           */}
       {/* ================================================================== */}
       {selectedDomain && (
-        <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-          <div className="mb-4 flex items-center justify-between">
+        <div className="rounded-lg border border-border bg-card p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Cloud size={18} className="text-orange-400" />
-              <h2 className="text-sm font-semibold text-card-foreground">
+              <Cloud size={16} className="text-muted-foreground" />
+              <h2 className="text-base font-semibold text-foreground">
                 DNS Zone Editor
               </h2>
             </div>
@@ -529,7 +529,7 @@ export default function DNS() {
               <button
                 onClick={handleSyncDNS}
                 disabled={syncLoading || cfNotConfigured}
-                className="flex items-center gap-1.5 rounded-md bg-orange-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-orange-700 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
               >
                 {syncLoading ? (
                   <RefreshCw size={14} className="animate-spin" />
@@ -541,7 +541,7 @@ export default function DNS() {
               <button
                 onClick={handleLoadRecords}
                 disabled={cfLoading}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
               >
                 {cfLoading ? (
                   <RefreshCw size={14} className="animate-spin" />
@@ -598,13 +598,13 @@ export default function DNS() {
             <div className="mb-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border text-xs uppercase text-muted-foreground">
-                    <th className="pb-2 pr-4">Type</th>
-                    <th className="pb-2 pr-4">Name</th>
-                    <th className="pb-2 pr-4">Content</th>
-                    <th className="pb-2 pr-4">TTL</th>
-                    <th className="pb-2 pr-4">Proxied</th>
-                    <th className="pb-2">Actions</th>
+                  <tr className="border-b border-border text-muted-foreground">
+                    <th className="pb-2 pr-4 font-medium">Type</th>
+                    <th className="pb-2 pr-4 font-medium">Name</th>
+                    <th className="pb-2 pr-4 font-medium">Content</th>
+                    <th className="pb-2 pr-4 font-medium">TTL</th>
+                    <th className="pb-2 pr-4 font-medium">Proxied</th>
+                    <th className="pb-2 font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -627,9 +627,9 @@ export default function DNS() {
                             autoFocus
                           />
                         ) : (
-                          <span className="truncate block font-mono text-card-foreground cursor-pointer hover:text-blue-400" title={rec.content} onClick={() => startEdit(rec)}>
+                          <button type="button" className="block max-w-full truncate text-left font-mono text-card-foreground hover:text-blue-400" title={rec.content} onClick={() => startEdit(rec)}>
                             {rec.content}
-                          </span>
+                          </button>
                         )}
                       </td>
                       <td className="py-2.5 pr-4">
@@ -663,7 +663,7 @@ export default function DNS() {
                               {editLoading ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
                               Save
                             </button>
-                            <button onClick={() => setEditId(null)} className="rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
+                            <button onClick={() => setEditId(null)} aria-label="Cancel editing" className="rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
                               <X size={12} />
                             </button>
                           </div>
@@ -719,7 +719,7 @@ export default function DNS() {
                 </button>
               ) : (
                 <div className="rounded-md border border-border bg-background p-4">
-                  <h4 className="mb-3 text-xs font-medium uppercase text-muted-foreground">
+                  <h4 className="mb-3 text-xs font-medium text-muted-foreground">
                     New DNS Record
                   </h4>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -795,7 +795,7 @@ export default function DNS() {
                   )}
 
                   {/* Proxied toggle + action buttons */}
-                  <div className="mt-3 flex items-center justify-between">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                     <label className="flex items-center gap-2 text-sm text-muted-foreground">
                       <input
                         type="checkbox"
@@ -818,7 +818,7 @@ export default function DNS() {
                       <button
                         onClick={handleCreateRecord}
                         disabled={addLoading || !newRec.name || !newRec.content}
-                        className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                        className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
                       >
                         {addLoading ? (
                           <RefreshCw size={12} className="animate-spin" />

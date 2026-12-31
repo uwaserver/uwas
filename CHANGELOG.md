@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dashboard: redesigned left menu. PHP, applications and databases have their own group, Apps & Data; the other pages stay in their groups. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
 - Dashboard: new colours for the dark and the light theme (charcoal and off-white instead of blue-grey), and the Inter and JetBrains Mono fonts, which are part of the panel and need no internet access.
+- Dashboard: the Cloudflare page starts with the connection and, when there is none, the form to connect; the list of Cloudflare addresses moved to the end. Tunnels, zones and the DNS zone editor fit on phones, and on the Backups page only Delete is red.
 - Dashboard: the list of blocked requests on the Security page scrolls sideways on phones; before, the reason was cut off and could not be reached. The rows of the per-domain rules open with the keyboard.
 - Dashboard: on the PHP page, Start All, Stop All and the WordPress setup sit beside the list of domains they act on, and each PHP version has one row of buttons.
 - Dashboard: a WordPress site shows only what wants attention, such as waiting updates, in amber; its row opens with the keyboard and fits on phones. The Software Library lists all software in one grid with its category, and shows Start or Stop according to the state.

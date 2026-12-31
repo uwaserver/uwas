@@ -170,8 +170,8 @@ function ConfirmModal({
 }: ConfirmModalProps) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-foreground">{title}</h3>
           <button onClick={onCancel} className="text-muted-foreground hover:text-foreground">
@@ -467,9 +467,9 @@ export default function Backups() {
         </div>
         <button
           onClick={() => load()}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -498,7 +498,7 @@ export default function Backups() {
       ))}
 
       {/* Section 1: Overview Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card
           icon={<Archive size={20} />}
           label="Total Backups"
@@ -522,18 +522,18 @@ export default function Backups() {
       </div>
 
       {/* Section 2: Create Backup */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Plus size={18} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Create Backup</h2>
+          <Plus size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Create Backup</h2>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           {/* Provider selector */}
           <div>
-            <label className="mb-2 block text-xs font-medium uppercase text-muted-foreground">
+            <label className="mb-2 block text-xs font-medium text-muted-foreground">
               Provider
             </label>
-            <div className="flex gap-1 rounded-lg bg-background p-1">
+            <div className="flex flex-wrap gap-1 rounded-lg bg-background p-1">
               {PROVIDERS.map((p) => (
                 <button
                   key={p.value}
@@ -553,7 +553,7 @@ export default function Backups() {
           <button
             onClick={handleCreate}
             disabled={creating}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
           >
             {creating ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -570,12 +570,12 @@ export default function Backups() {
 
         <div className="mt-5 border-t border-border pt-4">
           <div className="mb-3 flex items-center gap-2">
-            <Globe size={16} className="text-blue-400" />
+            <Globe size={16} className="text-muted-foreground" />
             <h3 className="text-sm font-semibold text-card-foreground">Back up a site</h3>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex-1">
-              <span className="mb-2 block text-xs font-medium uppercase text-muted-foreground">Domain</span>
+              <span className="mb-2 block text-xs font-medium text-muted-foreground">Domain</span>
               <select
                 aria-label="Site to back up"
                 value={siteHost}
@@ -590,7 +590,7 @@ export default function Backups() {
             <button
               onClick={handleSiteBackup}
               disabled={siteBackingUp || !siteHost}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
             >
               {siteBackingUp ? <RefreshCw size={16} className="animate-spin" /> : <Archive size={16} />}
               {siteBackingUp ? 'Backing Up Site...' : 'Back Up Site'}
@@ -606,9 +606,9 @@ export default function Backups() {
       </div>
 
       {/* Section 3: Backup List */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">
+          <h2 className="text-base font-semibold text-foreground">
             Backup List ({backups.length})
           </h2>
         </div>
@@ -618,7 +618,7 @@ export default function Backups() {
               <tr className="border-b border-border text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Name</th>
                 <th className="px-5 py-3 font-medium">Provider</th>
-                <th className="px-5 py-3 font-medium">Size</th>
+                <th className="hidden px-5 py-3 font-medium sm:table-cell">Size</th>
                 <th className="px-5 py-3 font-medium">Created</th>
                 <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
@@ -629,37 +629,38 @@ export default function Backups() {
                   key={`${b.provider}-${b.name}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="px-5 py-3 font-mono text-xs">{b.name}</td>
+                  <td className="break-all px-5 py-3 font-mono text-xs sm:break-normal">{b.name}</td>
                   <td className="px-5 py-3">{providerBadge(b.provider)}</td>
-                  <td className="px-5 py-3 text-muted-foreground">{formatSize(b.size)}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground sm:table-cell">{formatSize(b.size)}</td>
                   <td className="px-5 py-3 text-muted-foreground" title={formatDateTime(b.created)}>
                     {formatRelativeTime(b.created)}
+                    <span className="block text-xs sm:hidden">{formatSize(b.size)}</span>
                   </td>
                   <td className="px-5 py-3">
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-1 sm:gap-2">
                       <button
                         onClick={() => handleDownload(b)}
                         disabled={downloading !== null}
-                        className="flex items-center gap-1 rounded-md bg-blue-600/15 px-2.5 py-1.5 text-xs font-medium text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-50"
+                        className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
                         title="Download this backup"
                       >
-                        {downloading === b.name ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} Download
+                        {downloading === b.name ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} <span className="sr-only sm:not-sr-only">Download</span>
                       </button>
                       {!b.name.startsWith('uwas-domain-') && (
                       <button
                         onClick={() => setRestoreTarget(b)}
-                        className="flex items-center gap-1 rounded-md bg-amber-600/15 px-2.5 py-1.5 text-xs font-medium text-amber-400 transition hover:bg-amber-600/25"
+                        className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent"
                         title="Restore this backup"
                       >
-                        <RotateCcw size={12} /> Restore
+                        <RotateCcw size={12} /> <span className="sr-only sm:not-sr-only">Restore</span>
                       </button>
                       )}
                       <button
                         onClick={() => setDeleteTarget(b)}
-                        className="flex items-center gap-1 rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/25"
+                        className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                         title="Delete this backup"
                       >
-                        <Trash2 size={12} /> Delete
+                        <Trash2 size={12} /> <span className="sr-only sm:not-sr-only">Delete</span>
                       </button>
                     </div>
                   </td>
@@ -679,21 +680,24 @@ export default function Backups() {
       </div>
 
       {/* Section 4: Auto-Backup Schedule */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Calendar size={18} className="text-purple-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Auto-Backup Schedule</h2>
+          <Calendar size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Auto-Backup Schedule</h2>
         </div>
 
         <div className="space-y-5">
           {/* Enabled toggle */}
           <div className="flex items-center gap-3">
             <button
+              role="switch"
+              aria-checked={scheduleForm.enabled}
+              aria-label="Auto-backup"
               onClick={() =>
                 setScheduleForm((prev) => ({ ...prev, enabled: !prev.enabled }))
               }
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${
-                scheduleForm.enabled ? 'bg-blue-600' : 'bg-accent'
+                scheduleForm.enabled ? 'bg-blue-600' : 'bg-muted-foreground/50'
               }`}
             >
               <span
@@ -718,7 +722,7 @@ export default function Backups() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Interval */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Interval
                 </label>
                 <select
@@ -759,7 +763,7 @@ export default function Backups() {
 
               {/* Keep last N */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Keep Last N Backups
                 </label>
                 <input
@@ -780,7 +784,7 @@ export default function Backups() {
               {/* Last backup — the server knows only runs since it started, so
                   fall back to the newest archive in the list (#163). */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Last Backup
                 </label>
                 <p className="py-2 text-sm text-card-foreground">
@@ -792,7 +796,7 @@ export default function Backups() {
 
               {/* Next backup */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Next Backup
                 </label>
                 <p className="py-2 text-sm text-card-foreground">
@@ -807,7 +811,7 @@ export default function Backups() {
             <button
               onClick={handleSaveSchedule}
               disabled={savingSchedule}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
             >
               {savingSchedule && <RefreshCw size={14} className="animate-spin" />}
               {savingSchedule ? 'Saving...' : 'Save Schedule'}
