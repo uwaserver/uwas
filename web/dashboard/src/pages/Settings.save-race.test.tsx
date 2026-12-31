@@ -44,17 +44,17 @@ describe('F73085 Settings: a change made while a save is running', () => {
   const unsaved = () => !!screen.queryByText('Unsaved changes');
 
   it('control: nothing is left to save when nothing changed meanwhile', async () => {
-    await press(/^Save$/);
+    await press(/^Save Settings$/);
     await done();
     expect(unsaved()).toBe(false);
   });
 
   it.each([['another field', ':443', ':8443', 'global.https_listen'], ['the same field', ':81', ':82', 'global.http_listen']])('%s stays unsaved', async (_, from, to, key) => {
-    await press(/^Save$/);
+    await press(/^Save Settings$/);
     edit(from, to);
     await done();
     expect(unsaved()).toBe(true);
-    await press(/^Save$/);
+    await press(/^Save Settings$/);
     expect(apiMocks.saveSettings).toHaveBeenLastCalledWith({ [key]: to });
   });
 

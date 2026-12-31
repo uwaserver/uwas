@@ -182,7 +182,7 @@ export default function Packages() {
             <div className="rounded bg-red-500/10 px-3 py-2 text-red-300">{pkg.warning}</div>
           )}
           <p>
-            This will run <code className="rounded bg-background px-1 text-[11px]">apt remove --purge</code> and stop the service. Config files may be removed.
+            This will run <code className="rounded bg-background px-1 text-xs">apt remove --purge</code> and stop the service. Config files may be removed.
           </p>
         </div>
       ),
@@ -224,43 +224,43 @@ export default function Packages() {
 
       {sorted.map(cat => (
         <div key={cat}>
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{cat}</h2>
+          <h2 className="mb-3 text-base font-semibold capitalize text-foreground">{cat}</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {grouped[cat].map(pkg => (
-              <div key={pkg.id} className={`rounded-lg border bg-card p-4 shadow-md ${pkg.installed ? 'border-emerald-500/30' : 'border-border'}`}>
-                <div className="flex items-start justify-between mb-1">
+              <div key={pkg.id} className={`flex flex-col rounded-lg border bg-card p-4 border-border`}>
+                <div className="mb-1 flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Package size={16} className={pkg.installed ? 'text-emerald-400' : 'text-muted-foreground'} />
+                    <Package size={16} className="shrink-0 text-muted-foreground" />
                     <span className="text-sm font-medium text-foreground">{pkg.name}</span>
-                    {pkg.required && <span title="Required by UWAS"><Shield size={12} className="text-blue-400" /></span>}
+                    {pkg.required && <span title="Required by UWAS"><Shield size={14} className="text-muted-foreground" /></span>}
                   </div>
                   {pkg.installed ? (
-                    <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                    <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
                       <Check size={10} /> Installed
                     </span>
                   ) : (
-                    <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] text-muted-foreground">Not installed</span>
+                    <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">Not installed</span>
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">{pkg.description}</p>
-                {pkg.used_by && <p className="mt-0.5 text-[10px] text-blue-400">Used by: {pkg.used_by}</p>}
-                {pkg.version && <p className="mt-0.5 font-mono text-[10px] text-muted-foreground truncate">{pkg.version}</p>}
+                {pkg.used_by && <p className="mt-0.5 text-xs text-muted-foreground">Used by: {pkg.used_by}</p>}
+                {pkg.version && <p className="mt-0.5 font-mono text-xs text-muted-foreground truncate" title={pkg.version}>{pkg.version}</p>}
 
-                <div className="mt-3 flex gap-2">
+                <div className="mt-auto flex items-center justify-end gap-2 pt-3">
                   {!pkg.installed && (
                     <button onClick={() => handleInstall(pkg)} disabled={!!acting}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                      className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
                       {acting === pkg.id ? <><RefreshCw size={12} className="animate-spin" /> {installingLabel(pkg)}</> : <><Download size={12} /> {installLabel(pkg)}</>}
                     </button>
                   )}
                   {pkg.installed && pkg.can_remove && (
                     <button onClick={() => requestRemove(pkg)} disabled={!!acting}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400 hover:bg-red-500/20 disabled:opacity-50">
+                      className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15 disabled:opacity-50">
                       {acting === pkg.id + '-rm' ? <><RefreshCw size={12} className="animate-spin" /> Removing...</> : <><Trash2 size={12} /> Remove</>}
                     </button>
                   )}
                   {pkg.installed && !pkg.can_remove && (
-                    <p className="flex-1 text-center text-[10px] text-muted-foreground py-2">Required — cannot remove</p>
+                    <p className="py-1.5 text-xs text-muted-foreground">Required — cannot remove</p>
                   )}
                 </div>
               </div>

@@ -41,13 +41,13 @@ export default function AdminPinCard() {
   const inputCls = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500';
   return (
     <div className="mt-5 border-t border-border pt-5" data-testid="admin-pin-card">
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         <KeyRound size={14} />
         Admin PIN
         {status.configured ? (
-          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium normal-case text-emerald-400">Set</span>
+          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-xs font-medium text-emerald-400">Set</span>
         ) : (
-          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium normal-case text-amber-400">Not set</span>
+          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-xs font-medium text-amber-400">Not set</span>
         )}
       </h3>
       <p className="mb-3 text-xs text-muted-foreground">

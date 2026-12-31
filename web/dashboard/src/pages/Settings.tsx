@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef } from 'react';
+import { useState, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import AdminPinCard from '@/components/AdminPinCard';
 import {
   RefreshCw,
@@ -11,6 +11,7 @@ import {
   Copy,
   Activity,
   AlertTriangle,
+  Bell,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -429,7 +430,7 @@ export default function Settings() {
           <button
             onClick={applyDefaults}
             disabled={!!loadError} // the empty fields are not known to be empty (F73353)
-            className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-400 transition hover:bg-emerald-500/20 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground transition hover:bg-accent disabled:opacity-50"
           >
             <CheckCircle size={14} />
             Apply Defaults
@@ -437,7 +438,7 @@ export default function Settings() {
           <button
             onClick={handleExport}
             disabled={exporting}
-            className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground transition hover:bg-accent disabled:opacity-50"
           >
             <Download size={14} />
             {exporting ? 'Exporting...' : 'Export'}
@@ -445,7 +446,7 @@ export default function Settings() {
           <button
             onClick={handleReload}
             disabled={reloading}
-            className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground transition hover:bg-accent disabled:opacity-50"
           >
             <RefreshCw size={14} className={reloading ? 'animate-spin' : ''} />
             Reload
@@ -479,57 +480,23 @@ export default function Settings() {
         </div>
       )}
 
-      {/* Dirty indicator + save bar */}
-      {isDirty && (
-        <div className="sticky top-0 z-10 flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-          <div className="flex items-center gap-2 text-sm text-amber-400">
-            <AlertTriangle size={14} />
-            You have unsaved changes
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleDiscard}
-              className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent"
-            >
-              Discard
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Save size={14} />
-              {saving ? 'Saving...' : 'Save'}
-            </button>
-            <button
-              onClick={handleSaveAndReload}
-              disabled={saving || reloading}
-              className="flex items-center gap-2 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={reloading ? 'animate-spin' : ''} />
-              Save &amp; Reload
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Tabs */}
-      <div className="flex gap-1 rounded-lg bg-background p-1">
+      <div className="flex overflow-x-auto border-b border-border">
         {SETTINGS_TABS.map(t => (
           <button key={t.id} onClick={() => setSettingsTab(t.id)}
-            className={`flex-1 rounded-md py-2 text-sm font-medium transition ${settingsTab === t.id ? 'bg-card text-foreground shadow' : 'text-muted-foreground hover:text-card-foreground'}`}>
+            className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition ${settingsTab === t.id ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t.label}
           </button>
         ))}
       </div>
 
       {/* Server Status card */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      {settingsTab === 'general' && <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Activity size={18} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Server Status</h2>
+          <Activity size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Server Status</h2>
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <StatusItem label="Status" value={
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
               health?.status === 'ok'
@@ -545,23 +512,23 @@ export default function Settings() {
           <StatusItem label="Go" value={system?.go_version || '--'} />
           <StatusItem label="OS / Arch" value={system ? `${system.os}/${system.arch}` : '--'} />
           <StatusItem label="Memory" value={system ? formatBytes(system.memory_alloc) : '--'} />
-        </div>
-      </div>
+        </dl>
+      </div>}
 
       {/* Settings sections (filtered by tab) */}
       {SECTIONS.filter(s => SECTION_GROUPS[s.id] === settingsTab).map(section => (
         <div
           key={section.id}
-          className="rounded-lg border border-border bg-card p-5 shadow-md"
+          className="rounded-lg border border-border bg-card p-5"
         >
           <div className="mb-5 flex items-center gap-2">
-            <span className={section.iconColor}>{section.icon}</span>
-            <h2 className="text-sm font-semibold text-card-foreground">{section.title}</h2>
+            <span className="text-muted-foreground">{section.icon}</span>
+            <h2 className="text-base font-semibold text-foreground">{section.title}</h2>
           </div>
           {section.notice && (
             <p
               role="status"
-              className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+              className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-400"
             >
               {section.notice}
             </p>
@@ -569,7 +536,7 @@ export default function Settings() {
           <div className="space-y-4">
             {/* Toggles row */}
             {section.fields.some(f => f.type === 'toggle') && (
-              <div className="flex flex-wrap gap-x-8 gap-y-3 rounded-lg bg-background px-4 py-3">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-3 rounded-lg bg-background px-4 py-3 lg:grid-cols-2">
                 {section.fields.filter(f => f.type === 'toggle').map(field => (
                   <FieldInput
                     key={field.key}
@@ -611,13 +578,13 @@ export default function Settings() {
           {/* Admin: 2FA Section */}
           {section.id === 'admin' && twoFA && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground">
                 <ShieldCheck size={14} />
                 Two-Factor Authentication (TOTP)
                 {twoFA.enabled ? (
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium normal-case text-emerald-400">Enabled</span>
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-xs font-medium text-emerald-400">Enabled</span>
                 ) : (
-                  <span className="rounded bg-slate-500/20 px-1.5 py-0.5 text-[10px] font-medium normal-case text-muted-foreground">Disabled</span>
+                  <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Disabled</span>
                 )}
               </h3>
 
@@ -640,7 +607,7 @@ export default function Settings() {
                     }
                   }}
                   disabled={twoFALoading}
-                  className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                 >
                   {twoFALoading ? 'Setting up...' : 'Enable 2FA'}
                 </button>
@@ -653,12 +620,12 @@ export default function Settings() {
                       Add this secret to your authenticator app (Google Authenticator, Authy, etc.):
                     </p>
                     <div className="flex items-center gap-2">
-                      <code className="flex-1 rounded bg-accent px-3 py-2 text-xs font-mono text-emerald-400 break-all">
+                      <code className="flex-1 rounded bg-accent px-3 py-2 text-xs font-mono text-foreground break-all">
                         {twoFASetup.secret}
                       </code>
                       <button
                         onClick={() => void copyToClipboard(twoFASetup.secret)}
-                        className="rounded bg-accent p-2 text-muted-foreground hover:text-white"
+                        className="rounded bg-accent p-2 text-muted-foreground hover:text-foreground"
                         title="Copy secret"
                       >
                         <Copy size={14} />
@@ -669,7 +636,7 @@ export default function Settings() {
                     </p>
                   </div>
 
-                  <div className="flex items-end gap-3">
+                  <div className="flex flex-wrap items-end gap-3">
                     <div>
                       <label className="mb-1 block text-sm font-medium text-card-foreground">
                         Verify Code
@@ -701,13 +668,13 @@ export default function Settings() {
                         }
                       }}
                       disabled={twoFALoading || twoFACode.length !== 6}
-                      className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                       {twoFALoading ? 'Verifying...' : 'Confirm & Enable'}
                     </button>
                     <button
                       onClick={() => { setTwoFASetup(null); setTwoFACode(''); setTwoFAError(''); }}
-                      className="rounded px-3 py-2 text-sm text-muted-foreground hover:text-white"
+                      className="rounded px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
                     >
                       Cancel
                     </button>
@@ -716,7 +683,7 @@ export default function Settings() {
               )}
 
               {twoFA.enabled && (
-                <div className="flex items-end gap-3">
+                <div className="flex flex-wrap items-end gap-3">
                   <div>
                     <label className="mb-1 block text-sm font-medium text-card-foreground">
                       Current Code (to disable)
@@ -747,7 +714,7 @@ export default function Settings() {
                       }
                     }}
                     disabled={twoFALoading || twoFACode.length !== 6}
-                    className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                   >
                     {twoFALoading ? 'Disabling...' : 'Disable 2FA'}
                   </button>
@@ -759,17 +726,17 @@ export default function Settings() {
           {/* 2FA Recovery Codes */}
           {section.id === 'admin' && twoFA?.enabled && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recovery Codes</h3>
+              <h3 className="mb-3 text-sm font-semibold text-foreground">Recovery Codes</h3>
               <p className="text-xs text-muted-foreground mb-3">Generate one-time recovery codes in case you lose access to your authenticator app.</p>
               {recoveryCodes.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {recoveryCodes.map((code, i) => (
                       <code key={i} className="rounded bg-accent px-2 py-1.5 text-center text-xs font-mono text-foreground">{code}</code>
                     ))}
                   </div>
-                  <p className="text-[10px] text-amber-400">Save these codes securely. Each can only be used once.</p>
-                  <button onClick={() => setRecoveryCodes([])} className="text-[10px] text-muted-foreground hover:text-foreground">Dismiss</button>
+                  <p className="text-xs text-amber-400">Save these codes securely. Each can only be used once.</p>
+                  <button onClick={() => setRecoveryCodes([])} className="text-xs text-muted-foreground hover:text-foreground">Dismiss</button>
                 </div>
               ) : (
                 <button onClick={async () => {
@@ -777,8 +744,8 @@ export default function Settings() {
                     const res = await generateRecoveryCodes();
                     setRecoveryCodes(res.codes);
                   } catch (e) { showStatus(false, (e as Error).message); }
-                }} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-xs font-medium text-card-foreground hover:bg-accent/80">
-                  <ShieldCheck size={12} /> Generate Recovery Codes
+                }} className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                  <ShieldCheck size={14} /> Generate Recovery Codes
                 </button>
               )}
             </div>
@@ -794,8 +761,8 @@ export default function Settings() {
                   await sendNotifyTest();
                   showStatus(true, 'Test notification sent to all configured channels');
                 } catch (e) { showStatus(false, (e as Error).message); }
-              }} className="flex items-center gap-1.5 rounded-md bg-yellow-600 px-3 py-2 text-xs font-medium text-white hover:bg-yellow-700">
-                <AlertTriangle size={12} /> Send Test Notification
+              }} className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+                <Bell size={14} /> Send Test Notification
               </button>
             </div>
           )}
@@ -803,9 +770,9 @@ export default function Settings() {
           {/* ACME: DNS Credentials conditional sub-section */}
           {section.id === 'acme' && formValues['global.acme.dns_provider'] && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-4 text-sm font-semibold text-foreground">
                 DNS Credentials
-                <span className="ml-2 font-normal normal-case text-muted-foreground">
+                <span className="ml-2 font-normal text-muted-foreground">
                   ({formValues['global.acme.dns_provider']})
                 </span>
               </h3>
@@ -832,7 +799,7 @@ export default function Settings() {
           {/* Backup: Provider-specific sub-sections */}
           {section.id === 'backup' && formValues['global.backup.provider'] === 'local' && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-4 text-sm font-semibold text-foreground">
                 Local Storage
               </h3>
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -853,7 +820,7 @@ export default function Settings() {
 
           {section.id === 'backup' && formValues['global.backup.provider'] === 's3' && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-4 text-sm font-semibold text-foreground">
                 S3 Configuration
               </h3>
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -874,7 +841,7 @@ export default function Settings() {
 
           {section.id === 'backup' && formValues['global.backup.provider'] === 'sftp' && (
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="mb-4 text-sm font-semibold text-foreground">
                 SFTP Configuration
               </h3>
               <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -895,18 +862,31 @@ export default function Settings() {
         </div>
       ))}
 
-      {/* Bottom save bar */}
-      <div className="flex items-center justify-end gap-3 rounded-lg border border-border bg-card px-5 py-4 shadow-md">
+      {/* The one save bar; it stays in view while there is something to save */}
+      <div className={`flex flex-wrap items-center justify-end gap-3 rounded-lg border bg-card px-5 py-3 ${
+        isDirty ? 'sticky -bottom-2 z-10 border-amber-500/40 shadow-lg sm:-bottom-4 lg:-bottom-6' : 'border-border'
+      }`}>
         {isDirty && (
-          <span className="mr-auto text-sm text-amber-400">Unsaved changes</span>
+          <>
+            <span className="mr-auto flex items-center gap-2 text-sm text-amber-400">
+              <AlertTriangle size={14} />
+              Unsaved changes
+            </span>
+            <button
+              onClick={handleDiscard}
+              className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              Discard
+            </button>
+          </>
         )}
         <button
-          onClick={handleExport}
-          disabled={exporting}
-          className="flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
+          onClick={handleSaveAndReload}
+          disabled={saving || reloading || !isDirty}
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-card-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Download size={14} />
-          Export YAML
+          <RefreshCw size={14} className={reloading ? 'animate-spin' : ''} />
+          Save &amp; Reload
         </button>
         <button
           onClick={handleSave}
@@ -915,14 +895,6 @@ export default function Settings() {
         >
           <Save size={14} />
           {saving ? 'Saving...' : 'Save Settings'}
-        </button>
-        <button
-          onClick={handleSaveAndReload}
-          disabled={saving || reloading || !isDirty}
-          className="flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw size={14} className={reloading ? 'animate-spin' : ''} />
-          Save &amp; Reload
         </button>
       </div>
     </div>
@@ -943,7 +915,7 @@ function numberToSend(val: string): number | string {
 function StatusItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-medium uppercase text-muted-foreground">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-sm text-foreground">{value}</dd>
     </div>
   );
@@ -959,6 +931,7 @@ interface FieldInputProps {
 }
 
 function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }: FieldInputProps) {
+  const id = useId();
   const inputClasses =
     'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30';
   const help = field.help && <p className="mt-1 text-xs text-muted-foreground">{field.help}</p>;
@@ -968,12 +941,13 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
     return (
       <div className="flex items-center justify-between gap-3 sm:col-span-1">
         <div>
-          <label className="text-sm text-card-foreground">{field.label}</label>
+          <label id={id} className="text-sm text-card-foreground">{field.label}</label>
           {help}
         </div>
         <button
           type="button"
           role="switch"
+          aria-labelledby={id}
           aria-checked={isOn}
           onClick={() => onChange(isOn ? 'false' : 'true')}
           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
@@ -993,8 +967,9 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
   if (field.type === 'select') {
     return (
       <div>
-        <label className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
+        <label htmlFor={id} className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
         <select
+          id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={inputClasses + ' cursor-pointer'}
@@ -1012,9 +987,10 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
   if (field.type === 'secret') {
     return (
       <div>
-        <label className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
+        <label htmlFor={id} className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
         <div className="flex gap-1">
           <input
+            id={id}
             type={revealed ? 'text' : 'password'}
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -1046,8 +1022,9 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
   if (field.type === 'textarea') {
     return (
       <div className={field.fullWidth ? 'sm:col-span-2' : ''}>
-        <label className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
+        <label htmlFor={id} className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
         <textarea
+          id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={field.placeholder}
@@ -1061,9 +1038,10 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
 
   return (
     <div>
-      <label className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
+      <label htmlFor={id} className="mb-1.5 block text-sm text-card-foreground">{field.label}</label>
       <input
-        type={field.type === 'number' ? 'text' : 'text'}
+        id={id}
+        type="text"
         inputMode={field.type === 'number' ? 'numeric' : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}

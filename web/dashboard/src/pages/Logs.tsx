@@ -9,7 +9,7 @@ const statusColor = (status: number): string => {
   if (status >= 400) return 'text-amber-400 bg-amber-500/15';
   if (status >= 300) return 'text-blue-400 bg-blue-500/15';
   if (status >= 200) return 'text-emerald-400 bg-emerald-500/15';
-  return 'text-muted-foreground bg-slate-500/15';
+  return 'text-muted-foreground bg-accent';
 };
 
 type StatusFilter = 'all' | '2xx' | '3xx' | '4xx' | '5xx';
@@ -115,17 +115,17 @@ export default function Logs() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Logs</h1>
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             Real-time request log viewer
-            {!paused && <span className="flex items-center gap-1 text-[10px] text-emerald-400"><span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live</span>}
-            {paused && <span className="text-[10px] text-amber-400">Paused</span>}
+            {!paused && <span className="flex items-center gap-1 text-xs text-emerald-400"><span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live</span>}
+            {paused && <span className="text-xs text-amber-400">Paused</span>}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={togglePaused}
-            className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition ${
+            className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
               paused
-                ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
-                : 'border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
+                ? 'border-blue-600 bg-blue-600 font-medium text-white hover:bg-blue-700'
+                : 'border-border bg-card text-card-foreground hover:bg-accent'
             }`}
           >
             {paused ? <Play size={14} /> : <Pause size={14} />}
@@ -142,6 +142,7 @@ export default function Logs() {
           <div className="relative">
             <button
               onClick={() => setShowExport(v => !v)}
+              aria-expanded={showExport}
               className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground transition hover:bg-accent"
             >
               <Download size={14} />
@@ -195,9 +196,9 @@ export default function Logs() {
 
       {/* Filters */}
       <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground mb-1">
-          <Filter size={13} /> Filters
-          <span className="ml-auto text-muted-foreground font-normal">
+        <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Filter size={14} className="text-muted-foreground" /> Filters
+          <span className="ml-auto text-xs font-normal text-muted-foreground">
             {filtered.length} of {logs.length} entries
           </span>
         </div>
@@ -205,19 +206,20 @@ export default function Logs() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* Domain filter */}
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Domain</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Domain</label>
             <input
               type="text"
+              aria-label="Domain"
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
               placeholder="Filter by host..."
-              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
           {/* Path search */}
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Path</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Path</label>
             <div className="relative">
               <Search
                 size={14}
@@ -225,18 +227,20 @@ export default function Logs() {
               />
               <input
                 type="text"
+                aria-label="Path"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter by path..."
-                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               />
             </div>
           </div>
 
           {/* Status filter */}
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Status</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
             <select
+              aria-label="Status"
               value={filter}
               onChange={(e) => setFilter(e.target.value as StatusFilter)}
               className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -249,8 +253,9 @@ export default function Logs() {
 
           {/* Method filter */}
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Method</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Method</label>
             <select
+              aria-label="Method"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
               className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -264,7 +269,7 @@ export default function Logs() {
       </div>
 
       {/* Log table */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -310,14 +315,14 @@ export default function Logs() {
                     {entry.time}
                   </td>
                   <td className="px-5 py-2.5">
-                    <span className="rounded bg-slate-500/15 px-2 py-0.5 font-mono text-xs font-medium text-card-foreground">
+                    <span className="rounded bg-accent px-2 py-0.5 font-mono text-xs font-medium text-card-foreground">
                       {entry.method}
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground">
                     {entry.host}
                   </td>
-                  <td className="max-w-xs truncate px-5 py-2.5 font-mono text-xs">
+                  <td className="max-w-xs truncate px-5 py-2.5 font-mono text-xs" title={entry.path}>
                     {entry.path}
                   </td>
                   <td className="px-5 py-2.5">

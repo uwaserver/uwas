@@ -20,7 +20,6 @@ export interface SectionDef {
   id: string;
   title: string;
   icon: React.ReactNode;
-  iconColor: string;
   fields: FieldDef[];
   /** Shown above the fields. Use it when a section's settings are stored but
    *  not acted on, so the panel does not imply behaviour the server lacks. */
@@ -51,8 +50,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'server',
     title: 'Server',
-    icon: <Server size={18} />,
-    iconColor: 'text-blue-400',
+    icon: <Server size={16} />,
     fields: [
       { key: 'global.http_listen', label: 'HTTP Listen', type: 'text', placeholder: ':80' },
       { key: 'global.https_listen', label: 'HTTPS Listen', type: 'text', placeholder: ':443' },
@@ -66,8 +64,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'timeouts',
     title: 'Timeouts',
-    icon: <Clock size={18} />,
-    iconColor: 'text-amber-400',
+    icon: <Clock size={16} />,
     fields: [
       { key: 'global.timeouts.read', label: 'Read Timeout', type: 'text', placeholder: '30s' },
       { key: 'global.timeouts.read_header', label: 'Read Header Timeout', type: 'text', placeholder: '10s' },
@@ -80,8 +77,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'admin',
     title: 'Admin',
-    icon: <Shield size={18} />,
-    iconColor: 'text-purple-400',
+    icon: <Shield size={16} />,
     fields: [
       { key: 'global.admin.enabled', label: 'Enabled', type: 'toggle' },
       { key: 'global.admin.listen', label: 'Listen Address', type: 'text', placeholder: '127.0.0.1:9443', help: 'Loopback by default. Binding a public address exposes the admin API — put it behind a tunnel or a firewall rule if you do.' },
@@ -91,8 +87,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'acme',
     title: 'ACME / Let\'s Encrypt',
-    icon: <Lock size={18} />,
-    iconColor: 'text-emerald-400',
+    icon: <Lock size={16} />,
     fields: [
       { key: 'global.acme.email', label: 'Email', type: 'text', placeholder: 'admin@example.com' },
       { key: 'global.acme.ca_url', label: 'CA URL', type: 'text', placeholder: 'https://acme-v02.api.letsencrypt.org/directory' },
@@ -105,8 +100,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'cache',
     title: 'Cache',
-    icon: <Database size={18} />,
-    iconColor: 'text-cyan-400',
+    icon: <Database size={16} />,
     fields: [
       { key: 'global.cache.enabled', label: 'Enabled', type: 'toggle' },
       { key: 'global.cache.memory_limit', label: 'Memory Limit', type: 'text', placeholder: '512MB', help: 'e.g. 256MB, 1GB' },
@@ -121,8 +115,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'backup',
     title: 'Backup',
-    icon: <Archive size={18} />,
-    iconColor: 'text-orange-400',
+    icon: <Archive size={16} />,
     fields: [
       { key: 'global.backup.enabled', label: 'Enabled', type: 'toggle' },
       { key: 'global.backup.provider', label: 'Provider', type: 'select', options: [
@@ -137,8 +130,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'trusted_proxies',
     title: 'Trusted Proxies',
-    icon: <Globe size={18} />,
-    iconColor: 'text-teal-400',
+    icon: <Globe size={16} />,
     fields: [
       { key: 'global.trusted_proxies', label: 'Trusted Proxy CIDRs', type: 'textarea', placeholder: '10.0.0.0/8\n172.16.0.0/12\n192.168.0.0/16', help: 'One CIDR per line. Used to trust X-Forwarded-For headers from these sources.', fullWidth: true },
     ],
@@ -146,8 +138,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'logging',
     title: 'Logging',
-    icon: <FileText size={18} />,
-    iconColor: 'text-rose-400',
+    icon: <FileText size={16} />,
     fields: [
       { key: 'global.log_level', label: 'Log Level', type: 'select', options: [
         { value: 'debug', label: 'Debug' },
@@ -166,8 +157,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'alerting',
     title: 'Alerting & Notifications',
-    icon: <AlertTriangle size={18} />,
-    iconColor: 'text-yellow-400',
+    icon: <AlertTriangle size={16} />,
     fields: [
       { key: 'global.alerting.enabled', label: 'Enabled', type: 'toggle' },
       { key: 'global.alerting.webhook_url', label: 'Generic Webhook URL', type: 'text', placeholder: 'https://example.com/webhook', help: 'Receives JSON POST with alert data' },
@@ -184,8 +174,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'mcp',
     title: 'MCP',
-    icon: <Cpu size={18} />,
-    iconColor: 'text-indigo-400',
+    icon: <Cpu size={16} />,
     fields: [
       { key: 'global.mcp.enabled', label: 'Enabled', type: 'toggle' },
       { key: 'global.mcp.listen', label: 'Listen Address', type: 'text', placeholder: '127.0.0.1:9444' },
@@ -194,8 +183,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'users',
     title: 'Multi-User Auth',
-    icon: <Users size={18} />,
-    iconColor: 'text-cyan-400',
+    icon: <Users size={16} />,
     fields: [
       { key: 'global.users.enabled', label: 'Enable Multi-User Auth', type: 'toggle' },
       { key: 'global.users.allow_reseller', label: 'Allow Resellers', type: 'toggle' },
@@ -205,8 +193,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'bot_guard',
     title: 'Bot Guard',
-    icon: <Ban size={18} />,
-    iconColor: 'text-red-400',
+    icon: <Ban size={16} />,
     fields: [
       { key: 'global.block_empty_user_agent', label: 'Block requests without a User-Agent', type: 'toggle', help: 'Off by default: payment callbacks and other services often send none. Known scanners are always blocked.' },
     ],
@@ -214,8 +201,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'rate_limit',
     title: 'Global Rate Limit',
-    icon: <Shield size={18} />,
-    iconColor: 'text-amber-400',
+    icon: <Shield size={16} />,
     notice:
       'Per-IP DoS backstop for unknown hosts and anything that does not match a domain rate_limit. ' +
       'Disabled when Requests is 0. The middleware chain is built at startup, so enabling or changing ' +
@@ -229,8 +215,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'oauth',
     title: 'OAuth2 / SSO Login',
-    icon: <Globe size={18} />,
-    iconColor: 'text-violet-400',
+    icon: <Globe size={16} />,
     notice:
       'Not implemented. These values are stored and returned by the API, but no OAuth login flow exists — ' +
       'enabling this does not add a sign-in method, and Allowed Emails does not restrict who can reach the panel. ' +
@@ -247,8 +232,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'branding',
     title: 'White-Label Branding',
-    icon: <Paintbrush size={18} />,
-    iconColor: 'text-pink-400',
+    icon: <Paintbrush size={16} />,
     fields: [
       { key: 'global.admin.branding.name', label: 'Panel Name', type: 'text', placeholder: 'My Hosting Panel' },
       { key: 'global.admin.branding.logo_url', label: 'Logo URL', type: 'text', placeholder: 'https://example.com/logo.svg or data:image/svg+xml;...' },
@@ -260,8 +244,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'autoblock',
     title: 'Auto-Block (flood protection)',
-    icon: <Ban size={18} />,
-    iconColor: 'text-red-400',
+    icon: <Ban size={16} />,
     notice:
       'Blocks abusive source IPs at the connection accept path — the only layer that sees a TLS-handshake flood, ' +
       'which the WAF and rate limiter never do. Enabling, disabling, and threshold changes take effect after a ' +
@@ -291,8 +274,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'watchdog',
     title: 'Liveness Watchdog',
-    icon: <Activity size={18} />,
-    iconColor: 'text-emerald-400',
+    icon: <Activity size={16} />,
     notice:
       "Proves the server is still answering by probing its own listener, and stops feeding systemd's watchdog when it " +
       'is not — turning a wedged-but-running process into a restart. Requires WatchdogSec in the systemd unit (the ' +

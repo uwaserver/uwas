@@ -28,7 +28,7 @@ beforeEach(() => {
 // got to refuse it.
 describe('F73350 Settings: a number field', () => {
   it.each([
-    [/^Save$/, '100', 100], [/^Save$/, '', 0], [/^Save$/, '65,536', '65,536'],
+    [/^Save Settings$/, '100', 100], [/^Save Settings$/, '', 0], [/^Save Settings$/, '65,536', '65,536'],
     [/Save & Reload/, '100', 100], [/Save & Reload/, '7 days', '7 days'],
   ])('%s sends %j as %j', async (button, typed, sent) => {
     render(<Settings />);
@@ -60,7 +60,7 @@ describe('F73353 Settings: Apply Defaults', () => {
     render(<Settings />);
     await flush();
     await press(/Apply Defaults/);
-    await press(/^Save$/);
+    await press(/^Save Settings$/);
     const sent = apiMocks.saveSettings.mock.calls[0][0];
     expect(sent['global.https_listen']).toBe(':443');
     expect(sent).not.toHaveProperty('global.max_connections');
@@ -70,7 +70,7 @@ describe('F73353 Settings: Apply Defaults', () => {
     render(<Settings />);
     await flush();
     await press(/Apply Defaults/);
-    await press(/^Save$/);
+    await press(/^Save Settings$/);
     expect(apiMocks.saveSettings.mock.calls[0][0]['global.admin.listen']).toBe('127.0.0.1:9443');
   });
 
