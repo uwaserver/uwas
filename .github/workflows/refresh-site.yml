@@ -1,0 +1,70 @@
+name: Refresh website after release
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-uwas-website
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Select the latest stable publication
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(gh api repos/uwaserver/uwas/releases/latest --jq .tag_name)"
+          if [[ ! "$latest" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::The latest release is not a stable version.'
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_TAG" && "$EXPECTED_TAG" != "$latest" ]]; then
+            echo "Release $EXPECTED_TAG is not latest; leaving the website on $latest."
+            echo 'refresh=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'refresh=true' >> "$GITHUB_OUTPUT"
+
+      - name: Require the site-scoped dispatch credential
+        if: steps.publication.outputs.refresh == 'true'
+        env:
+          SITE_DEPLOY_TOKEN: ${{ secrets.UWAS_SITE_DEPLOY_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$SITE_DEPLOY_TOKEN" ]]; then
+            echo '::error::UWAS_SITE_DEPLOY_TOKEN is missing. Add a fine-grained token scoped to uwaserver/uwas-site with Actions: write.'
+            exit 1
+          fi
+
+      # Use the site's fixed main workflow, never code or artifacts from the
+      # triggering run. This token needs only Actions: write on the site repo.
+      - name: Start the website Pages workflow immediately
+        if: steps.publication.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.UWAS_SITE_DEPLOY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh workflow run pages.yml --repo uwaserver/uwas-site --ref main
+          echo 'Website Pages workflow dispatched; its build/deploy will run now.'
