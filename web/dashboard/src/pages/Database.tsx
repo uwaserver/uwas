@@ -18,6 +18,7 @@ import {
   Square,
   RotateCw,
   Stethoscope,
+  ChevronRight,
   Container,
   Key,
 } from 'lucide-react';
@@ -63,7 +64,6 @@ import {
 } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { quoteIdent } from '@/lib/sql';
-import Card from '@/components/Card';
 import { useConfirm } from '@/components/useConfirm';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
 
@@ -92,11 +92,11 @@ function ConfirmModal({
 }: ConfirmModalProps) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-foreground">{title}</h3>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground">
+          <button onClick={onCancel} aria-label="Close" className="text-muted-foreground hover:text-foreground">
             <X size={18} />
           </button>
         </div>
@@ -624,45 +624,23 @@ export default function Database() {
         <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
 
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card
-          icon={<HardDrive size={20} />}
-          label="Backend"
-          value={dbStatus?.backend || 'Unknown'}
-        />
-        <Card
-          icon={
-            dbStatus?.installed ? (
-              <CheckCircle size={20} className="text-emerald-400" />
-            ) : (
-              <XCircle size={20} className="text-red-400" />
-            )
-          }
-          label="Installed"
-          value={dbStatus?.installed ? 'Yes' : 'No'}
-        />
-        <Card
-          icon={
-            dbStatus?.running ? (
-              <CheckCircle size={20} className="text-emerald-400" />
-            ) : (
-              <XCircle size={20} className="text-red-400" />
-            )
-          }
-          label="Running"
-          value={dbStatus?.running ? 'Yes' : 'No'}
-        />
-        <Card
-          icon={<HardDrive size={20} />}
-          label="Version"
-          value={dbStatus?.version || '--'}
-        />
-      </div>
-
-      {/* DB Service Controls — shown when installed */}
-      {dbStatus?.installed && (
-        <div className="flex items-center gap-3">
+      {/* The server: its state and its controls in one row */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border bg-card px-5 py-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-muted-foreground">
+          <HardDrive size={20} />
+        </span>
+        <div className="min-w-[60%] flex-1 sm:min-w-0">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {dbStatus?.backend || 'Unknown'}
+            {dbStatus?.version && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{dbStatus.version}</span>}
+          </p>
+          <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${dbStatus?.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${dbStatus?.running ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />
+            {!dbStatus ? 'Status unknown' : !dbStatus.installed ? 'Not installed' : dbStatus.running ? 'Running' : 'Stopped'}
+          </p>
+        </div>
+        {dbStatus?.installed && (
+        <div className="flex items-center gap-2">
           {!dbStatus.running ? (
             <button
               onClick={() => handleDBAction('start')}
@@ -681,7 +659,7 @@ export default function Database() {
               <button
                 onClick={() => handleDBAction('stop')}
                 disabled={!!dbAction}
-                className="flex items-center gap-1.5 rounded-md bg-red-600/15 px-4 py-2 text-sm font-medium text-red-400 transition hover:bg-red-600/25 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
               >
                 {dbAction === 'stop' ? (
                   <RefreshCw size={14} className="animate-spin" />
@@ -693,7 +671,7 @@ export default function Database() {
               <button
                 onClick={() => handleDBAction('restart')}
                 disabled={!!dbAction}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600/15 px-4 py-2 text-sm font-medium text-blue-400 transition hover:bg-blue-600/25 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
               >
                 {dbAction === 'restart' ? (
                   <RefreshCw size={14} className="animate-spin" />
@@ -705,7 +683,8 @@ export default function Database() {
             </>
           )}
         </div>
-      )}
+        )}
+      </div>
 
       {/* Install MariaDB (if not installed) */}
       {dbStatus && !dbStatus.installed && (
@@ -747,16 +726,18 @@ export default function Database() {
         />
       )}
 
-      {/* Create Database Form */}
-      {dbStatus?.installed && (
-        <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-          <div className="mb-4 flex items-center gap-2">
-            <Plus size={18} className="text-blue-400" />
-            <h2 className="text-sm font-semibold text-card-foreground">Create Database</h2>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
+      {/* Database List */}
+      <div className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-5 py-4">
+          <h2 className="text-sm font-semibold text-card-foreground">
+            Databases ({dbStatus?.installed && !dbStatus.running ? 'stopped' : listFailed ? 'unknown' : databases.length})
+          </h2>
+        </div>
+        {dbStatus?.installed && (
+        <div className="border-b border-border px-5 py-4">
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-start">
             <div className="flex-1">
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 Database Name
               </label>
               <input
@@ -774,7 +755,7 @@ export default function Database() {
               </p>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                 User Host
               </label>
               <select
@@ -786,13 +767,13 @@ export default function Database() {
                 <option value="%">remote (%)</option>
               </select>
               <p className="mt-1 text-xs text-muted-foreground">
-                Use remote after enabling bind below.
+                For remote, first enable remote access below.
               </p>
             </div>
             <button
               onClick={handleCreate}
               disabled={creating || !newDbName.trim()}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 sm:mt-[22px] text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
             >
               {creating ? (
                 <RefreshCw size={16} className="animate-spin" />
@@ -803,79 +784,7 @@ export default function Database() {
             </button>
           </div>
         </div>
-      )}
-
-      {/* Remote Access */}
-      {dbStatus?.installed && (
-        <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-          <div className="mb-4 flex items-center gap-2">
-            <Key size={18} className="text-blue-400" />
-            <h2 className="text-sm font-semibold text-card-foreground">Remote MySQL Access</h2>
-          </div>
-          <div className="grid gap-3 md:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Database grant</label>
-              <select
-                value={remoteForm.database}
-                onChange={e => setRemoteForm(f => ({ ...f, database: e.target.value, user: f.user || e.target.value }))}
-                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
-              >
-                <option value="">No database grant</option>
-                {databases.map(db => <option key={db.name} value={db.name}>{db.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">User</label>
-              <input
-                value={remoteForm.user}
-                onChange={e => setRemoteForm(f => ({ ...f, user: e.target.value }))}
-                placeholder="remote_user"
-                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Host</label>
-              <input
-                value={remoteForm.host}
-                onChange={e => setRemoteForm(f => ({ ...f, host: e.target.value }))}
-                placeholder="%"
-                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">Password</label>
-              <input
-                type="password"
-                value={remoteForm.password}
-                onChange={e => setRemoteForm(f => ({ ...f, password: e.target.value }))}
-                placeholder="auto-generate"
-                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
-              />
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              Sets MySQL/MariaDB <code className="font-mono">bind-address = 0.0.0.0</code>, creates <code className="font-mono">user@host</code>, grants the selected database, then restarts the service.
-            </p>
-            <button
-              onClick={handleConfigureRemote}
-              disabled={configuringRemote || !remoteForm.user.trim()}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
-            >
-              {configuringRemote ? <RefreshCw size={14} className="animate-spin" /> : <Key size={14} />}
-              Enable Remote Access
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Database List */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">
-            Databases ({dbStatus?.installed && !dbStatus.running ? 'stopped' : listFailed ? 'unknown' : databases.length})
-          </h2>
-        </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -944,7 +853,7 @@ export default function Database() {
                       </label>
                       <button
                         onClick={() => setDropTarget(db)}
-                        className="flex items-center gap-1 rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/25"
+                        className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                         title="Drop this database"
                       >
                         <Trash2 size={12} /> Drop
@@ -1059,7 +968,7 @@ export default function Database() {
 
       {/* Database Users */}
       {dbUsers.length > 0 && (
-        <div className="rounded-lg border border-border bg-card shadow-md">
+        <div className="rounded-lg border border-border bg-card">
           <div className="border-b border-border px-5 py-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
               <Key size={14} /> Database Users ({dbUsers.length})
@@ -1104,7 +1013,7 @@ export default function Database() {
                           </button>
                           <button
                             onClick={() => setDropUserTarget(u)}
-                            className="flex items-center gap-1 rounded-md bg-red-600/15 px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/25"
+                            className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                             title={`Drop ${u.user}@${u.host}`}
                           >
                             <Trash2 size={12} /> Drop
@@ -1118,6 +1027,73 @@ export default function Database() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* Remote Access */}
+      {dbStatus?.installed && (
+        <details className="group rounded-lg border border-border bg-card">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4">
+            <ChevronRight size={14} className="text-muted-foreground transition-transform group-open:rotate-90" />
+            <h2 className="text-sm font-semibold text-card-foreground">Remote MySQL Access</h2>
+            <span className="text-xs text-muted-foreground">Let another machine connect to this server</span>
+          </summary>
+          <div className="border-t border-border p-5">
+          <div className="grid gap-3 md:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">Database grant</label>
+              <select
+                value={remoteForm.database}
+                onChange={e => setRemoteForm(f => ({ ...f, database: e.target.value, user: f.user || e.target.value }))}
+                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
+              >
+                <option value="">No database grant</option>
+                {databases.map(db => <option key={db.name} value={db.name}>{db.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">User</label>
+              <input
+                value={remoteForm.user}
+                onChange={e => setRemoteForm(f => ({ ...f, user: e.target.value }))}
+                placeholder="remote_user"
+                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">Host</label>
+              <input
+                value={remoteForm.host}
+                onChange={e => setRemoteForm(f => ({ ...f, host: e.target.value }))}
+                placeholder="%"
+                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-muted-foreground">Password</label>
+              <input
+                type="password"
+                value={remoteForm.password}
+                onChange={e => setRemoteForm(f => ({ ...f, password: e.target.value }))}
+                placeholder="auto-generate"
+                className="w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground outline-none"
+              />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              Sets MySQL/MariaDB <code className="font-mono">bind-address = 0.0.0.0</code>, creates <code className="font-mono">user@host</code>, grants the selected database, then restarts the service.
+            </p>
+            <button
+              onClick={handleConfigureRemote}
+              disabled={configuringRemote || !remoteForm.user.trim()}
+              className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              {configuringRemote ? <RefreshCw size={14} className="animate-spin" /> : <Key size={14} />}
+              Enable Remote Access
+            </button>
+          </div>
+          </div>
+        </details>
       )}
 
       {/* Docker Database Containers */}
@@ -1135,8 +1111,8 @@ export default function Database() {
         </div>
       )}
       {dockerAvailable && (
-        <div className="rounded-lg border border-border bg-card shadow-md">
-          <div className="border-b border-border px-5 py-4 flex items-center justify-between">
+        <div className="rounded-lg border border-border bg-card">
+          <div className="border-b border-border px-5 py-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
               <Container size={14} /> Docker Containers
               {dockerVersion && <span className="text-xs font-normal text-muted-foreground">v{dockerVersion}</span>}
@@ -1233,8 +1209,8 @@ export default function Database() {
                                 setExpandedContainer(openContainerRef.current);
                                 setContainerDBs(null);
                                 await loadContainerDBs(shortName);
-                              }} className="rounded bg-blue-600/15 px-2.5 py-1.5 text-xs text-blue-400 hover:bg-blue-600/25">
-                                <HardDrive size={11} />
+                              }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
+                                <HardDrive size={12} /> Databases
                               </button>
                             )}
                             {c.running ? (
@@ -1242,16 +1218,16 @@ export default function Database() {
                                 setDockerAction('stop-' + shortName);
                                 try { await stopDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
-                              }} className="rounded bg-red-600/15 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-600/25 disabled:opacity-50">
-                                <Square size={11} />
+                              }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
+                                <Square size={12} /> Stop
                               </button>
                             ) : (
                               <button disabled={!!dockerAction} onClick={async () => {
                                 setDockerAction('start-' + shortName);
                                 try { await startDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
-                              }} className="rounded bg-emerald-600/15 px-2.5 py-1.5 text-xs text-emerald-400 hover:bg-emerald-600/25 disabled:opacity-50">
-                                <Play size={11} />
+                              }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
+                                <Play size={12} /> Start
                               </button>
                             )}
                             <button disabled={!!dockerAction} onClick={() => {
@@ -1269,8 +1245,8 @@ export default function Database() {
                                   finally { setDockerAction(''); }
                                 },
                               });
-                            }} className="rounded bg-red-600/15 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-600/25 disabled:opacity-50">
-                              <Trash2 size={11} />
+                            }} aria-label={`Remove ${c.name}`} className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-600/15 disabled:opacity-50">
+                              <Trash2 size={12} /> Remove
                             </button>
                           </div>
                         </td>
@@ -1351,8 +1327,8 @@ export default function Database() {
 
       {/* Diagnostics */}
       {dbStatus?.installed && (
-        <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-          <div className="flex items-center justify-between mb-3">
+        <div className="rounded-lg border border-border bg-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
               <Stethoscope size={14} /> Diagnostics
             </h2>
@@ -1379,7 +1355,7 @@ export default function Database() {
             </div>
           </div>
           {diagData && (
-            <pre className="max-h-48 overflow-auto rounded bg-background p-4 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
+            <pre className="mt-3 max-h-48 overflow-auto rounded bg-background p-4 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
               {JSON.stringify(diagData, null, 2)}
             </pre>
           )}
@@ -1472,10 +1448,10 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
       </div>
 
       {selectedDB && (
-        <div className="grid grid-cols-[220px_1fr] gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
           {/* Left sidebar — tables */}
           <div className="rounded-lg border border-border bg-card">
-            <div className="border-b border-border px-3 py-2 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Tables</div>
+            <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">Tables</div>
             <div className="max-h-[50vh] overflow-auto">
               {tables.map(t => (
                 <button key={t.name} onClick={() => loadColumns(t.name)}
@@ -1483,7 +1459,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
                     selectedTable === t.name ? 'bg-blue-500/10 text-blue-400' : 'text-card-foreground'
                   }`}>
                   <span className="font-mono truncate">{t.name}</span>
-                  <span className="text-[9px] text-muted-foreground shrink-0 ml-2">{t.rows}r</span>
+                  <span className="text-xs text-muted-foreground shrink-0 ml-2">{t.rows}r</span>
                 </button>
               ))}
               {tablesError && <p className="px-3 py-4 text-xs text-red-400">Could not list the tables: {tablesError}</p>}
@@ -1497,7 +1473,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
             {columns.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {columns.map(c => (
-                  <span key={c.name} className={`rounded px-2 py-0.5 text-[10px] font-mono ${
+                  <span key={c.name} className={`rounded px-2 py-0.5 text-xs font-mono ${
                     c.key === 'PRI' ? 'bg-amber-500/15 text-amber-400' :
                     c.key === 'UNI' ? 'bg-blue-500/15 text-blue-400' :
                     'bg-accent text-muted-foreground'
@@ -1515,7 +1491,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
                 rows={4} placeholder="SELECT * FROM users WHERE id > 10"
                 className="w-full bg-transparent px-4 py-3 text-xs font-mono text-green-400 outline-none resize-none placeholder:text-green-800" />
               <div className="flex items-center justify-between border-t border-border/30 px-3 py-1.5 bg-[#161b22]">
-                <span className="text-[9px] text-muted-foreground">Ctrl+Enter to run</span>
+                <span className="text-xs text-muted-foreground">Ctrl+Enter to run</span>
                 <button onClick={executeQuery} disabled={running || !sql.trim()}
                   className="flex items-center gap-1 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
                   {running ? <RefreshCw size={10} className="animate-spin" /> : <Play size={10} />} Run
@@ -1532,7 +1508,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
             {result && (
               <div className="rounded-lg border border-border bg-card overflow-hidden">
                 <div className="border-b border-border px-3 py-2 flex items-center justify-between">
-                  <span className="text-[10px] font-medium text-muted-foreground">{result.count} rows</span>
+                  <span className="text-xs font-medium text-muted-foreground">{result.count} rows</span>
                 </div>
                 <div className="overflow-auto max-h-[40vh]">
                   <table className="w-full text-xs">

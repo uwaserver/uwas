@@ -53,7 +53,7 @@ const runtimeColor: Record<AppRuntime, string> = {
   ruby: 'bg-red-500/15 text-red-400 border-red-500/30',
   go: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
   docker: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  custom: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+  custom: 'bg-slate-500/15 text-muted-foreground border-slate-500/30',
 };
 
 // `starting`: a start is in progress, such as an image being pulled or built.
@@ -896,19 +896,18 @@ export default function Apps() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="flex items-center justify-between">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Applications</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Applications</h1>
           <p className="text-sm text-muted-foreground">
-             apps under <code className="text-xs">/etc/uwas/apps.d/</code>.
-            Domains reach them via reverse proxy with <code className="text-xs">apps://&lt;name&gt;</code> upstream.
+            Programs UWAS runs for you. A domain reaches one with the proxy upstream <code className="text-xs">apps://&lt;name&gt;</code>.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={openCreate}
-            className="text-xs rounded-md bg-primary text-primary-foreground px-3 py-1.5 inline-flex items-center gap-1.5 hover:bg-primary/90 transition-colors"
+            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
           >
             <Plus size={14} /> New app
           </button>
@@ -987,7 +986,7 @@ export default function Apps() {
                     }))}
                     className={`flex items-start gap-3 rounded-md border p-3 text-left transition ${
                       form.sourceMode === 'git'
-                        ? 'border-blue-500/50 bg-blue-500/10 text-blue-200'
+                        ? 'border-primary/50 bg-primary/10 text-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
@@ -1042,7 +1041,7 @@ export default function Apps() {
                     placeholder="auto"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                   />
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     The port the app listens on (passed as PORT) and the one checked at start. Empty: a free port from 3001 up is picked.
                   </span>
                 </label>
@@ -1054,7 +1053,7 @@ export default function Apps() {
                     placeholder="5173, 8080"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                   />
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground">
                     Extra ports the app also opens, besides Port. They do not replace it.
                   </span>
                 </label>
@@ -1070,64 +1069,64 @@ export default function Apps() {
               </div>
 
               {showGitSettings && (
-                <div className="rounded-md border border-blue-500/30 bg-blue-500/10 p-3">
+                <div className="rounded-md border border-border bg-background/40 p-4">
                   <div className="grid gap-3 md:grid-cols-2">
                     <label className="space-y-1 md:col-span-2">
-                      <span className="text-xs text-blue-200">Git URL</span>
+                      <span className="text-xs text-muted-foreground">Git URL</span>
                       <input
                         value={form.git_url}
                         onChange={e => setForm(f => ({ ...f, git_url: e.target.value }))}
                         placeholder="https://github.com/user/repo.git"
-                        className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-xs text-blue-200">Branch</span>
+                      <span className="text-xs text-muted-foreground">Branch</span>
                       <input
                         value={form.git_branch}
                         onChange={e => setForm(f => ({ ...f, git_branch: e.target.value }))}
                         placeholder="main"
-                        className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                       />
                     </label>
                     {!isDocker && (
                       <label className="space-y-1">
-                        <span className="text-xs text-blue-200">Build command</span>
+                        <span className="text-xs text-muted-foreground">Build command</span>
                         <input
                           value={form.build_cmd}
                           onChange={e => setForm(f => ({ ...f, build_cmd: e.target.value }))}
                           placeholder="auto"
-                          className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                          className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                         />
-                        <span className="block text-[11px] text-blue-200">
+                        <span className="block text-xs text-muted-foreground">
                           Runs with the app&apos;s environment variables. With NODE_ENV=production among them npm skips devDependencies: use npm install --include=dev (or npm ci --include=dev) when the build needs them.
                         </span>
                       </label>
                     )}
                     <label className="space-y-1">
-                      <span className="text-xs text-blue-200">Health path</span>
+                      <span className="text-xs text-muted-foreground">Health path</span>
                       <input
                         value={form.health_path}
                         onChange={e => setForm(f => ({ ...f, health_path: e.target.value }))}
                         placeholder="/health"
-                        className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-xs text-blue-200">SSH key path</span>
+                      <span className="text-xs text-muted-foreground">SSH key path</span>
                       <div className="flex gap-2">
                         <input
                           value={form.ssh_key_path}
                           onChange={e => setForm(f => ({ ...f, ssh_key_path: e.target.value }))}
                           placeholder="/etc/uwas/apps.d/deploy-keys/app/id_ed25519"
-                          className="min-w-0 flex-1 rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                          className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                         />
                         {editing?.mode === 'edit' && editing.name && (
                           <button
                             type="button"
                             onClick={() => generateDeployKey(editing.name!, 'edit')}
                             disabled={deployKeyGenerating}
-                            className="inline-flex items-center gap-1 rounded-md border border-blue-500/30 px-2.5 py-1.5 text-xs text-blue-100 hover:bg-blue-500/20 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                             title="Generate an app-specific SSH deploy key for GitHub/GitLab"
                           >
                             {deployKeyGenerating ? <RefreshCw size={12} className="animate-spin" /> : <Key size={12} />}
@@ -1137,13 +1136,13 @@ export default function Apps() {
                       </div>
                     </label>
                     <label className="space-y-1">
-                      <span className="text-xs text-blue-200">HTTPS token</span>
+                      <span className="text-xs text-muted-foreground">HTTPS token</span>
                       <input
                         type="password"
                         value={form.git_token}
                         onChange={e => setForm(f => ({ ...f, git_token: e.target.value }))}
                         placeholder={editing?.mode === 'edit' ? 'leave blank to keep stored token' : 'token for private HTTPS repos'}
-                        className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
+                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono"
                       />
                     </label>
                   </div>
@@ -1159,15 +1158,15 @@ export default function Apps() {
                           <Copy size={12} /> Copy public key
                         </button>
                       </div>
-                      <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] text-emerald-100/90">
+                      <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-emerald-100/90">
                         {deployKeyResult.public_key}
                       </pre>
-                      <p className="mt-2 text-[10px] text-emerald-200">
+                      <p className="mt-2 text-xs text-emerald-200">
                         Add this public key on GitHub: repo → Settings → Deploy keys (read-only). Use a git@ or ssh:// Git URL.
                       </p>
                     </div>
                   )}
-                  <p className="mt-2 text-[10px] text-blue-200">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     {editing?.mode === 'edit'
                       ? 'Generate creates an app-specific ed25519 key. Copy the public key into the private repo as a read-only deploy key, then use git@ / ssh://. Leave the HTTPS token empty to keep a stored credential.'
                       : 'Create the app first, then open Deploy (or Edit) and click Generate for a GitHub deploy key — or paste an absolute SSH private-key path / HTTPS token here.'}
@@ -1299,6 +1298,7 @@ export default function Apps() {
 
       {sortedApps.length === 0 ? (
         <div className="rounded-md border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+          <p className="mb-4">No applications yet. Create one from a Git repository, a Docker image or an empty folder.</p>
           <button
             onClick={openCreate}
             className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90"
@@ -1307,58 +1307,58 @@ export default function Apps() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {sortedApps.map(app => (
             <div
               key={app.name}
-              className="rounded-lg border border-border bg-card p-4 space-y-3"
+              className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium truncate" title={app.name}>{app.name}</h3>
                     {app.running ? (
-                      <span className="text-[10px] inline-flex items-center gap-1 rounded-full bg-green-500/15 border border-green-500/30 px-2 py-0.5 text-green-400">
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-green-500/15 border border-green-500/30 px-2 py-0.5 text-green-400">
                         <Circle size={6} className="fill-green-400 stroke-none" /> running
                       </span>
                     ) : app.starting ? (
                       <span
-                        className="text-[10px] inline-flex items-center gap-1 rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-blue-400"
+                        className="text-xs inline-flex items-center gap-1 rounded-full bg-blue-500/15 border border-blue-500/30 px-2 py-0.5 text-blue-400"
                         title="The app is being started. A Docker app may be pulling or building its image."
                       >
                         <RefreshCw size={8} className="animate-spin" /> starting
                       </span>
                     ) : app.crashloop_gave_up ? (
                       <span
-                        className="text-[10px] inline-flex items-center gap-1 rounded-full bg-orange-500/15 border border-orange-500/40 px-2 py-0.5 text-orange-400"
+                        className="text-xs inline-flex items-center gap-1 rounded-full bg-orange-500/15 border border-orange-500/40 px-2 py-0.5 text-orange-400"
                         title="The supervisor gave up auto-restarting after too many consecutive crashes. Check logs, fix the underlying issue, then click Start."
                       >
                         <AlertCircle size={9} /> crashloop
                       </span>
                     ) : app.disabled ? (
-                      <span className="text-[10px] inline-flex items-center gap-1 rounded-full bg-slate-500/15 border border-slate-500/30 px-2 py-0.5 text-slate-400">
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-slate-500/15 border border-slate-500/30 px-2 py-0.5 text-muted-foreground">
                         disabled
                       </span>
                     ) : (
-                      <span className="text-[10px] inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-red-400">
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-slate-500/15 border border-slate-500/30 px-2 py-0.5 text-muted-foreground">
                         stopped
                       </span>
                     )}
                     {app.running && app.restart_count != null && app.restart_count > 0 && (
                       <span
-                        className="text-[10px] inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-400"
+                        className="text-xs inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-400"
                         title={`Recovered from ${app.restart_count} recent crashes — watch for stability.`}
                       >
                         unstable
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className={`text-[10px] inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${runtimeColor[app.runtime] ?? runtimeColor.custom}`}>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={`text-xs inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${runtimeColor[app.runtime] ?? runtimeColor.custom}`}>
                       {app.runtime === 'docker' ? <Container size={10} /> : <Cpu size={10} />}
                       {runtimeLabel[app.runtime] ?? app.runtime}
                     </span>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {/* Name the main port; extra ports read as "+N" so an auto-assigned
                             main port is not mistaken for one the user typed (#179). */}
                         {`port ${app.port ?? '?'}`}
@@ -1367,24 +1367,24 @@ export default function Apps() {
                           return extra.length > 0 ? ` (+ ${extra.join(', ')})` : '';
                         })()}
                       </span>
-                    {app.uptime && <span className="text-[10px] text-muted-foreground">· up {app.uptime}</span>}
+                    {app.uptime && <span className="text-xs text-muted-foreground">· up {app.uptime}</span>}
                   </div>
                 </div>
               </div>
 
               {app.command && (
-                <code className="block text-[10px] text-muted-foreground bg-muted/50 rounded px-2 py-1 truncate" title={app.command}>
+                <code className="block text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1 truncate" title={app.command}>
                   {app.command}
                 </code>
               )}
               {app.docker_image && (
-                <code className="block text-[10px] text-muted-foreground bg-muted/50 rounded px-2 py-1 truncate" title={app.docker_image}>
+                <code className="block text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1 truncate" title={app.docker_image}>
                   {app.docker_image}
                 </code>
               )}
 
               {app.running && statsByName[app.name] && (
-                <div className="flex items-center gap-3 text-[10px] text-muted-foreground bg-muted/30 rounded px-2 py-1">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground bg-muted/30 rounded px-2 py-1">
                   <span title="CPU usage (% of one core)">
                     CPU {statsByName[app.name]!.cpu_percent.toFixed(1)}%
                   </span>
@@ -1405,7 +1405,7 @@ export default function Apps() {
                 </div>
               )}
 
-              <div className="flex items-center gap-1 pt-1">
+              <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
                 {app.running || app.starting ? (
                   <button
                     onClick={() => doAction(app.name, 'stop')}
@@ -1461,7 +1461,9 @@ export default function Apps() {
                 <button
                   onClick={() => doDelete(app.name)}
                   disabled={busyName === app.name}
-                  className="ml-auto text-xs rounded-md border border-border px-2 py-1 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 disabled:opacity-50 inline-flex items-center gap-1"
+                  aria-label={`Delete ${app.name}`}
+                  title="Delete"
+                  className="ml-auto text-xs rounded-md border border-border px-2 py-1.5 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 disabled:opacity-50 inline-flex items-center gap-1"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -1491,7 +1493,7 @@ export default function Apps() {
             </button>
           </div>
           {createOutcome.error && (
-            <pre className="text-[11px] font-mono whitespace-pre-wrap bg-background/50 rounded p-2 max-h-40 overflow-auto">
+            <pre className="text-xs font-mono whitespace-pre-wrap bg-background/50 rounded p-2 max-h-40 overflow-auto">
               {createOutcome.error}
             </pre>
           )}
@@ -1518,19 +1520,23 @@ export default function Apps() {
       )}
 
       {deployFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-medium inline-flex items-center gap-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="deploy-dialog-title"
+            className="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
+              <h2 id="deploy-dialog-title" className="text-lg font-semibold tracking-tight inline-flex items-center gap-2">
                 <GitBranch size={16} /> Deploy {deployFor}
               </h2>
               <button
                 onClick={() => { setDeployFor(null); setDeployResult(null); setDeployKeyResult(null); }}
-                className="opacity-60 hover:opacity-100"
+                aria-label="Close"
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <X size={18} />
               </button>
             </div>
+
+            <div className="min-h-0 space-y-4 overflow-y-auto p-5">
 
             <p className="text-xs text-muted-foreground">
               {deployTargetIsDocker
@@ -1582,7 +1588,7 @@ export default function Apps() {
                   className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm font-mono"
                 />
               </label>
-              <div className="grid gap-2 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 <label className="space-y-1 block">
                   <span className="text-xs text-muted-foreground">SSH key path for private SSH repos</span>
                   <div className="flex gap-2">
@@ -1615,7 +1621,7 @@ export default function Apps() {
                   />
                 </label>
               </div>
-              <p className="text-[10px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Empty build command uses auto-detect. Health path is checked over HTTP on 127.0.0.1 after the process is listening.
               </p>
               {deployKeyResult && (
@@ -1630,10 +1636,10 @@ export default function Apps() {
                       <Copy size={12} /> Copy public key
                     </button>
                   </div>
-                  <code className="block max-h-24 overflow-auto break-all rounded bg-background/70 p-2 font-mono text-[11px] text-foreground">
+                  <code className="block max-h-24 overflow-auto break-all rounded bg-background/70 p-2 font-mono text-xs text-foreground">
                     {deployKeyResult.public_key}
                   </code>
-                  <p className="mt-2 text-[10px] text-emerald-100/80">
+                  <p className="mt-2 text-xs text-emerald-100/80">
                     Add this public key to the private repository as a read-only deploy key, then use a git@ or ssh:// Git URL.
                   </p>
                 </div>
@@ -1675,7 +1681,7 @@ export default function Apps() {
                   <code className="block bg-muted/50 rounded px-2 py-1.5 break-all">
                     {webhookURL}
                   </code>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     Both content types work — GitHub&apos;s default
                     (<code>application/x-www-form-urlencoded</code>) and
                     <code> application/json</code>. GitLab: pass the secret as
@@ -1689,7 +1695,7 @@ export default function Apps() {
                       own delivery log. Say so rather than letting them find
                       out from a silent webhook. */}
                   {!isPubliclyRoutable(window.location.hostname) && (
-                    <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-300">
+                    <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-300">
                       You are viewing the panel at <code>{window.location.host}</code>,
                       which your git host cannot reach. The webhook will never
                       arrive at this URL. Expose the admin API on a public
@@ -1713,7 +1719,7 @@ export default function Apps() {
                           {new Date(webhookStatus.started_at).toLocaleString()}
                         </div>
                         {webhookStatus.error && (
-                          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[10px]">
+                          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-xs">
                             {webhookStatus.error}
                           </pre>
                         )}
@@ -1787,14 +1793,16 @@ export default function Apps() {
                 )}
                 <pre
                   ref={deployLogRef}
-                  className="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-background/50 p-2 font-mono text-[10px] text-muted-foreground"
+                  className="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-background/50 p-2 font-mono text-xs text-muted-foreground"
                 >
                   {deployLiveLog || (deployRunning ? 'Starting deploy…' : 'Press Deploy now to stream logs here.')}
                 </pre>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-4">
               <button
                 onClick={() => { setDeployFor(null); setDeployResult(null); setDeployLiveLog(''); }}
                 disabled={deployRunning}
@@ -1816,20 +1824,20 @@ export default function Apps() {
       )}
 
       {logsFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-4xl max-h-[80vh] flex flex-col rounded-lg border border-border bg-card">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="logs-dialog-title" className="w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <div>
-                <h2 className="text-lg font-medium">{logsFor} logs</h2>
+                <h2 id="logs-dialog-title" className="text-lg font-semibold tracking-tight">{logsFor} logs</h2>
                 <span className="text-xs text-muted-foreground">
                   {logsKind === 'build' ? 'Build log (no runtime log yet)' : 'Runtime log (last 100 KB)'}
                 </span>
               </div>
-              <button onClick={() => setLogsFor(null)} className="opacity-60 hover:opacity-100">
+              <button onClick={() => setLogsFor(null)} aria-label="Close" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                 <X size={18} />
               </button>
             </div>
-            <pre className="flex-1 overflow-auto p-4 text-[11px] font-mono whitespace-pre-wrap text-foreground bg-background">
+            <pre className="flex-1 overflow-auto p-4 text-xs font-mono whitespace-pre-wrap text-foreground bg-background">
               {logsContent}
             </pre>
           </div>
