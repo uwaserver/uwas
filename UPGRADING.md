@@ -5,6 +5,17 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.53
+
+Control panel release; drop-in binary, no data migration. The server itself, its configuration and the API are unchanged. Worth knowing for the panel:
+
+- **Pages moved in the menu:** PHP, applications and databases are in a group of their own, Apps & Data. The addresses of the pages are the same, so bookmarks keep working. `Ctrl+K` or `⌘K` finds any page or site by name.
+- **Narrower windows:** between 1024 and 1279 pixels wide the menu starts as icons. The button at its top opens it, and the panel remembers the choice.
+- **Audit Log and Services:** the audit log is filtered by action with a list, and a service offers Start when it is stopped, and Restart and Stop when it runs.
+- **After the update:** reload the panel once if a tab was open during the update.
+
+---
+
 ## Upgrading to v0.11.52
 
 Reliability release; drop-in binary, no data migration. Behavior changes worth knowing:

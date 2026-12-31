@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.52)
+## Current Snapshot (v0.11.53)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,13 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.53 highlights (control panel redesign):**
+- The control panel has a new design on every page: new colours in the dark and the light theme, bundled fonts, one style for buttons, switches and tables
+- The left menu is easier to scan, has a quick search (`Ctrl+K` or `⌘K`) and can be collapsed to icons
+- The panel works on phones: pages fit the screen, and the few wide tables, such as query results, scroll sideways
+- More of the panel works with the keyboard and with screen readers
+- Text and status badges are readable in the light theme
 
 **v0.11.52 highlights (reliability release):**
 - PHP: requests beyond the number of PHP workers are served as soon as a worker is free instead of hanging, and a page that ends without output keeps its status instead of becoming a 500

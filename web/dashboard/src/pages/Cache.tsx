@@ -20,7 +20,7 @@ function formatBytes(b: number): string {
   return `${b} B`;
 }
 
-const COLORS = ['#10b981', '#ef4444', '#f59e0b'];
+const COLORS = ['#10b981', 'var(--color-muted-foreground)', '#f59e0b'];
 
 export default function Cache() {
   const { history } = useStats(3000);
@@ -157,22 +157,22 @@ export default function Cache() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h3 className="mb-3 text-sm font-semibold text-card-foreground">Cache Hits Over Time</h3>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 text-base font-semibold text-foreground">Cache hits over time</h2>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={chartData}>
-              <XAxis dataKey="time" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 10 }} />
-              <YAxis tick={{ fill: 'var(--color-muted-foreground)', fontSize: 10 }} />
+              <XAxis dataKey="time" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 12 }} />
+              <YAxis tick={{ fill: 'var(--color-muted-foreground)', fontSize: 12 }} />
               <Tooltip contentStyle={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8 }} labelStyle={{ color: 'var(--color-muted-foreground)' }} />
               <Area type="monotone" dataKey="hits" stroke="#10b981" fill="#10b981" fillOpacity={0.15} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h3 className="mb-3 text-sm font-semibold text-card-foreground">Distribution</h3>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 text-base font-semibold text-foreground">Distribution</h2>
           {pieData.length > 0 ? (
             <ResponsiveContainer width="100%" height={200}>
-              <PieChart><Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
+              <PieChart><Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value" stroke="var(--color-card)">
                 {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
               </Pie><Tooltip contentStyle={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8 }} /></PieChart>
             </ResponsiveContainer>
@@ -181,7 +181,7 @@ export default function Cache() {
           )}
           <div className="mt-2 flex justify-center gap-4 text-xs">
             <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" /> Hits</span>
-            <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Misses</span>
+            <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-muted-foreground" /> Misses</span>
             <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" /> Stale</span>
           </div>
         </div>
@@ -189,8 +189,8 @@ export default function Cache() {
 
       {/* Per-domain */}
       {cacheStats?.domains && cacheStats.domains.length > 0 && (
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-card-foreground"><Globe size={14} /> Per-Domain Cache</h3>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground"><Globe size={14} /> Per-domain cache</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead><tr className="border-b border-border text-xs text-muted-foreground">
@@ -250,44 +250,44 @@ export default function Cache() {
 
       {/* Purge controls */}
       <div className="rounded-lg border border-border bg-card p-5">
-        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-card-foreground"><Shield size={14} /> Purge Controls</h2>
+        <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-foreground"><Shield size={16} className="text-muted-foreground" /> Purge controls</h2>
         {status && (
           <div className={`mb-4 flex items-center gap-2 rounded-md px-3 py-2 text-sm ${status.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
             {status.ok ? <CheckCircle size={14} /> : <XCircle size={14} />}{status.message}
           </div>
         )}
         <div className="mb-4">
-          <label className="mb-1.5 block text-xs text-muted-foreground">Purge by Cache Tag</label>
+          <label htmlFor="cache-purge-by-tag" className="mb-1.5 block text-xs font-medium text-muted-foreground">Purge by Cache Tag</label>
           <div className="flex gap-3">
             <div className="relative flex-1">
               <Tag size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-              <input aria-label="Cache tag to purge" type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
+              <input id="cache-purge-by-tag" type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
                 className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 onKeyDown={e => e.key === 'Enter' && handlePurgeTag()} />
             </div>
-            <button onClick={handlePurgeTag} disabled={purging || !tag.trim()} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Tag</button>
+            <button onClick={handlePurgeTag} disabled={purging || !tag.trim()} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Tag</button>
           </div>
         </div>
         <div className="mb-4">
-          <label htmlFor="cache-purge-by-domain" className="mb-1.5 block text-xs text-muted-foreground">Purge by Domain</label>
+          <label htmlFor="cache-purge-by-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Purge by Domain</label>
           <div className="flex gap-3">
             <select id="cache-purge-by-domain" value={purgeHost} onChange={e => setPurgeHost(e.target.value)} className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
               <option value="">Select domain...</option>
               {cacheStats?.domains?.filter(d => d.enabled).map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
             </select>
-            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
+            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
           </div>
         </div>
         <div className="border-t border-border pt-4">
           {!confirmAll ? (
-            <button onClick={() => setConfirmAll(true)} className="flex items-center gap-2 rounded-md bg-red-600/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-600/25">
+            <button onClick={() => setConfirmAll(true)} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10">
               <Trash2 size={14} /> Purge All Cache
             </button>
           ) : (
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground">Clear all {cacheStats?.entries ?? 0} entries?</span>
+            <div className="flex flex-wrap items-center gap-3">
+                            <span className="text-sm text-muted-foreground">Clear all {cacheStats?.entries ?? 0} entries?</span>
               <button onClick={handlePurgeAll} disabled={purging} className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">{purging ? 'Purging...' : 'Yes, Purge All'}</button>
-              <button onClick={() => setConfirmAll(false)} className="rounded-md bg-accent px-4 py-2 text-sm text-card-foreground hover:bg-accent-hover">Cancel</button>
+              <button onClick={() => setConfirmAll(false)} className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">Cancel</button>
             </div>
           )}
         </div>
@@ -295,8 +295,8 @@ export default function Cache() {
 
       {/* Purge history */}
       {purgeLog.length > 0 && (
-        <div className="rounded-lg border border-border bg-card p-4">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-card-foreground"><Clock size={14} /> Purge History</h3>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground"><Clock size={14} /> Purge history</h2>
           <div className="space-y-1.5">
             {purgeLog.map((entry, i) => (
               <div key={i} className="flex items-center gap-3 text-xs">
@@ -315,7 +315,7 @@ export default function Cache() {
           buttons that did nothing. That was worse than no UI at all
           because users assumed they had configured Redis when nothing
           had happened. Show the truth instead. */}
-      <div className="rounded-lg border border-border bg-card p-4">
+      <div className="rounded-lg border border-border bg-card p-5">
         <h3 className="mb-2 flex items-center gap-2 text-base font-semibold text-card-foreground">
           <Database className="h-4 w-4 text-muted-foreground" />
           Redis L3 Cache

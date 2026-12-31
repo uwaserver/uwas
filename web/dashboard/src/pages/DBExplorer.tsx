@@ -54,11 +54,11 @@ function errorMessage(err: unknown, fallback: string): string {
 // Simple card component with header and content
 function SimpleCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2 mb-3 pb-2 border-b border-border">
-        {icon}
-        <h3 className="font-semibold text-card-foreground">{title}</h3>
-      </div>
+    <div className="min-w-0 rounded-lg border border-border bg-card p-5">
+      <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                <span className="text-muted-foreground">{icon}</span>
+                {title}
+      </h2>
       {children}
     </div>
   );
@@ -260,18 +260,17 @@ export default function DBExplorer() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2 text-foreground">
-            <Database className="h-6 w-6" />
-            Database Explorer
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                        Database Explorer
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Browse tables, execute SQL queries, and explore your database structure
+          <p className="text-sm text-muted-foreground">
+                        Browse tables and run SQL queries
           </p>
         </div>
         <button
           onClick={loadDatabases}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
@@ -281,25 +280,25 @@ export default function DBExplorer() {
       {/* Alerts */}
       {error && (
         <div className="flex items-center gap-2 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          <AlertCircle className="h-4 w-4" />
+          <AlertCircle size={16} />
           <span>{error}</span>
         </div>
       )}
       {success && (
         <div className="flex items-center gap-2 rounded-md bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
-          <CheckCircle2 className="h-4 w-4" />
+          <CheckCircle2 size={16} />
           <span>{success}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="flex flex-col gap-4 lg:flex-row">
         {/* Left Sidebar - Database & Tables */}
-        <div className="col-span-3">
-          <SimpleCard title="Database" icon={<Database className="h-4 w-4" />}>
+        <div className="lg:w-72 lg:shrink-0">
+          <SimpleCard title="Database" icon={<Database size={16} />}>
             <select aria-label="Database"
               value={selectedDB}
               onChange={(e) => selectDB(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
             >
               <option value="">Select database</option>
               {databases.map((db) => (
@@ -314,16 +313,17 @@ export default function DBExplorer() {
                 <div key={table.name}>
                   <button
                     onClick={() => toggleTableExpand(table.name)}
-                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-accent transition-colors text-left ${
+                    aria-expanded={expandedTables.has(table.name)}
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent ${
                       selectedTable === table.name ? 'bg-accent' : ''
                     }`}
                   >
                     {expandedTables.has(table.name) ? (
-                      <ChevronDown className="h-3 w-3" />
+                      <ChevronDown size={14} className="shrink-0" />
                     ) : (
-                      <ChevronRight className="h-3 w-3" />
+                      <ChevronRight size={14} className="shrink-0" />
                     )}
-                    <Table2 className="h-4 w-4 text-blue-500" />
+                    <Table2 size={16} className="shrink-0 text-muted-foreground" />
                     <span className="flex-1 truncate">{table.name}</span>
                     <span className="text-xs text-muted-foreground">{table.rows}</span>
                   </button>
@@ -333,7 +333,7 @@ export default function DBExplorer() {
                         onClick={() => selectTableForQuery(table.name)}
                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs hover:bg-accent transition-colors text-left text-muted-foreground"
                       >
-                        <Search className="h-3 w-3" />
+                        <Search size={14} className="shrink-0" />
                         SELECT *
                       </button>
                     </div>
@@ -345,15 +345,15 @@ export default function DBExplorer() {
         </div>
 
         {/* Main Content - Query Editor & Results */}
-        <div className="col-span-9 space-y-4">
+        <div className="min-w-0 flex-1 space-y-4">
           {/* Query Editor */}
-          <SimpleCard title="SQL Query" icon={<Play className="h-4 w-4" />}>
-            <div className="mb-3 flex items-center gap-1 rounded-lg bg-background p-1 w-fit" role="tablist" aria-label="Explorer mode">
+          <SimpleCard title="SQL Query" icon={<Play size={16} />}>
+            <div className="mb-4 flex border-b border-border" role="tablist" aria-label="Explorer mode">
               <button
                 role="tab"
                 aria-selected={mode === 'read'}
                 onClick={() => setMode('read')}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${mode === 'read' ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'read' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 Read
               </button>
@@ -361,14 +361,14 @@ export default function DBExplorer() {
                 role="tab"
                 aria-selected={mode === 'write'}
                 onClick={() => setMode('write')}
-                className={`flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${mode === 'write' ? 'bg-amber-600 text-white shadow' : 'text-muted-foreground hover:text-foreground'}`}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'write' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
-                <PenLine className="h-3 w-3" /> Write
+                <PenLine size={14} className="shrink-0" /> Write
               </button>
             </div>
             {mode === 'write' && (
-              <div className="mb-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div className="mb-3 flex items-start gap-2 rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <span>
                   Runs one INSERT, UPDATE, DELETE, REPLACE, TRUNCATE, CREATE/ALTER/DROP/RENAME TABLE, CREATE/DROP INDEX or
                   OPTIMIZE/REPAIR/ANALYZE/CHECK TABLE statement on <strong>{selectedDB || 'the selected database'}</strong> as the
@@ -387,7 +387,7 @@ export default function DBExplorer() {
                 }
               }}
               placeholder="Enter SQL query..."
-              className="w-full h-24 p-3 font-mono text-sm border border-border rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-ring bg-background text-foreground"
+              className="h-32 w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-sm text-foreground outline-none focus:border-blue-500"
               spellCheck={false}
             />
             <div className="flex justify-between items-center mt-3">
@@ -395,12 +395,12 @@ export default function DBExplorer() {
               <button
                 onClick={executeQuery}
                 disabled={!selectedDB || !query.trim() || loading}
-                className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${mode === 'write' ? 'bg-amber-600 text-white hover:bg-amber-700' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
+                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Play className="h-4 w-4" />
+                  <Play size={16} />
                 )}
                 {mode === 'write' ? 'Execute Write' : 'Execute Query'}
               </button>
@@ -408,12 +408,12 @@ export default function DBExplorer() {
           </SimpleCard>
 
           {writeResult && writeResult.rows.length > 0 && (
-            <SimpleCard title={`${writeResult.statement} output`} icon={<Table2 className="h-4 w-4" />}>
+            <SimpleCard title={`${writeResult.statement} output`} icon={<Table2 size={16} />}>
               <div className="overflow-auto max-h-96">
                 <table className="w-full text-sm">
                   <tbody>
                     {writeResult.rows.map((row, rowIdx) => (
-                      <tr key={rowIdx} className="border-b">
+                      <tr key={rowIdx} className="border-b border-border/50 text-card-foreground">
                         {row.map((cell, cellIdx) => (
                           <td key={cellIdx} className="px-3 py-2 font-mono text-xs">{cell}</td>
                         ))}
@@ -427,22 +427,22 @@ export default function DBExplorer() {
 
           {/* Results Table */}
           {queryResult && queryResult.count === 0 && (
-            <SimpleCard title="Results (0 rows)" icon={<Table2 className="h-4 w-4" />}>
+            <SimpleCard title="Results (0 rows)" icon={<Table2 size={16} />}>
               <p className="py-6 text-center text-sm text-muted-foreground">
                 Query executed successfully but returned no rows.
               </p>
             </SimpleCard>
           )}
           {queryResult && queryResult.count > 0 && (
-            <SimpleCard title={`Results (${queryResult.count} rows)`} icon={<Table2 className="h-4 w-4" />}>
+            <SimpleCard title={`Results (${queryResult.count} rows)`} icon={<Table2 size={16} />}>
               <div className="overflow-auto max-h-96">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted sticky top-0">
+                  <thead className="sticky top-0 bg-card">
                     <tr>
                       {queryResult.columns.map((col, i) => (
                         <th
                           key={i}
-                          className="px-3 py-2 text-left font-medium text-muted-foreground border-b"
+                          className="border-b border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground"
                         >
                           {col}
                         </th>
@@ -453,7 +453,7 @@ export default function DBExplorer() {
                     {queryResult.rows.map((row, rowIdx) => (
                       <tr
                         key={rowIdx}
-                        className="border-b hover:bg-accent/50 transition-colors"
+                        className="border-b border-border/50 text-card-foreground transition-colors hover:bg-accent/40"
                       >
                         {row.map((cell, cellIdx) => (
                           <td
@@ -478,34 +478,30 @@ export default function DBExplorer() {
 
           {/* Table Structure */}
           {selectedTable && columns.length > 0 && !queryResult && (
-            <SimpleCard title={`Table Structure: ${selectedTable}`} icon={<Columns className="h-4 w-4" />}>
+            <SimpleCard title={`Table Structure: ${selectedTable}`} icon={<Columns size={16} />}>
               <div className="overflow-auto max-h-64">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-medium">Column</th>
-                      <th className="px-3 py-2 text-left font-medium">Type</th>
-                      <th className="px-3 py-2 text-left font-medium">Nullable</th>
-                      <th className="px-3 py-2 text-left font-medium">Key</th>
-                      <th className="px-3 py-2 text-left font-medium">Default</th>
-                      <th className="px-3 py-2 text-left font-medium">Extra</th>
+                  <thead>
+                                        <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                      <th className="px-3 py-2 font-medium">Column</th>
+                      <th className="px-3 py-2 font-medium">Type</th>
+                      <th className="px-3 py-2 font-medium">Nullable</th>
+                      <th className="px-3 py-2 font-medium">Key</th>
+                      <th className="px-3 py-2 font-medium">Default</th>
+                      <th className="px-3 py-2 font-medium">Extra</th>
                     </tr>
                   </thead>
                   <tbody>
                     {columns.map((col, idx) => (
-                      <tr key={idx} className="border-b hover:bg-accent/50">
+                      <tr key={idx} className="border-b border-border/50 text-card-foreground hover:bg-accent/40">
                         <td className="px-3 py-2 font-medium">{col.name}</td>
                         <td className="px-3 py-2 text-muted-foreground">{col.type}</td>
                         <td className="px-3 py-2">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                            col.nullable === 'YES' ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground'
-                          }`}>
-                            {col.nullable}
-                          </span>
+                          <span className="text-muted-foreground">{col.nullable}</span>
                         </td>
                         <td className="px-3 py-2">
                           {col.key && (
-                            <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium text-amber-400 border-amber-500/30">
+                            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                               {col.key}
                             </span>
                           )}

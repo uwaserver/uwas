@@ -70,26 +70,26 @@ export default function Doctor() {
         </div>
         <div className="flex items-center gap-2">
           <button onClick={runDiagnose} disabled={loading || fixing}
-            className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50">
-            <Stethoscope size={14} className={loading ? 'animate-pulse' : ''} />
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50">
+            <Stethoscope size={16} className={loading ? 'animate-pulse' : ''} />
             {loading ? 'Scanning...' : 'Diagnose'}
           </button>
           <button onClick={runFix} disabled={fixing || loading}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-            <Wrench size={14} className={fixing ? 'animate-spin' : ''} />
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            <Wrench size={16} className={fixing ? 'animate-spin' : ''} />
             {fixing ? 'Fixing...' : 'Auto-Fix'}
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
+        <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>
       )}
 
       {!report && !loading && !error && (
-        <div className="rounded-lg border border-border bg-card p-12 text-center">
-          <Stethoscope size={48} className="mx-auto mb-4 text-muted-foreground" />
-          <p className="text-muted-foreground">Click <strong>Diagnose</strong> to scan your system for issues</p>
+        <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+          <Stethoscope size={40} className="mx-auto mb-3 text-muted-foreground" />
+          <p className="text-sm text-foreground">Click <strong>Diagnose</strong> to scan your system for issues</p>
           <p className="mt-1 text-xs text-muted-foreground">Or <strong>Auto-Fix</strong> to scan and repair automatically</p>
         </div>
       )}
@@ -97,9 +97,9 @@ export default function Doctor() {
       {report && (
         <>
           {/* Summary bar */}
-          <div className="flex items-center gap-4 rounded-lg border border-border bg-card px-5 py-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-5 py-3">
             <span className="text-sm font-medium text-card-foreground">{report.summary}</span>
-            <div className="ml-auto flex gap-3 text-xs">
+            <div className="flex flex-wrap gap-3 text-xs sm:ml-auto">
               {counts.ok > 0 && <span className="text-emerald-400">{counts.ok} OK</span>}
               {counts.warn > 0 && <span className="text-amber-400">{counts.warn} Warnings</span>}
               {counts.fail > 0 && <span className="text-red-400">{counts.fail} Failures</span>}
@@ -111,13 +111,13 @@ export default function Doctor() {
           <div className="space-y-2">
             {(report.checks ?? []).map((c, i) => (
               <div key={i} className={`rounded-lg border p-4 ${statusBg(c.status)}`}>
-                <div className="flex items-center gap-3">
-                  {statusIcon(c.status)}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    {statusIcon(c.status)}
                   <span className="font-medium text-foreground">{c.name}</span>
-                  <span className="ml-auto text-sm text-muted-foreground">{c.message}</span>
+                  <span className="w-full text-sm text-muted-foreground sm:ml-auto sm:w-auto">{c.message}</span>
                 </div>
                 {c.how_to && (
-                  <div className="mt-2 rounded bg-background px-3 py-2 text-xs font-mono text-muted-foreground">
+                  <div className="mt-2 break-words rounded-md bg-background px-3 py-2 text-xs font-mono text-muted-foreground">
                     {c.how_to}
                   </div>
                 )}

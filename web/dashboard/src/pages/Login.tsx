@@ -141,7 +141,7 @@ export default function Login() {
           {branding.logo_url ? (
             <img src={branding.logo_url} alt={branding.name || 'Dashboard'} className="mx-auto mb-4 h-14" />
           ) : (
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-xl font-bold sm:text-2xl text-white shadow-lg shadow-blue-600/25"
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-xl font-semibold sm:text-2xl text-white"
               style={branding.primary_color ? { backgroundColor: branding.primary_color } : undefined}>
               {(branding.name || 'UWAS')[0]}
             </div>
@@ -153,10 +153,10 @@ export default function Login() {
         </div>
 
         {/* Form */}
-        <div className="rounded-xl border border-border bg-card p-6 shadow-xl">
+        <div className="rounded-xl border border-border bg-card p-6">
           {error && (
             <div className="mb-4 flex items-center gap-2 rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-400">
-              <AlertCircle size={16} />
+              <AlertCircle size={16} className="shrink-0" />
               {error}
             </div>
           )}
@@ -210,13 +210,13 @@ export default function Login() {
           ) : (
             <>
               {/* Tabs */}
-              <div className="mb-4 flex rounded-lg bg-muted p-1">
+              <div className="mb-4 flex border-b border-border">
                 <button onClick={() => { setTab('apikey'); setError(''); }}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${tab === 'apikey' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'apikey' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                   API Key
                 </button>
                 <button onClick={() => { setTab('user'); setError(''); }}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${tab === 'user' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'user' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                   Username
                 </button>
               </div>
@@ -238,13 +238,13 @@ export default function Login() {
               ) : (
                 <form onSubmit={handleUserSubmit}>
                   <div className="space-y-3">
-                    <div className="flex rounded-lg bg-muted p-1">
+                    <div className="flex border-b border-border">
                       <button type="button" onClick={() => { setBootstrapMode(false); setError(''); }}
-                        className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${!bootstrapMode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${!bootstrapMode ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         Sign In
                       </button>
                       <button type="button" onClick={() => { setBootstrapMode(true); setError(''); }}
-                        className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition ${bootstrapMode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${bootstrapMode ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         First Admin
                       </button>
                     </div>

@@ -181,7 +181,7 @@ export default function Analytics() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-border text-muted-foreground">
+            <thead><tr className="border-b border-border text-xs text-muted-foreground">
               <th className="px-5 py-3 font-medium">Host</th>
               <th className="px-5 py-3 text-right font-medium">Page Views</th>
               <th className="hidden px-5 py-3 text-right font-medium sm:table-cell">Unique IPs</th>
@@ -209,10 +209,10 @@ export default function Analytics() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-muted-foreground">
+                <tr className="border-b border-border text-xs text-muted-foreground">
                   <th className="px-5 py-3 font-medium">Domain</th>
                   <th className="px-5 py-3 font-medium">Monthly</th>
-                  <th className="px-5 py-3 font-medium">Daily</th>
+                  <th className="hidden px-5 py-3 font-medium md:table-cell">Daily</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
@@ -220,10 +220,10 @@ export default function Analytics() {
               <tbody>
                 {bwData.map(bw => (
                   <tr key={bw.host} className="border-b border-border/50 hover:bg-accent/30">
-                    <td className="px-5 py-3 font-medium text-foreground">{bw.host}</td>
+                    <td className="break-all px-5 py-3 font-medium text-foreground">{bw.host}</td>
                     <td className="px-5 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-20 rounded-full bg-accent overflow-hidden">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <div className="h-1.5 w-20 rounded-full bg-accent overflow-hidden">
                           <div className={`h-full rounded-full ${bw.monthly_pct > 90 ? 'bg-red-500' : bw.monthly_pct > 70 ? 'bg-amber-500' : 'bg-blue-500'}`}
                             style={{ width: `${Math.min(bw.monthly_pct, 100)}%` }} />
                         </div>
@@ -232,16 +232,16 @@ export default function Analytics() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-5 py-3">
-                      <span className="text-xs text-muted-foreground">
-                        {formatBytes(bw.daily_bytes)}{bw.daily_limit > 0 ? ` / ${formatBytes(bw.daily_limit)}` : ''}
+                    <td className="hidden px-5 py-3 md:table-cell">
+                                            <span className="text-xs text-muted-foreground">
+                                              {formatBytes(bw.daily_bytes)}{bw.daily_limit > 0 ? ` / ${formatBytes(bw.daily_limit)}` : ''}
                       </span>
                     </td>
                     <td className="px-5 py-3">
                       {bw.blocked ? (
                         <span className="rounded bg-red-500/10 px-2 py-0.5 text-xs font-medium text-red-400">Blocked</span>
                       ) : bw.throttled ? (
-                        <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-400">Over 80%</span>
+                        <span className="whitespace-nowrap rounded bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-400">Over 80%</span>
                       ) : (
                         <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-card-foreground">OK</span>
                       )}

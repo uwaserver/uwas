@@ -177,9 +177,9 @@ export default function ConfigEditor() {
         {/* File sidebar */}
         <div className="shrink-0 rounded-lg md:w-56 border border-border bg-card">
           <div className="border-b border-border px-4 py-3">
-            <h3 className="text-sm font-semibold text-foreground">
-              Config Files
-            </h3>
+            <h2 className="text-sm font-semibold text-foreground">
+                            Config files
+            </h2>
           </div>
           <div className="space-y-0.5 p-2">
             {files.map((f) => (
@@ -192,7 +192,7 @@ export default function ConfigEditor() {
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
               >
-                <FileCode size={14} className="shrink-0" />
+                <FileCode size={16} className="shrink-0" />
                 <span className="truncate">{f.label}</span>
                 {activeFile === f.id && (
                   <ChevronRight size={14} className="ml-auto shrink-0" />
@@ -229,14 +229,14 @@ export default function ConfigEditor() {
                 disabled={loading}
                 className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
               >
-                <RotateCcw size={14} /> Reload
+                <RotateCcw size={16} /> Reload
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving || !isDirty || !!validationError || loadFailed}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Save size={14} /> {saving ? 'Saving...' : 'Save'}
+                <Save size={16} /> {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>
@@ -262,9 +262,9 @@ export default function ConfigEditor() {
           )}
 
           {/* Text editor */}
-          <div className="relative flex-1">
+          <div className="relative flex min-h-[50vh] flex-1 flex-col">
             {loading ? (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
                 Loading configuration...
               </div>
             ) : (
@@ -273,7 +273,7 @@ export default function ConfigEditor() {
                 readOnly={loadFailed}
                 onChange={(e) => handleContentChange(e.target.value)}
                 spellCheck={false}
-                className="h-full w-full resize-none rounded-b-lg bg-background p-4 font-mono text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+                className="w-full flex-1 resize-none rounded-b-lg bg-background p-4 font-mono text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
                 placeholder="# YAML configuration..."
                 style={{ tabSize: 2 }}
               />

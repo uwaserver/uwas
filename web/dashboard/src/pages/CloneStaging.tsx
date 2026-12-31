@@ -96,10 +96,10 @@ export default function CloneStaging() {
       )}
 
       {/* Clone form */}
-      <div className="rounded-lg border border-border bg-card p-6">
-        <h2 className="text-sm font-semibold text-foreground mb-4">Create Clone</h2>
+      <div className="rounded-lg border border-border bg-card p-5">
+        <h2 className="mb-4 text-base font-semibold text-foreground">Create clone</h2>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr,auto,1fr]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_1fr]">
           {/* Source */}
           <div>
             <label htmlFor="clone-staging-source-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Source Domain</label>
@@ -107,7 +107,7 @@ export default function CloneStaging() {
               value={sourceDomain}
               onChange={e => { setSourceDomain(e.target.value); setResult(null); }}
               disabled={cloning}
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500 disabled:opacity-50"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500 disabled:opacity-50"
             >
               <option value="">Select source...</option>
               {domains.map(d => (
@@ -117,8 +117,8 @@ export default function CloneStaging() {
           </div>
 
           {/* Arrow */}
-          <div className="hidden md:flex items-end pb-2.5">
-            <ArrowRight size={20} className="text-muted-foreground" />
+          <div className="hidden items-end pb-3 md:flex">
+            <ArrowRight size={16} className="text-muted-foreground" />
           </div>
 
           {/* Target */}
@@ -133,14 +133,14 @@ export default function CloneStaging() {
               onFocus={e => { if (targetAuto) e.target.select(); }}
               disabled={cloning}
               placeholder="staging.example.com"
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 disabled:opacity-50"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 disabled:opacity-50"
             />
           </div>
         </div>
 
         {/* Info box */}
-        <div className="mt-4 rounded-md bg-muted px-4 py-3 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground/70 mb-1">What happens:</p>
+        <div className="mt-4 text-sm text-muted-foreground">
+          <p className="mb-1 font-medium text-foreground">What happens</p>
           <ul className="list-disc pl-4 space-y-0.5">
             <li>Files are copied via rsync to the target directory</li>
             <li>Database is cloned (dump + import to new DB)</li>
@@ -159,7 +159,7 @@ export default function CloneStaging() {
               sourceDomain === targetDomain ||
               domains.some(d => d.host === targetDomain)
             }
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {cloning ? (
               <>
@@ -168,8 +168,8 @@ export default function CloneStaging() {
               </>
             ) : (
               <>
-                <CopyIcon size={14} />
-                Clone Site
+                <CopyIcon size={16} />
+                                Clone Site
               </>
             )}
           </button>
@@ -180,7 +180,7 @@ export default function CloneStaging() {
               the warning showed next to "Clone Complete" (#172). */}
           {targetDomain && sourceDomain !== targetDomain && domains.some(d => d.host === targetDomain) && result?.target_domain !== targetDomain && (
             <span className="text-xs text-red-400">
-              {targetDomain} already exists in UWAS — pick a different target hostname
+              {targetDomain} already exists in UWAS. Pick a different target hostname.
             </span>
           )}
         </div>
@@ -188,8 +188,8 @@ export default function CloneStaging() {
 
       {/* Result */}
       {result && result.status === 'done' && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-emerald-400">Clone Complete</h3>
+        <div className="space-y-4 rounded-lg border border-border bg-card p-5">
+          <h3 className="text-base font-semibold text-foreground">Clone Complete</h3>
           {result.error && (
             <div role="alert" className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">
               {result.error}
@@ -204,16 +204,16 @@ export default function CloneStaging() {
               ...(result.target_db ? [['Target Database', result.target_db] as const] : []),
               ...(result.duration ? [['Duration', result.duration] as const] : []),
             ] as const).map(([label, value]) => (
-              <div key={label} className="flex items-center justify-between rounded bg-background px-3 py-2">
+              <div key={label} className="flex items-center justify-between rounded-md bg-background px-3 py-2">
                 <div>
                   <span className="text-xs text-muted-foreground">{label}</span>
-                  <p className="font-mono text-sm text-foreground">{value}</p>
+                  <p className="break-all font-mono text-sm text-foreground">{value}</p>
                 </div>
                 <button aria-label={`Copy ${label}`}
                   onClick={() => copy(String(value), String(label))}
-                  className="ml-2 rounded p-1 text-muted-foreground hover:text-foreground"
+                  className="ml-2 shrink-0 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
-                  {copied === label ? <Check size={14} className="text-emerald-400" /> : <CopyIcon size={14} />}
+                  {copied === label ? <Check size={16} className="text-emerald-400" /> : <CopyIcon size={16} />}
                 </button>
               </div>
             ))}
@@ -228,7 +228,7 @@ export default function CloneStaging() {
       {/* Operation log */}
       {result && result.output && (
         <div className="rounded-lg border border-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-foreground mb-3">Operation Log</h3>
+          <h3 className="mb-3 text-base font-semibold text-foreground">Operation log</h3>
           <pre className="max-h-64 overflow-auto rounded bg-background p-4 font-mono text-xs text-muted-foreground whitespace-pre-wrap">
             {result.output}
           </pre>

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.53] - 2026-12-31
+
 ### Added
 
 - Dashboard: quick search in the left menu (`Ctrl+K` or `⌘K`) opens any page or site by name, also by related words such as `ssl` or `mysql`.
@@ -21,13 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard: on the Admin Users page, a password, an API key or the domains of a user are changed in a row of their own below the user, with a note on what is needed. The File Manager's upload button can be reached with the keyboard.
 - Dashboard: File Manager, Admin Users and Webhooks follow the new design; on phones their lists fit the screen.
 - Dashboard: on the Domains page, deleting a domain asks in a row of its own that names what is removed, and a domain's details open with the keyboard too. On phones the table fits the screen.
-- Dashboard: the Setup Wizard says "Finished with errors" when a component could not be installed; it said "Installation complete".
 - Dashboard: Domains, Setup Wizard and About follow the new design.
 - Dashboard: the overview, SFTP Users, PHP Configuration, Email, Metrics, Audit Log, Unknown Domains, Topology, Terminal and Services pages follow the new design, and their tables fit a phone screen.
+- Dashboard: the sign-in page, Cache, Clone / Staging, Config Editor, DB Explorer and Doctor follow the new design. The DB Explorer works on phones, where its two columns were squeezed side by side.
 - Dashboard: form fields, switches and icon buttons have names for screen readers, and a click on a label puts the cursor in its field.
 - Dashboard: the DNS record, Firewall, Cron Jobs, Logs, IP Management, Database, Security, Auto-Block, Cache and PHP tables fit a phone screen; what does not fit is shown under the first column.
 - Dashboard: switches are blue on every page, action buttons and icons on the older pages are larger and share one style, and colour is left for states that need it.
-- Dashboard: the Topology diagram no longer has a white background in the dark theme.
 - Dashboard: the Audit Log is filtered by action with a list instead of a row of buttons. The Services page offers Start for stopped services, and Restart and Stop for running ones.
 - Dashboard: the Settings page has one save bar, which stays in view at the bottom while there are unsaved changes, in place of one above and one below; every setting now has its name attached for screen readers. The Packages and Logs pages use the same quiet colours as the others.
 - Dashboard: the Firewall page starts with the state of the firewall; Auto-Block moved below the rules. The Updates page shows whether there is an update, with its button, above the version numbers. The forms on the Firewall and Cron Jobs pages fit on phones.
@@ -43,10 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dashboard: the Topology diagram no longer has a white background in the dark theme.
+- Dashboard: the Setup Wizard says "Finished with errors" when a component could not be installed; it said "Installation complete".
 - Dashboard: on phones the statistics bar no longer covers the menu button or wraps its text, and page titles no longer touch that bar.
 - Dashboard: coloured text, status badges and switches are readable in the light theme, where they were nearly invisible on white, and white text on green and orange buttons is readable in both.
 - Dashboard: the note about a feature that is not enabled follows the theme of the panel instead of the one of the operating system.
 - Dashboard: switches are no longer stretched on phones, and Settings, Logs, Config Editor and the pages of a domain fit the width of the screen.
+- Dashboard: on the Clone / Staging page the source and the target stand side by side on wide screens, and the Config Editor's text field fills its box on phones.
 - Dashboard: the closed menu on phones can no longer be reached with the keyboard.
 
 ## [0.11.52] - 2026-12-31
