@@ -54,8 +54,8 @@ function formatBytes(n: number): string {
 
 function statusBadgeClass(status?: string): string {
   if (status === 'running') return 'bg-emerald-500/15 text-emerald-400';
-  if (status === 'needs-compose' || status === 'restarting') return 'bg-amber-500/15 text-amber-300';
-  if (status === 'unknown') return 'bg-red-500/10 text-red-300';
+  if (status === 'needs-compose' || status === 'restarting') return 'bg-amber-500/15 text-amber-400';
+  if (status === 'unknown') return 'bg-red-500/10 text-red-400';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -516,60 +516,60 @@ export default function SoftwareLibrary() {
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{inst.project}</p>
                     {inst.has_web && (
-                      <p className="mt-1 text-xs text-blue-300">
+                      <p className="mt-1 text-xs text-blue-400">
                         Web: 127.0.0.1:{inst.host_port}{inst.domain ? ` -> ${inst.domain}` : ''}
                       </p>
                     )}
                   </div>
                   <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${statusBadgeClass(inst.status)}`}>
-                    <Activity size={10} /> {statusLabel(inst.status)}
+                    <Activity size={14} /> {statusLabel(inst.status)}
                   </span>
                 </div>
                 <div className="mt-auto pt-4">
                 <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                   {inst.status !== 'running' && (
-                  <button onClick={() => action(inst, 'start')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs text-green-400 disabled:opacity-50">
-                    <Play size={12} /> Start
+                  <button onClick={() => action(inst, 'start')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-50">
+                    <Play size={14} /> Start
                   </button>
                   )}
                   {inst.status !== 'stopped' && (
-                  <button onClick={() => action(inst, 'stop')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
-                    <Square size={12} /> Stop
+                  <button onClick={() => action(inst, 'stop')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                    <Square size={14} /> Stop
                   </button>
                   )}
-                  <button onClick={() => action(inst, 'restart')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
-                    <RefreshCw size={12} /> Restart
+                  <button onClick={() => action(inst, 'restart')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                    <RefreshCw size={14} /> Restart
                   </button>
-                  <button onClick={() => update(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
-                    <Download size={12} /> Update
+                  <button onClick={() => update(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                    <Download size={14} /> Update
                   </button>
-                  <button onClick={() => openLogs(inst)} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
-                    <FileText size={12} /> Logs
+                  <button onClick={() => openLogs(inst)} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted">
+                    <FileText size={14} /> Logs
                   </button>
-                  <button onClick={() => openMonitor(inst)} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
-                    <Gauge size={12} /> Monitor
+                  <button onClick={() => openMonitor(inst)} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted">
+                    <Gauge size={14} /> Monitor
                   </button>
-                  <button onClick={() => backup(inst)} title="The software is stopped while its volumes are copied, then started again" disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
-                    <DatabaseBackup size={12} /> Backup
+                  <button onClick={() => backup(inst)} title="The software is stopped while its volumes are copied, then started again" disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                    <DatabaseBackup size={14} /> Backup
                   </button>
                   {inst.has_web && (
                     <>
-                      <button onClick={() => openDomainConnect(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-xs text-blue-300 hover:bg-blue-500/15 disabled:opacity-50">
-                        <Link size={12} /> {inst.domain ? 'Change Domain' : 'Connect Domain'}
+                      <button onClick={() => openDomainConnect(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                        <Link size={14} /> {inst.domain ? 'Change Domain' : 'Connect Domain'}
                       </button>
                       {inst.domain && (
-                        <button onClick={() => submitDomainDisconnect(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
-                          <Unlink size={12} /> Unlink
+                        <button onClick={() => submitDomainDisconnect(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                          <Unlink size={14} /> Unlink
                         </button>
                       )}
                     </>
                   )}
                   <span className="ml-auto flex flex-wrap gap-1">
-                    <button onClick={() => remove(inst)} disabled={!!busy} title="Remove the containers and keep the data" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
-                      <Trash2 size={12} /> Remove
+                    <button onClick={() => remove(inst)} disabled={!!busy} title="Remove the containers and keep the data" className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
+                      <Trash2 size={14} /> Remove
                     </button>
-                    <button onClick={() => remove(inst, true)} disabled={!!busy} title="Remove the containers and their data; UWAS makes a volume backup first" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
-                      <HardDrive size={12} /> Remove Volumes
+                    <button onClick={() => remove(inst, true)} disabled={!!busy} title="Remove the containers and their data; UWAS makes a volume backup first" className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
+                      <HardDrive size={14} /> Remove Volumes
                     </button>
                   </span>
                 </div>
@@ -622,7 +622,7 @@ export default function SoftwareLibrary() {
                   </label>
                   {portCheck && (
                     <div className={`rounded-md border px-3 py-2 text-xs ${
-                      portCheck.available ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-red-500/30 bg-red-500/10 text-red-300'
+                      portCheck.available ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-red-500/30 bg-red-500/10 text-red-400'
                     }`}>
                       {portCheck.available
                         ? `Port ${portCheck.suggested_port || portCheck.port} is available`
@@ -631,7 +631,7 @@ export default function SoftwareLibrary() {
                         <button
                           type="button"
                           onClick={() => setForm(f => ({ ...f, host_port: String(portCheck.suggested_port) }))}
-                          className="ml-2 rounded border border-current px-2 py-0.5 text-xs hover:bg-red-500/10"
+                          className="ml-2 rounded-md border border-current px-2 py-0.5 text-xs hover:bg-red-500/10"
                         >
                           Use {portCheck.suggested_port}
                         </button>
@@ -656,7 +656,7 @@ export default function SoftwareLibrary() {
                 </label>
               ))}
               {!selected.has_web && (
-                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
                   This template is internal-only. No domain or public port will be attached.
                 </div>
               )}
@@ -773,7 +773,7 @@ export default function SoftwareLibrary() {
                   <div className="space-y-2">
                     <h3 className="text-sm font-semibold text-card-foreground">Processes</h3>
                     {processesError ? (
-                      <div className="whitespace-pre-wrap rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{processesError}</div>
+                      <div className="whitespace-pre-wrap rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">{processesError}</div>
                     ) : processes.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No container processes reported.</div>
                     ) : (
@@ -832,11 +832,11 @@ export default function SoftwareLibrary() {
                           <div className="font-medium">{b.name}</div>
                           <div className="mt-1 text-xs text-muted-foreground">{b.volume_key || 'volume'} · {formatBytes(b.size)} · {new Date(b.created_at).toLocaleString()}</div>
                         </div>
-                        <button onClick={() => restore(b)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200 hover:bg-amber-500/15 disabled:opacity-50">
-                          <DatabaseBackup size={12} /> Restore
+                        <button onClick={() => restore(b)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50">
+                          <DatabaseBackup size={14} /> Restore
                         </button>
-                        <button onClick={() => removeBackup(b)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1 text-xs text-red-300 hover:bg-red-500/15 disabled:opacity-50">
-                          <Trash2 size={12} /> Delete
+                        <button onClick={() => removeBackup(b)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50">
+                          <Trash2 size={14} /> Delete
                         </button>
                       </div>
                     ))}

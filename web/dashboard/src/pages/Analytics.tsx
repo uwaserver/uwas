@@ -269,7 +269,7 @@ export default function Analytics() {
                           setResetting('');
                         }
                       }} className="rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {resetting === bw.host ? <RefreshCw size={10} className="animate-spin inline" /> : null} Reset
+                        {resetting === bw.host ? <RefreshCw size={14} className="animate-spin inline" /> : null} Reset
                       </button>
                     </td>
                   </tr>

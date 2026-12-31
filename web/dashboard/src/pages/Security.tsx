@@ -195,14 +195,14 @@ export default function Security() {
         {stats && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {([
-              { label: 'Total Blocked', value: stats.total_blocked, icon: Shield, color: 'text-red-400' },
-              { label: 'WAF Blocked', value: stats.waf_blocked, icon: ShieldAlert, color: 'text-red-400' },
-              { label: 'Bots Blocked', value: stats.bot_blocked, icon: Bot, color: 'text-orange-400' },
-              { label: 'Rate Limited', value: stats.rate_blocked, icon: Gauge, color: 'text-amber-400' },
-              { label: 'Hotlinks Blocked', value: stats.hotlink_blocked, icon: Link2Off, color: 'text-muted-foreground' },
+              { label: 'Total Blocked', value: stats.total_blocked, icon: Shield },
+              { label: 'WAF Blocked', value: stats.waf_blocked, icon: ShieldAlert },
+              { label: 'Bots Blocked', value: stats.bot_blocked, icon: Bot },
+              { label: 'Rate Limited', value: stats.rate_blocked, icon: Gauge },
+              { label: 'Hotlinks Blocked', value: stats.hotlink_blocked, icon: Link2Off },
             ] as const).map(card => (
               <div key={card.label} className="rounded-lg border border-border bg-card p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2"><card.icon size={14} className={card.color} />{card.label}</div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2"><card.icon size={14} />{card.label}</div>
                 <p className="text-xl font-semibold tracking-tight text-foreground">{card.value.toLocaleString()}</p>
               </div>
             ))}
@@ -327,7 +327,7 @@ export default function Security() {
                           <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
                         </div>
                         <button role="switch" aria-checked={wafEnabled} aria-label="WAF" onClick={() => setWafEnabled(!wafEnabled)}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -345,7 +345,7 @@ export default function Security() {
                             {wafBypassPaths.map((p, i) => (
                               <span key={i} className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 font-mono text-xs text-card-foreground">
                                 {p}
-                                <button onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-400"><Trash2 size={10} /></button>
+                                <button onClick={() => setWafBypassPaths(wafBypassPaths.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-400"><Trash2 size={14} /></button>
                               </span>
                             ))}
                           </div>
@@ -353,7 +353,7 @@ export default function Security() {
                             <input value={newBypassPath} onChange={e => setNewBypassPath(e.target.value)}
                               placeholder="/api/webhooks/" className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 font-mono text-sm text-foreground outline-none" />
                             <button onClick={() => { if (newBypassPath) { setWafBypassPaths([...wafBypassPaths, newBypassPath]); setNewBypassPath(''); } }}
-                              className="flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-500"><Plus size={10} /> Add</button>
+                              className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs text-white hover:bg-blue-500"><Plus size={14} /> Add</button>
                           </div>
                         </div>
                       )}
@@ -365,7 +365,7 @@ export default function Security() {
                           <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
                         </div>
                         <button role="switch" aria-checked={hotlinkEnabled} aria-label="Hotlink Protection" onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -415,7 +415,7 @@ export default function Security() {
                         {blockedPaths.map((p, i) => (
                           <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
                             {p}
-                            <button onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))} className="hover:text-red-300"><Trash2 size={10} /></button>
+                            <button onClick={() => setBlockedPaths(blockedPaths.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
                           </span>
                         ))}
                       </div>
@@ -423,7 +423,7 @@ export default function Security() {
                         <input value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env, .git, wp-config.php"
                           className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                         <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
-                          className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
+                          className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
                       </div>
                     </div>
 
@@ -435,7 +435,7 @@ export default function Security() {
                           {ipWhitelist.map((ip, i) => (
                             <span key={i} className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-400 font-mono">
                               {ip}
-                              <button onClick={() => setIpWhitelist(ipWhitelist.filter((_, j) => j !== i))} className="hover:text-emerald-300"><Trash2 size={10} /></button>
+                              <button onClick={() => setIpWhitelist(ipWhitelist.filter((_, j) => j !== i))} className="hover:text-emerald-400"><Trash2 size={14} /></button>
                             </span>
                           ))}
                         </div>
@@ -443,7 +443,7 @@ export default function Security() {
                           <input value={newWhitelistIP} onChange={e => setNewWhitelistIP(e.target.value)} placeholder="192.168.1.0/24"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add whitelist address" onClick={() => { if (newWhitelistIP.trim()) { setIpWhitelist([...ipWhitelist, newWhitelistIP.trim()]); setNewWhitelistIP(''); } }}
-                            className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
+                            className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
                         </div>
                       </div>
 
@@ -454,7 +454,7 @@ export default function Security() {
                           {ipBlacklist.map((ip, i) => (
                             <span key={i} className="inline-flex items-center gap-1 rounded bg-red-500/10 px-2 py-0.5 text-xs text-red-400 font-mono">
                               {ip}
-                              <button onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))} className="hover:text-red-300"><Trash2 size={10} /></button>
+                              <button onClick={() => setIpBlacklist(ipBlacklist.filter((_, j) => j !== i))} className="hover:text-red-400"><Trash2 size={14} /></button>
                             </span>
                           ))}
                         </div>
@@ -462,7 +462,7 @@ export default function Security() {
                           <input value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add blacklist address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
-                            className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
+                            className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
                         </div>
                       </div>
                     </div>

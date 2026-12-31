@@ -22,7 +22,7 @@ export default function SystemStatsBar() {
     <div className="fixed top-0 left-0 right-0 z-30 flex h-11 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-border bg-background/95 backdrop-blur pl-14 pr-4 text-xs *:shrink-0 sm:gap-4 lg:left-(--sidebar-width) lg:h-8 lg:pl-4">
       {/* CPU */}
       <div className="flex items-center gap-1.5 text-muted-foreground" title={`Load: ${sys.load_1m || '?'} (1m), ${sys.load_5m || '?'} (5m)`}>
-        <Cpu size={12} />
+        <Cpu size={14} />
         <span>{sys.cpus} CPU{/*</span><span className="font-mono text-foreground">{sys.load_1m || '--'}</span>*/}</span>
         {sys.load_1m && (
           <span className="font-mono text-foreground">{sys.load_1m}</span>
@@ -33,7 +33,7 @@ export default function SystemStatsBar() {
 
       {/* RAM */}
       <div className="flex items-center gap-1.5 text-muted-foreground" title="RAM usage">
-        <MemoryStick size={12} />
+        <MemoryStick size={14} />
         <span>RAM</span>
         <span className="font-mono text-foreground">
           {sys.ram_total_human || '--'}
@@ -49,7 +49,7 @@ export default function SystemStatsBar() {
 
       {/* Disk */}
       <div className="flex items-center gap-1.5 text-muted-foreground" title="Disk usage">
-        <HardDrive size={12} />
+        <HardDrive size={14} />
         <span>Disk</span>
         <span className="font-mono text-foreground">
           {/* disk_used_human is the web-root size, not the filesystem usage the
@@ -67,7 +67,7 @@ export default function SystemStatsBar() {
 
       {/* Uptime */}
       <div className="flex max-sm:hidden items-center gap-1.5 text-muted-foreground" title="Uptime">
-        <Activity size={12} />
+        <Activity size={14} />
         <span className="font-mono text-foreground">{sys.uptime || '--'}</span>
       </div>
 

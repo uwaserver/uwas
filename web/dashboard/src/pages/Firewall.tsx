@@ -345,7 +345,7 @@ export default function Firewall() {
             onClick={handleConfirmRollback}
             className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
-            <CheckCircle size={12} /> I still have access — keep it on
+            <CheckCircle size={14} /> I still have access — keep it on
           </button>
         </div>
       )}
@@ -579,7 +579,7 @@ export default function Firewall() {
                         <button
                           onClick={() => handleDeleteRule(rule)}
                           disabled={deleting}
-                          className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
+                          className="rounded-md bg-red-600 px-2.5 py-1.5 text-xs text-white hover:bg-red-700 disabled:opacity-50"
                         >
                           {deleting ? '...' : 'Yes'}
                         </button>
@@ -598,7 +598,7 @@ export default function Firewall() {
                           className="rounded-md bg-accent/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                           title="Move up"
                         >
-                          <ArrowUp size={12} />
+                          <ArrowUp size={14} />
                         </button>
                         <button
                           onClick={() => handleMove(rule.number, 'down')}
@@ -606,13 +606,13 @@ export default function Firewall() {
                           className="rounded-md bg-accent/50 p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30"
                           title="Move down"
                         >
-                          <ArrowDown size={12} />
+                          <ArrowDown size={14} />
                         </button>
                         <button
                           onClick={() => setConfirmDelete(rule)}
                           className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                         >
-                          <Trash2 size={12} /> Delete
+                          <Trash2 size={14} /> Delete
                         </button>
                       </span>
                     )}

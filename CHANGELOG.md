@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard: the Setup Wizard says "Finished with errors" when a component could not be installed; it said "Installation complete".
 - Dashboard: Domains, Setup Wizard and About follow the new design.
 - Dashboard: the overview, SFTP Users, PHP Configuration, Email, Metrics, Audit Log, Unknown Domains, Topology, Terminal and Services pages follow the new design, and their tables fit a phone screen.
+- Dashboard: switches are blue on every page, action buttons and icons on the older pages are larger and share one style, and colour is left for states that need it.
 - Dashboard: the Topology diagram no longer has a white background in the dark theme.
 - Dashboard: the Audit Log is filtered by action with a list instead of a row of buttons. The Services page offers Start for stopped services, and Restart and Stop for running ones.
 - Dashboard: the Settings page has one save bar, which stays in view at the bottom while there are unsaved changes, in place of one above and one below; every setting now has its name attached for screen readers. The Packages and Logs pages use the same quiet colours as the others.

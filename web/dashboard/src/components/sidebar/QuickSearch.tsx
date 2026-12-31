@@ -111,7 +111,7 @@ export default function QuickSearch({ features, onClose, onNavigate }: {
                 <span className="truncate font-medium text-foreground">{r.label}</span>
                 {off && <span className="text-xs">off</span>}
                 <span className="ml-auto shrink-0 text-xs">{r.hint}</span>
-                <CornerDownLeft size={13} className={`shrink-0 ${i === active ? '' : 'invisible'}`} />
+                <CornerDownLeft size={14} className={`shrink-0 ${i === active ? '' : 'invisible'}`} />
               </li>
             );
           })}

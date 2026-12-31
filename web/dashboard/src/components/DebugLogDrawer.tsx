@@ -101,7 +101,7 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
     <button
       type="button"
       onClick={() => setDebugLogEnabled(!snapshot.enabled)}
-      className={`relative min-h-0! h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+      className={`relative min-h-0! h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
       title="Toggle debug log"
       aria-label="Toggle debug log"
     >
@@ -176,7 +176,7 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
                   disabled={!entries.length}
                   className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                 >
-                  <Copy size={13} /> Copy
+                  <Copy size={14} /> Copy
                 </button>
                 {copyState === 'ok' && <span className="text-xs text-emerald-300">Copied</span>}
                 {copyState === 'failed' && <span className="text-xs text-red-300">Copy failed</span>}
@@ -186,14 +186,14 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
                   disabled={!entries.length}
                   className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                 >
-                  <Trash2 size={13} /> Clear
+                  <Trash2 size={14} /> Clear
                 </button>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
                   className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted"
                 >
-                  <ChevronDown size={13} /> Close
+                  <ChevronDown size={14} /> Close
                 </button>
               </div>
             </div>

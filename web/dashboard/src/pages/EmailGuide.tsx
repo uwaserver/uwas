@@ -200,11 +200,11 @@ export default function EmailGuide() {
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
         Test your email config:
         <a href="https://mxtoolbox.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
-          MXToolbox <ExternalLink size={12} />
+          MXToolbox <ExternalLink size={14} />
         </a>
         <span className="mx-1">|</span>
         <a href="https://mail-tester.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
-          Mail-tester <ExternalLink size={12} />
+          Mail-tester <ExternalLink size={14} />
         </a>
       </div>
       </>}

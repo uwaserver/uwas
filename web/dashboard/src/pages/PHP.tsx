@@ -622,7 +622,7 @@ export default function PHP() {
             disabled={taskActive}
             className="flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            <RefreshCw size={12} /> Update all
+            <RefreshCw size={14} /> Update all
           </button>
         </div>
       )}
@@ -713,14 +713,14 @@ export default function PHP() {
                   {advisory && (
                     <div role="alert" className="mb-3 rounded bg-red-500/10 px-3 py-2">
                       <p className="text-xs font-medium text-red-400">{isEol ? 'End-of-life' : 'Security update required'}</p>
-                      <p className="text-xs text-red-300">{advisory}</p>
+                      <p className="text-xs text-red-400">{advisory}</p>
                       {!isEol && (
                         <button
                           onClick={() => void handleUpdate(shortVer)}
                           disabled={taskActive}
-                          className="mt-2 flex items-center gap-1 rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                          className="mt-2 flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                         >
-                          <RefreshCw size={11} /> Update now
+                          <RefreshCw size={14} /> Update now
                         </button>
                       )}
                     </div>
@@ -755,7 +755,7 @@ export default function PHP() {
                     {!isEol && (
                       <button onClick={() => void handleUpdate(shortVer)} disabled={taskActive}
                         className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50">
-                        <RefreshCw size={12} /> Update
+                        <RefreshCw size={14} /> Update
                       </button>
                     )}
                     {/* A version that serves domains can be neither disabled nor removed */}
@@ -765,7 +765,7 @@ export default function PHP() {
                       title={!isDisabled && domainCount > 0 ? `Cannot disable — ${domainCount} domain(s) attached` : ''}
                       className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Power size={12} />
+                      <Power size={14} />
                       {toggling[bestVariant.version]
                         ? (isDisabled ? 'Enabling...' : 'Disabling...')
                         : (isDisabled ? 'Enable' : 'Disable')}
@@ -776,7 +776,7 @@ export default function PHP() {
                       title={domainCount > 0 ? `Cannot uninstall — ${domainCount} domain(s) attached` : ''}
                       className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Trash2 size={12} /> Uninstall
+                      <Trash2 size={14} /> Uninstall
                     </button>
                   </div>
                 </div>
@@ -837,9 +837,9 @@ export default function PHP() {
               className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {taskActive ? (
-                <><RefreshCw size={13} className="animate-spin" /> Installing...</>
+                <><RefreshCw size={14} className="animate-spin" /> Installing...</>
               ) : (
-                <><Plus size={13} /> Install PHP {installVer}</>
+                <><Plus size={14} /> Install PHP {installVer}</>
               )}
             </button>
           </div>
@@ -1149,13 +1149,13 @@ function InstanceRow({
         <td className="px-5 py-3">
           <button
             onClick={onToggleConfig}
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs transition ${
+            className={`flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs transition ${
               row.configExpanded
                 ? 'bg-blue-500/15 text-blue-400'
                 : 'bg-accent text-muted-foreground hover:bg-accent-hover'
             }`}
           >
-            <Settings size={12} />
+            <Settings size={14} />
             Config
           </button>
         </td>
@@ -1167,31 +1167,31 @@ function InstanceRow({
               <button
                 onClick={onStop}
                 disabled={row.stopping}
-                className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs text-card-foreground hover:bg-accent-hover disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover disabled:opacity-50"
                 title="Stop"
               >
-                <Square size={12} />
+                <Square size={14} />
                 {row.stopping ? 'Stopping...' : 'Stop'}
               </button>
             ) : (
               <button
                 onClick={onStart}
                 disabled={row.starting}
-                className="flex items-center gap-1 rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50"
                 title="Start"
               >
-                <Play size={12} />
+                <Play size={14} />
                 {row.starting ? 'Starting...' : 'Start'}
               </button>
             )}
             <button
               onClick={onRemove}
               disabled={row.removing}
-              className="flex items-center gap-1 rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
               title="Remove"
               aria-label={`Remove PHP from ${inst.domain}`}
             >
-              <Trash2 size={12} />
+              <Trash2 size={14} />
             </button>
           </div>
         </td>
@@ -1212,21 +1212,21 @@ function InstanceRow({
                     {inst.dedicated_requested && (
                       <button
                         onClick={() => onChangePool('shared')}
-                        className="rounded-md bg-accent px-2 py-1 text-xs text-muted-foreground hover:bg-accent-hover"
+                        className="rounded-md bg-accent px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent-hover"
                       >
                         Use the shared pool
                       </button>
                     )}
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
                     <span>
                       This domain runs on the shared system php-fpm pool, so these settings do not take effect.
                       Give it its own PHP worker to apply them.
                     </span>
                     <button
                       onClick={() => onChangePool('dedicated')}
-                      className="rounded-md bg-amber-500/20 px-2 py-1 font-medium text-amber-200 hover:bg-amber-500/30"
+                      className="rounded-md bg-amber-500/20 px-2 py-1 font-medium text-amber-400 hover:bg-amber-500/30"
                     >
                       Use a dedicated pool
                     </button>
@@ -1258,16 +1258,16 @@ function InstanceRow({
                   </button>
                   <button
                     onClick={onResetConfig}
-                    className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+                    className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
                   >
-                    <RotateCcw size={12} />
+                    <RotateCcw size={14} />
                     Reset to defaults
                   </button>
                   <button
                     onClick={onWPConfig}
                     className="flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-400 hover:bg-amber-500/20"
                   >
-                    <Zap size={12} />
+                    <Zap size={14} />
                     WordPress Optimized
                   </button>
                 </div>

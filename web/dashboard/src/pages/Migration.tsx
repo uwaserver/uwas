@@ -186,7 +186,7 @@ export default function Migration() {
                   <p className="text-xs font-medium text-muted-foreground mb-1">Databases:</p>
                   {(cpResult.databases ?? []).map(db => (
                     <div key={db.name} className="flex items-center gap-2 text-xs text-card-foreground">
-                      <Database size={11} /> {db.name} ({db.size_mb.toFixed(1)} MB)
+                      <Database size={14} /> {db.name} ({db.size_mb.toFixed(1)} MB)
                       {db.imported
                         ? <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-400">imported</span>
                         : cpRequestedDB
@@ -270,7 +270,7 @@ export default function Migration() {
                     authMethod === 'key' ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
                   }`}
                 >
-                  <Key size={13} /> SSH Key
+                  <Key size={14} /> SSH Key
                 </button>
                 <button
                   onClick={() => setAuthMethod('password')}
@@ -278,7 +278,7 @@ export default function Migration() {
                     authMethod === 'password' ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
                   }`}
                 >
-                  <Lock size={13} /> Password
+                  <Lock size={14} /> Password
                 </button>
               </div>
               <div className="mt-3">
@@ -429,7 +429,7 @@ export default function Migration() {
                 <AlertTriangle size={18} className="text-red-400" />
                 <h3 className="text-sm font-semibold text-red-400">Migration Failed</h3>
               </div>
-              <p className="text-sm text-red-300">{result.error}</p>
+              <p className="text-sm text-red-400">{result.error}</p>
             </div>
           )}
 

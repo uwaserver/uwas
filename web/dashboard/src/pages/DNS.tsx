@@ -576,7 +576,7 @@ export default function DNS() {
                   Configure your DNS provider (Cloudflare, Hetzner, DigitalOcean, or Route53) in{' '}
                   <RouterLink
                     to="/settings"
-                    className="font-medium text-blue-400 underline hover:text-blue-300"
+                    className="font-medium text-blue-400 underline"
                   >
                     Settings &rarr; ACME
                   </RouterLink>{' '}
@@ -647,7 +647,7 @@ export default function DNS() {
                         {editId === rec.id ? (
                           <input type="checkbox" checked={editRec.proxied} onChange={e => setEditRec({ ...editRec, proxied: e.target.checked })} />
                         ) : rec.proxied ? (
-                          <span className="text-orange-400">Yes</span>
+                          <span className="text-foreground">Yes</span>
                         ) : (
                           <span className="text-muted-foreground">No</span>
                         )}
@@ -658,29 +658,29 @@ export default function DNS() {
                             <button
                               onClick={() => handleUpdateRecord(rec)}
                               disabled={editLoading}
-                              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-emerald-400 transition hover:bg-emerald-500/10 disabled:opacity-50"
+                              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-emerald-400 transition hover:bg-emerald-500/10 disabled:opacity-50"
                             >
-                              {editLoading ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
+                              {editLoading ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
                               Save
                             </button>
-                            <button onClick={() => setEditId(null)} aria-label="Cancel editing" className="rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
-                              <X size={12} />
+                            <button onClick={() => setEditId(null)} aria-label="Cancel editing" className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground">
+                              <X size={14} />
                             </button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => startEdit(rec)}
-                              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-blue-400 transition hover:bg-blue-500/10"
+                              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-blue-400 transition hover:bg-blue-500/10"
                             >
-                              <Pencil size={12} /> Edit
+                              <Pencil size={14} /> Edit
                             </button>
                             <button
                               onClick={() => handleDeleteRecord(rec)}
                               disabled={deleteLoading === rec.id}
-                              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
+                              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
                             >
-                              {deleteLoading === rec.id ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                              {deleteLoading === rec.id ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
                               Delete
                             </button>
                           </div>
@@ -821,9 +821,9 @@ export default function DNS() {
                         className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
                       >
                         {addLoading ? (
-                          <RefreshCw size={12} className="animate-spin" />
+                          <RefreshCw size={14} className="animate-spin" />
                         ) : (
-                          <Plus size={12} />
+                          <Plus size={14} />
                         )}
                         Create Record
                       </button>

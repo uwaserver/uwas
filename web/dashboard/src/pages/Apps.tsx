@@ -47,15 +47,6 @@ const runtimeLabel: Record<AppRuntime, string> = {
   docker: 'Docker',
 };
 
-const runtimeColor: Record<AppRuntime, string> = {
-  node: 'bg-green-500/15 text-green-400 border-green-500/30',
-  python: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
-  ruby: 'bg-red-500/15 text-red-400 border-red-500/30',
-  go: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30',
-  docker: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  custom: 'bg-muted text-muted-foreground border-border',
-};
-
 // `starting`: a start is in progress, such as an image being pulled or built.
 type AppCard = AppInstance & { starting?: boolean };
 
@@ -918,7 +909,7 @@ export default function Apps() {
         <div
           className={`rounded-md border px-3 py-2 text-sm flex items-start gap-2 ${
             status.ok
-              ? 'border-green-500/30 bg-green-500/10 text-green-400'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
               : 'border-red-500/30 bg-red-500/10 text-red-400'
           }`}
         >
@@ -1012,7 +1003,7 @@ export default function Apps() {
                     }))}
                     className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs transition ${
                       form.runtime === rt
-                        ? runtimeColor[rt]
+                        ? 'border-blue-500 bg-blue-500/10 text-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
@@ -1129,7 +1120,7 @@ export default function Apps() {
                             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                             title="Generate an app-specific SSH deploy key for GitHub/GitLab"
                           >
-                            {deployKeyGenerating ? <RefreshCw size={12} className="animate-spin" /> : <Key size={12} />}
+                            {deployKeyGenerating ? <RefreshCw size={14} className="animate-spin" /> : <Key size={14} />}
                             Generate
                           </button>
                         )}
@@ -1149,19 +1140,19 @@ export default function Apps() {
                   {editing?.mode === 'edit' && deployKeyResult && (
                     <div className="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="font-medium text-emerald-300">Deploy key generated</span>
+                        <span className="font-medium text-emerald-400">Deploy key generated</span>
                         <button
                           type="button"
                           onClick={copyDeployKey}
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 px-2 py-1 text-emerald-200 hover:bg-emerald-500/10"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-card-foreground hover:bg-accent"
                         >
-                          <Copy size={12} /> Copy public key
+                          <Copy size={14} /> Copy public key
                         </button>
                       </div>
                       <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-emerald-100/90">
                         {deployKeyResult.public_key}
                       </pre>
-                      <p className="mt-2 text-xs text-emerald-200">
+                      <p className="mt-2 text-xs text-emerald-400">
                         Add this public key on GitHub: repo → Settings → Deploy keys (read-only). Use a git@ or ssh:// Git URL.
                       </p>
                     </div>
@@ -1318,8 +1309,8 @@ export default function Apps() {
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium truncate" title={app.name}>{app.name}</h3>
                     {app.running ? (
-                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-green-500/15 border border-green-500/30 px-2 py-0.5 text-green-400">
-                        <Circle size={6} className="fill-green-400 stroke-none" /> running
+                      <span className="text-xs inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-emerald-400">
+                        <Circle size={6} className="fill-emerald-400 stroke-none" /> running
                       </span>
                     ) : app.starting ? (
                       <span
@@ -1330,10 +1321,10 @@ export default function Apps() {
                       </span>
                     ) : app.crashloop_gave_up ? (
                       <span
-                        className="text-xs inline-flex items-center gap-1 rounded-full bg-orange-500/15 border border-orange-500/40 px-2 py-0.5 text-orange-400"
+                        className="text-xs inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-amber-400"
                         title="The supervisor gave up auto-restarting after too many consecutive crashes. Check logs, fix the underlying issue, then click Start."
                       >
-                        <AlertCircle size={9} /> crashloop
+                        <AlertCircle size={14} /> crashloop
                       </span>
                     ) : app.disabled ? (
                       <span className="text-xs inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-muted-foreground">
@@ -1354,8 +1345,8 @@ export default function Apps() {
                     )}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className={`text-xs inline-flex items-center gap-1 rounded border px-1.5 py-0.5 ${runtimeColor[app.runtime] ?? runtimeColor.custom}`}>
-                      {app.runtime === 'docker' ? <Container size={10} /> : <Cpu size={10} />}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      {app.runtime === 'docker' ? <Container size={14} /> : <Cpu size={14} />}
                       {runtimeLabel[app.runtime] ?? app.runtime}
                     </span>
                       <span className="text-xs text-muted-foreground">
@@ -1400,7 +1391,7 @@ export default function Apps() {
                     className="ml-auto opacity-60 hover:opacity-100 disabled:opacity-30"
                     title="Refresh"
                   >
-                    <RefreshCw size={10} />
+                    <RefreshCw size={14} />
                   </button>
                 </div>
               )}
@@ -1410,52 +1401,52 @@ export default function Apps() {
                   <button
                     onClick={() => doAction(app.name, 'stop')}
                     disabled={busyName === app.name}
-                    className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
+                    className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
                   >
-                    <Square size={12} /> Stop
+                    <Square size={14} /> Stop
                   </button>
                 ) : (
                   <button
                     onClick={() => doAction(app.name, 'start')}
                     disabled={busyName === app.name}
-                    className="text-xs rounded-md border border-green-500/30 bg-green-500/10 text-green-400 px-2 py-1 hover:bg-green-500/20 disabled:opacity-50 inline-flex items-center gap-1"
+                    className="text-xs rounded-md border border-border bg-card px-2.5 py-1.5 hover:bg-accent disabled:opacity-50 inline-flex items-center gap-1"
                   >
-                    <Play size={12} /> Start
+                    <Play size={14} /> Start
                   </button>
                 )}
                 <button
                   onClick={() => doAction(app.name, 'restart')}
                   disabled={busyName === app.name}
-                  className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
+                  className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
                 >
-                  <RefreshCw size={12} /> Restart
+                  <RefreshCw size={14} /> Restart
                 </button>
                 <button
                   onClick={() => openLogs(app.name)}
-                  className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted inline-flex items-center gap-1"
+                  className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted inline-flex items-center gap-1"
                 >
-                  <FileText size={12} /> Logs
+                  <FileText size={14} /> Logs
                 </button>
                 <button
                   onClick={() => openEdit(app.name)}
-                  className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted inline-flex items-center gap-1"
+                  className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted inline-flex items-center gap-1"
                 >
-                  <Edit2 size={12} /> Edit
+                  <Edit2 size={14} /> Edit
                 </button>
                 <button
                   onClick={() => openDeploy(app.name)}
-                  className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted inline-flex items-center gap-1"
+                  className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted inline-flex items-center gap-1"
                 >
-                  <GitBranch size={12} /> Deploy
+                  <GitBranch size={14} /> Deploy
                 </button>
                 {app.running && !statsByName[app.name] && (
                   <button
                     onClick={() => loadStats(app.name)}
                     disabled={statsLoadingFor === app.name}
-                    className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
+                    className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted disabled:opacity-50 inline-flex items-center gap-1"
                     title="Fetch CPU / memory stats"
                   >
-                    <Activity size={12} />
+                    <Activity size={14} />
                   </button>
                 )}
                 <button
@@ -1465,7 +1456,7 @@ export default function Apps() {
                   title="Delete"
                   className="ml-auto text-xs rounded-md border border-border px-2 py-1.5 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 disabled:opacity-50 inline-flex items-center gap-1"
                 >
-                  <Trash2 size={12} />
+                  <Trash2 size={14} />
                 </button>
               </div>
             </div>
@@ -1480,7 +1471,7 @@ export default function Apps() {
             : 'border-red-500/30 bg-red-500/10'
         }`}>
           <div className="flex items-center justify-between">
-            <span className={`font-medium ${createOutcome.started ? 'text-amber-300' : 'text-red-300'}`}>
+            <span className={`font-medium ${createOutcome.started ? 'text-amber-400' : 'text-red-400'}`}>
               {createOutcome.started
                 ? `"${createOutcome.name}" started but is not listening on its port`
                 : `"${createOutcome.name}" was saved but failed to start`}
@@ -1502,18 +1493,18 @@ export default function Apps() {
               onClick={() => {
                 if (createOutcome) openLogs(createOutcome.name);
               }}
-              className="text-xs rounded-md border border-border px-2 py-1 hover:bg-muted inline-flex items-center gap-1"
+              className="text-xs rounded-md border border-border px-2.5 py-1.5 hover:bg-muted inline-flex items-center gap-1"
             >
-              <FileText size={12} /> View logs
+              <FileText size={14} /> View logs
             </button>
             <button
               onClick={() => {
                 if (createOutcome) doAction(createOutcome.name, 'start');
                 setCreateOutcome(null);
               }}
-              className="text-xs rounded-md border border-green-500/30 bg-green-500/10 text-green-400 px-2 py-1 hover:bg-green-500/20 inline-flex items-center gap-1"
+              className="text-xs rounded-md border border-border bg-card px-2.5 py-1.5 hover:bg-accent inline-flex items-center gap-1"
             >
-              <Play size={12} /> Retry start
+              <Play size={14} /> Retry start
             </button>
           </div>
         </div>
@@ -1605,7 +1596,7 @@ export default function Apps() {
                       className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                       title="Generate an app-specific SSH deploy key"
                     >
-                      {deployKeyGenerating ? <RefreshCw size={12} className="animate-spin" /> : <Key size={12} />}
+                      {deployKeyGenerating ? <RefreshCw size={14} className="animate-spin" /> : <Key size={14} />}
                       Generate
                     </button>
                   </div>
@@ -1627,13 +1618,13 @@ export default function Apps() {
               {deployKeyResult && (
                 <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="font-medium text-emerald-300">Deploy key generated</span>
+                    <span className="font-medium text-emerald-400">Deploy key generated</span>
                     <button
                       type="button"
                       onClick={copyDeployKey}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-500/30 px-2 py-1 text-emerald-200 hover:bg-emerald-500/10"
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-card-foreground hover:bg-accent"
                     >
-                      <Copy size={12} /> Copy public key
+                      <Copy size={14} /> Copy public key
                     </button>
                   </div>
                   <code className="block max-h-24 overflow-auto break-all rounded bg-background/70 p-2 font-mono text-xs text-foreground">
@@ -1695,7 +1686,7 @@ export default function Apps() {
                       own delivery log. Say so rather than letting them find
                       out from a silent webhook. */}
                   {!isPubliclyRoutable(window.location.hostname) && (
-                    <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-300">
+                    <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-400">
                       You are viewing the panel at <code>{window.location.host}</code>,
                       which your git host cannot reach. The webhook will never
                       arrive at this URL. Expose the admin API on a public
@@ -1749,7 +1740,7 @@ export default function Apps() {
                   {deployMetaLoading ? (
                     <span className="text-muted-foreground">Loading…</span>
                   ) : deployPreflight ? (
-                    <span className={deployPreflight.ok ? 'text-green-400' : 'text-red-400'}>
+                    <span className={deployPreflight.ok ? 'text-emerald-400' : 'text-red-400'}>
                       {deployPreflight.ok ? 'ready' : 'needs attention'}
                     </span>
                   ) : (
@@ -1760,9 +1751,9 @@ export default function Apps() {
                   {deployPreflight?.checks?.length ? deployPreflight.checks.map(check => (
                     <div key={`${check.name ?? check.label}-${check.detail ?? check.message}`} className="flex items-start gap-2">
                       {check.ok ? (
-                        <CheckCircle size={12} className="mt-0.5 shrink-0 text-green-400" />
+                        <CheckCircle size={14} className="mt-0.5 shrink-0 text-emerald-400" />
                       ) : (
-                        <AlertCircle size={12} className={`mt-0.5 shrink-0 ${check.required ? 'text-red-400' : 'text-amber-400'}`} />
+                        <AlertCircle size={14} className={`mt-0.5 shrink-0 ${check.required ? 'text-red-400' : 'text-amber-400'}`} />
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="font-mono">{check.label || check.name}</span>

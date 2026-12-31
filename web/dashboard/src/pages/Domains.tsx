@@ -1267,9 +1267,9 @@ export default function Domains() {
                     {/* Visual routing */}
                     <div className="flex flex-wrap items-center gap-2 rounded-md bg-background px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
-                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <ArrowRight size={14} className="text-muted-foreground" />
                       <span className="font-medium text-foreground">UWAS</span>
-                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <ArrowRight size={14} className="text-muted-foreground" />
                       <span className="font-mono text-foreground">
                         {form.proxyUpstreams.split(',').filter(Boolean).length || 0} upstream{form.proxyUpstreams.split(',').filter(Boolean).length !== 1 ? 's' : ''}
                       </span>
@@ -1292,7 +1292,7 @@ export default function Domains() {
                               return (
                                 <button key={`${a.name}-${port}`} type="button" disabled={picked && current.length === 1}
                                   onClick={() => patchField('proxyUpstreams', addr)}
-                                  className={`flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-xs transition ${
+                                  className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition ${
                                     picked ? 'border border-blue-500/50 bg-blue-500/10' : 'border border-transparent hover:bg-accent'
                                   }`}>
                                   <span className="flex items-center gap-2">
@@ -1386,9 +1386,9 @@ export default function Domains() {
                     {/* Visual flow */}
                     <div className="flex flex-wrap items-center gap-2 rounded-md bg-background px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
-                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <ArrowRight size={14} className="text-muted-foreground" />
                       <span className="font-medium text-foreground">{form.redirectCode}</span>
-                      <ArrowRight size={12} className="text-muted-foreground" />
+                      <ArrowRight size={14} className="text-muted-foreground" />
                       <span className="font-mono text-foreground truncate max-w-[200px]">{form.redirectTarget || 'https://...'}</span>
                     </div>
 
@@ -1719,7 +1719,7 @@ function DomainRow({
             <Badge>{d.ssl}</Badge>
             {d.cloudflare_only && (
               <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground" title="Only Cloudflare IP ranges can reach this origin">
-                <Cloud size={12} /> CF only
+                <Cloud size={14} /> CF only
               </span>
             )}
             <button
@@ -1894,7 +1894,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
             <>
               <DetailRow label="Status" value={
                 <span className={`inline-flex items-center gap-1 text-xs ${certInfo.status === 'active' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {certInfo.status === 'active' ? <CheckCircle size={12} /> : <AlertTriangle size={12} />}
+                  {certInfo.status === 'active' ? <CheckCircle size={14} /> : <AlertTriangle size={14} />}
                   {certInfo.status}
                 </span>
               } />
@@ -1913,7 +1913,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                 <>
                   <DetailRow label="Enabled" value={
                     <span className={`inline-flex items-center gap-1 text-xs ${detail.cache.enabled ? 'text-emerald-400' : 'text-muted-foreground'}`}>
-                      {detail.cache.enabled ? <CheckCircle size={12} /> : <XCircle size={12} />}
+                      {detail.cache.enabled ? <CheckCircle size={14} /> : <XCircle size={14} />}
                       {detail.cache.enabled ? 'Yes' : 'No'}
                     </span>
                   } />
@@ -1945,7 +1945,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                 <>
                   <DetailRow label="WAF" value={
                     <span className={`inline-flex items-center gap-1 text-xs ${detail.security.waf?.enabled ? 'text-emerald-400' : 'text-muted-foreground'}`}>
-                      {detail.security.waf?.enabled ? <CheckCircle size={12} /> : <XCircle size={12} />}
+                      {detail.security.waf?.enabled ? <CheckCircle size={14} /> : <XCircle size={14} />}
                       {detail.security.waf?.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   } />
@@ -2004,7 +2004,7 @@ function DomainDetailPanel({ detail, aliasHealth, certInfo, purgingHost, onPurge
                 <span className="text-xs font-medium text-muted-foreground">Upstreams</span>
                 {detail.proxy.upstreams.map((u, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs">
-                    <Server size={12} className="text-muted-foreground" />
+                    <Server size={14} className="text-muted-foreground" />
                     <span className="font-mono text-card-foreground">{u.address}</span>
                   </div>
                 ))}

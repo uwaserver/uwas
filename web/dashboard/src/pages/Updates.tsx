@@ -151,7 +151,7 @@ export default function Updates() {
                     <div>
                       <p className="text-sm font-semibold text-blue-400">Update Available</p>
                       <p className="text-xs text-muted-foreground">
-                        {info.current_version} <ArrowRight size={12} className="inline" /> {info.latest_version}
+                        {info.current_version} <ArrowRight size={14} className="inline" /> {info.latest_version}
                       </p>
                     </div>
                   </>
@@ -173,7 +173,7 @@ export default function Updates() {
                   disabled={checking}
                   className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
                 >
-                  {checking ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  {checking ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />}
                   Re-check
                 </button>
                 {info.update_available && (
@@ -241,9 +241,9 @@ export default function Updates() {
                     href={info.release_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+                    className="flex items-center gap-1 text-xs text-blue-400 hover:underline"
                   >
-                    View on GitHub <ExternalLink size={12} />
+                    View on GitHub <ExternalLink size={14} />
                   </a>
                 )}
               </div>

@@ -77,19 +77,19 @@ function providerBadge(provider: string) {
   switch (provider) {
     case 'local':
       return (
-        <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           Local
         </span>
       );
     case 's3':
       return (
-        <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-xs font-medium text-orange-400">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           S3
         </span>
       );
     case 'sftp':
       return (
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           SFTP
         </span>
       );
@@ -644,7 +644,7 @@ export default function Backups() {
                         className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent disabled:opacity-50"
                         title="Download this backup"
                       >
-                        {downloading === b.name ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} <span className="sr-only sm:not-sr-only">Download</span>
+                        {downloading === b.name ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />} <span className="sr-only sm:not-sr-only">Download</span>
                       </button>
                       {!b.name.startsWith('uwas-domain-') && (
                       <button
@@ -652,7 +652,7 @@ export default function Backups() {
                         className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent"
                         title="Restore this backup"
                       >
-                        <RotateCcw size={12} /> <span className="sr-only sm:not-sr-only">Restore</span>
+                        <RotateCcw size={14} /> <span className="sr-only sm:not-sr-only">Restore</span>
                       </button>
                       )}
                       <button
@@ -660,7 +660,7 @@ export default function Backups() {
                         className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                         title="Delete this backup"
                       >
-                        <Trash2 size={12} /> <span className="sr-only sm:not-sr-only">Delete</span>
+                        <Trash2 size={14} /> <span className="sr-only sm:not-sr-only">Delete</span>
                       </button>
                     </div>
                   </td>

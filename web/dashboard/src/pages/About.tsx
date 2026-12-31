@@ -83,7 +83,7 @@ export default function About() {
             </p>
             <a href="https://github.com/uwaserver/uwas/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
-              Read License <ExternalLink size={12} />
+              Read License <ExternalLink size={14} />
             </a>
           </div>
           <div className="rounded-lg border border-border bg-background p-4">
@@ -94,7 +94,7 @@ export default function About() {
             </p>
             <a href="https://uwaserver.com/enterprise" target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
-              Enterprise Licensing <ExternalLink size={12} />
+              Enterprise Licensing <ExternalLink size={14} />
             </a>
           </div>
         </div>
@@ -151,11 +151,11 @@ export default function About() {
       {/* Footer */}
       <div className="text-center py-4">
         <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-          Made with <Heart size={12} /> by
+          Made with <Heart size={14} /> by
           <a href="https://github.com/uwaserver" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">UWAS Team</a>
         </p>
         <p className="text-xs text-muted-foreground mt-1">
-          <Shield size={12} className="mr-1 inline" />
+          <Shield size={14} className="mr-1 inline" />
           AGPL-3.0 for community use &middot; Commercial license available
         </p>
       </div>

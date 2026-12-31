@@ -126,13 +126,13 @@ export default function Cache() {
               : cacheStats || !loadError ? 'Cache not enabled' : 'Cache stats unavailable'}
           </p>
         </div>
-        <button onClick={fetchCacheStats} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
-          <RefreshCw size={12} /> Refresh
+        <button onClick={fetchCacheStats} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
       {cacheStats && !cacheStats.enabled && (cacheStats.domains_with_cache?.length ?? 0) > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-400">
           The global cache is off, so the cache setting of {cacheStats.domains_with_cache!.length === 1 ? 'this domain' : `these ${cacheStats.domains_with_cache!.length} domains`} has
           no effect: <span className="font-mono">{cacheStats.domains_with_cache!.join(', ')}</span>.
           Turn on Settings → Cache → Enabled and restart UWAS to start caching.
@@ -142,7 +142,7 @@ export default function Cache() {
       {loadError && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>Could not load cache stats: {loadError}</span>
-          <button onClick={fetchCacheStats} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Retry</button>
+          <button onClick={fetchCacheStats} className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">Retry</button>
         </div>
       )}
 
@@ -201,7 +201,7 @@ export default function Cache() {
                   <td className="py-2.5 pr-4 font-medium text-foreground">{d.host}</td>
                   <td className="py-2.5 pr-4">
                     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${d.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'}`}>
-                      {d.enabled ? <CheckCircle size={10} /> : <XCircle size={10} />}{d.enabled ? 'On' : 'Off'}
+                      {d.enabled ? <CheckCircle size={14} /> : <XCircle size={14} />}{d.enabled ? 'On' : 'Off'}
                     </span>
                   </td>
                   <td className="py-2.5 pr-4 text-muted-foreground">{d.ttl > 0 ? `${d.ttl}s` : '—'}</td>
@@ -233,7 +233,7 @@ export default function Cache() {
                         } finally { setPurging(false); }
                       }}
                       disabled={purging}
-                      className="rounded bg-red-500/10 px-2 py-1 text-xs text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+                      className="rounded-md bg-red-500/10 px-2.5 py-1.5 text-xs text-red-400 hover:bg-red-500/20 disabled:opacity-50"
                     >
                       Purge
                     </button>
@@ -298,7 +298,7 @@ export default function Cache() {
             {purgeLog.map((entry, i) => (
               <div key={i} className="flex items-center gap-3 text-xs">
                 <span className="font-mono text-muted-foreground">{entry.time}</span>
-                {entry.ok ? <CheckCircle size={12} className="text-emerald-400" /> : <XCircle size={12} className="text-red-400" />}
+                {entry.ok ? <CheckCircle size={14} className="text-emerald-400" /> : <XCircle size={14} className="text-red-400" />}
                 <span className={entry.ok ? 'text-card-foreground' : 'text-red-400'}>{entry.action}</span>
               </div>
             ))}

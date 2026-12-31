@@ -123,7 +123,7 @@ export default function Doctor() {
                 )}
                 {c.fix && (
                   <div className="mt-2 flex items-center gap-2 text-xs text-blue-400">
-                    <Sparkles size={12} />
+                    <Sparkles size={14} />
                     Auto-fixed: {c.fix}
                   </div>
                 )}

@@ -297,7 +297,7 @@ export default function CronJobs() {
                   <td className="px-5 py-3">
                     {job.domain ? (
                       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Globe size={12} />
+                        <Globe size={14} />
                         {job.domain}
                       </span>
                     ) : (
@@ -314,7 +314,7 @@ export default function CronJobs() {
                         <button
                           onClick={() => handleDelete(job)}
                           disabled={deleting}
-                          className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
+                          className="rounded-md bg-red-600 px-2.5 py-1.5 text-xs text-white hover:bg-red-700 disabled:opacity-50"
                         >
                           {deleting ? '...' : 'Yes'}
                         </button>
@@ -330,7 +330,7 @@ export default function CronJobs() {
                         onClick={() => setConfirmDelete(job)}
                         className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                       >
-                        <Trash2 size={12} /> Delete
+                        <Trash2 size={14} /> Delete
                       </button>
                     )}
                   </td>
@@ -394,7 +394,7 @@ export default function CronJobs() {
                           finally { setExecuting(''); }
                         })();
                       }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {executing === job.command ? <RefreshCw size={10} className="animate-spin" /> : <Play size={12} />} Run
+                        {executing === job.command ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />} Run
                       </button>
                     </div>
                   </div>

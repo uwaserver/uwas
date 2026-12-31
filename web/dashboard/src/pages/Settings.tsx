@@ -503,7 +503,7 @@ export default function Settings() {
                 ? 'bg-emerald-500/15 text-emerald-400'
                 : 'bg-amber-500/15 text-amber-400'
             }`}>
-              {health?.status === 'ok' ? <CheckCircle size={12} /> : <XCircle size={12} />}
+              {health?.status === 'ok' ? <CheckCircle size={14} /> : <XCircle size={14} />}
               {health?.status ?? 'unknown'}
             </span>
           } />
@@ -571,7 +571,7 @@ export default function Settings() {
           {section.id === 'admin' && twoFAStatusError && (
             <div className="mt-5 flex items-center justify-between gap-3 rounded bg-red-500/10 px-3 py-2 text-sm text-red-400">
               <span>Could not check 2FA status: {twoFAStatusError}</span>
-              <button onClick={() => void load(true)} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Check again</button>
+              <button onClick={() => void load(true)} className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">Check again</button>
             </div>
           )}
 

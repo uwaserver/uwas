@@ -168,7 +168,7 @@ export default function BrowserCacheCard({
               disabled={probing}
               className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-3 py-1.5 hover:bg-muted disabled:opacity-50"
             >
-              <Search size={13} /> Check
+              <Search size={14} /> Check
             </button>
           </div>
 

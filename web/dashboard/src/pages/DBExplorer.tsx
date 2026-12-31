@@ -331,7 +331,7 @@ export default function DBExplorer() {
                     <div className="ml-6 mt-1 space-y-1">
                       <button
                         onClick={() => selectTableForQuery(table.name)}
-                        className="w-full flex items-center gap-2 px-2 py-1 rounded text-xs hover:bg-accent transition-colors text-left text-muted-foreground"
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs hover:bg-accent transition-colors text-left text-muted-foreground"
                       >
                         <Search className="h-3 w-3" />
                         SELECT *

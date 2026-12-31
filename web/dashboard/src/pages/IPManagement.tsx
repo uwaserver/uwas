@@ -116,7 +116,7 @@ export default function IPManagement() {
       {loadError && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>Could not load IP information: {loadError}</span>
-          <button onClick={() => void loadAll()} className="rounded-md bg-red-500/20 px-2.5 py-1 text-xs hover:bg-red-500/30">Retry</button>
+          <button onClick={() => void loadAll()} className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground hover:bg-accent">Retry</button>
         </div>
       )}
 
@@ -278,7 +278,7 @@ export default function IPManagement() {
                           ))}
                         </select>
                         {saving[d.host] && (
-                          <RefreshCw size={12} className="animate-spin text-muted-foreground" />
+                          <RefreshCw size={14} className="animate-spin text-muted-foreground" />
                         )}
                       </div>
                     </td>

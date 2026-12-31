@@ -128,7 +128,7 @@ export default function DomainPreviewCard({ host }: { host: string }) {
             <li key={link.token} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
               <a href={link.url} target="_blank" rel="noopener noreferrer"
                 className="flex min-w-0 items-center gap-1 font-mono text-blue-400 hover:underline">
-                <span className="truncate">{link.url}</span><ExternalLink size={12} className="shrink-0" />
+                <span className="truncate">{link.url}</span><ExternalLink size={14} className="shrink-0" />
               </a>
               <span className="text-muted-foreground">expires {new Date(link.expires).toLocaleString()}</span>
               <span className="ml-auto flex items-center gap-1">

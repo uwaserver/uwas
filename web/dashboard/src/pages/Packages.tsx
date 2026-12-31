@@ -179,7 +179,7 @@ export default function Packages() {
       message: (
         <div className="space-y-2">
           {pkg.warning && (
-            <div className="rounded bg-red-500/10 px-3 py-2 text-red-300">{pkg.warning}</div>
+            <div className="rounded bg-red-500/10 px-3 py-2 text-red-400">{pkg.warning}</div>
           )}
           <p>
             This will run <code className="rounded bg-background px-1 text-xs">apt remove --purge</code> and stop the service. Config files may be removed.
@@ -236,7 +236,7 @@ export default function Packages() {
                   </div>
                   {pkg.installed ? (
                     <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
-                      <Check size={10} /> Installed
+                      <Check size={14} /> Installed
                     </span>
                   ) : (
                     <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">Not installed</span>
@@ -250,13 +250,13 @@ export default function Packages() {
                   {!pkg.installed && (
                     <button onClick={() => handleInstall(pkg)} disabled={!!acting}
                       className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                      {acting === pkg.id ? <><RefreshCw size={12} className="animate-spin" /> {installingLabel(pkg)}</> : <><Download size={12} /> {installLabel(pkg)}</>}
+                      {acting === pkg.id ? <><RefreshCw size={14} className="animate-spin" /> {installingLabel(pkg)}</> : <><Download size={14} /> {installLabel(pkg)}</>}
                     </button>
                   )}
                   {pkg.installed && pkg.can_remove && (
                     <button onClick={() => requestRemove(pkg)} disabled={!!acting}
                       className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15 disabled:opacity-50">
-                      {acting === pkg.id + '-rm' ? <><RefreshCw size={12} className="animate-spin" /> Removing...</> : <><Trash2 size={12} /> Remove</>}
+                      {acting === pkg.id + '-rm' ? <><RefreshCw size={14} className="animate-spin" /> Removing...</> : <><Trash2 size={14} /> Remove</>}
                     </button>
                   )}
                   {pkg.installed && !pkg.can_remove && (

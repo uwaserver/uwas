@@ -335,9 +335,9 @@ export default function WordPress() {
                         className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-medium transition border-b-2 ${siteTab === t
                           ? 'border-blue-500 text-blue-400' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         {t === 'overview' && 'Overview'}
-                        {t === 'security' && <span className="flex items-center gap-1"><Shield size={11} /> Security</span>}
-                        {t === 'users' && <span className="flex items-center gap-1"><Users size={11} /> Users</span>}
-                        {t === 'optimize' && <span className="flex items-center gap-1"><Database size={11} /> DB Optimize</span>}
+                        {t === 'security' && <span className="flex items-center gap-1"><Shield size={14} /> Security</span>}
+                        {t === 'users' && <span className="flex items-center gap-1"><Users size={14} /> Users</span>}
+                        {t === 'optimize' && <span className="flex items-center gap-1"><Database size={14} /> DB Optimize</span>}
                       </button>
                     ))}
                   </div>
@@ -364,31 +364,31 @@ export default function WordPress() {
                     <div className="flex flex-wrap gap-2">
                       <a href={site.admin_url} target="_blank" rel="noopener noreferrer"
                         className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-                        WP Admin <ExternalLink size={11} />
+                        WP Admin <ExternalLink size={14} />
                       </a>
                       <button onClick={() => doAction('core-' + site.domain, () => wpUpdateCore(site.domain))}
                         disabled={!!actionLoading}
                         className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {actionLoading === 'core-' + site.domain ? <RefreshCw size={11} className="animate-spin" /> : <Download size={11} />}
+                        {actionLoading === 'core-' + site.domain ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
                         Update Core
                       </button>
                       <button onClick={() => doAction('plugins-' + site.domain, () => wpUpdatePlugins(site.domain))}
                         disabled={!!actionLoading}
                         className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {actionLoading === 'plugins-' + site.domain ? <RefreshCw size={11} className="animate-spin" /> : <Plug size={11} />}
+                        {actionLoading === 'plugins-' + site.domain ? <RefreshCw size={14} className="animate-spin" /> : <Plug size={14} />}
                         Update All Plugins
                       </button>
                       <button onClick={() => doAction('perms-' + site.domain, () => wpFixPermissions(site.domain))}
                         disabled={!!actionLoading}
                         className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {actionLoading === 'perms-' + site.domain ? <RefreshCw size={11} className="animate-spin" /> : <Shield size={11} />}
+                        {actionLoading === 'perms-' + site.domain ? <RefreshCw size={14} className="animate-spin" /> : <Shield size={14} />}
                         Fix Permissions
                       </button>
                       <button onClick={() => doAction('debug-' + site.domain, () => wpToggleDebug(site.domain, !site.health.debug))}
                         disabled={!!actionLoading}
                         className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs disabled:opacity-50 ${
                           site.health.debug ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20' : 'border-border text-card-foreground hover:bg-accent'}`}>
-                        {actionLoading === 'debug-' + site.domain ? <RefreshCw size={11} className="animate-spin" /> : <Bug size={11} />}
+                        {actionLoading === 'debug-' + site.domain ? <RefreshCw size={14} className="animate-spin" /> : <Bug size={14} />}
                         {site.health.debug ? 'Turn debug off' : 'Turn debug on'}
                       </button>
                       <button onClick={() => doAction('errlog-' + site.domain, async () => {
@@ -403,7 +403,7 @@ export default function WordPress() {
                         })}
                         disabled={!!actionLoading}
                         className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50">
-                        {actionLoading === 'errlog-' + site.domain ? <RefreshCw size={11} className="animate-spin" /> : <FileText size={11} />}
+                        {actionLoading === 'errlog-' + site.domain ? <RefreshCw size={14} className="animate-spin" /> : <FileText size={14} />}
                         Error Log
                       </button>
                     </div>
@@ -412,7 +412,7 @@ export default function WordPress() {
                     {actionResult && (
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-1"><Bug size={12} /> Debug Log</h3>
+                          <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-1"><Bug size={14} /> Debug Log</h3>
                           <button onClick={() => setActionResult('')} className="text-xs text-muted-foreground hover:text-foreground">Close</button>
                         </div>
                         <pre className="max-h-48 overflow-auto rounded bg-background p-3 font-mono text-xs text-muted-foreground whitespace-pre-wrap">{actionResult}</pre>
@@ -441,7 +441,7 @@ export default function WordPress() {
                     {/* Plugins */}
                     {(site.plugins ?? []).length > 0 && (
                       <div>
-                        <h3 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Plug size={12} /> Plugins ({site.plugins.length})</h3>
+                        <h3 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Plug size={14} /> Plugins ({site.plugins.length})</h3>
                         <div className="space-y-1">
                           {site.plugins.map((p: WPPlugin) => (
                             <div key={p.name} className="flex flex-wrap items-center justify-between gap-2 rounded bg-background px-3 py-2">
@@ -454,14 +454,14 @@ export default function WordPress() {
                               <div className="flex items-center gap-1">
                                 {p.update && p.update !== 'none' && (
                                   <button onClick={() => doAction(`update-${p.name}`, () => wpPluginAction(site.domain, 'update', p.name))}
-                                    disabled={!!actionLoading} className="rounded px-2 py-1 text-xs text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>
+                                    disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>
                                 )}
                                 {p.status === 'active' ? (
                                   <button onClick={() => doAction(`deactivate-${p.name}`, () => wpPluginAction(site.domain, 'deactivate', p.name))}
-                                    disabled={!!actionLoading} className="rounded px-2 py-1 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
+                                    disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
                                 ) : (
                                   <button onClick={() => doAction(`activate-${p.name}`, () => wpPluginAction(site.domain, 'activate', p.name))}
-                                    disabled={!!actionLoading} className="rounded px-2 py-1 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
+                                    disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
                                 )}
                               </div>
                             </div>
@@ -473,7 +473,7 @@ export default function WordPress() {
                     {/* Themes */}
                     {(site.themes ?? []).length > 0 && (
                       <div>
-                        <h3 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Palette size={12} /> Themes ({site.themes.length})</h3>
+                        <h3 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Palette size={14} /> Themes ({site.themes.length})</h3>
                         <div className="flex flex-wrap gap-2">
                           {site.themes.map(t => (
                             <div key={t.name} className={`rounded px-3 py-1.5 text-xs ${t.status === 'active' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'bg-background text-muted-foreground'}`}>
@@ -519,7 +519,7 @@ export default function WordPress() {
                                   setSecurity(s);
                                 })}
                                 disabled={!!actionLoading}
-                                className={`relative h-6 w-11 shrink-0 rounded-full transition ${item.on ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                                className={`relative h-6 w-11 shrink-0 rounded-full transition ${item.on ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
                                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${item.on ? 'left-[22px]' : 'left-0.5'}`} />
                               </button>
                             </div>
@@ -553,13 +553,13 @@ export default function WordPress() {
                             setSecurity(s);
                           })}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
-                          {actionLoading === 'harden-all' ? <RefreshCw size={13} className="animate-spin" /> : <Lock size={13} />}
+                          className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                          {actionLoading === 'harden-all' ? <RefreshCw size={14} className="animate-spin" /> : <Lock size={14} />}
                           Harden All
                         </button>
                       </div>
                     ) : securityError ? (
-                      <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                      <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-400">
                         Failed to load the security status: {securityError}
                       </div>
                     ) : (
@@ -571,7 +571,7 @@ export default function WordPress() {
                   {siteTab === 'users' && (<>
                     <div className="space-y-3">
                       {siteUsersError ? (
-                        <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                        <div className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-400">
                           Failed to load users: {siteUsersError}
                         </div>
                       ) : siteUsersLoading ? (
@@ -599,8 +599,8 @@ export default function WordPress() {
                                 }`}>{u.role}</span>
                                 <button
                                   onClick={() => { setShowPasswordForm(showPasswordForm === u.login ? '' : u.login); setNewPassword(''); }}
-                                  className="flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-                                  <Key size={10} /> Change Password
+                                  className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+                                  <Key size={14} /> Change Password
                                 </button>
                               </div>
                             </div>
@@ -630,7 +630,7 @@ export default function WordPress() {
                                   }}
                                   disabled={!!actionLoading || newPassword.length < 8}
                                   className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                                  {actionLoading === 'pw-change' ? <RefreshCw size={13} className="animate-spin" /> : 'Save'}
+                                  {actionLoading === 'pw-change' ? <RefreshCw size={14} className="animate-spin" /> : 'Save'}
                                 </button>
                               </div>
                             </div>
@@ -659,7 +659,7 @@ export default function WordPress() {
                           })}
                           disabled={!!actionLoading}
                           className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                          {actionLoading === 'optimize-db' ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                          {actionLoading === 'optimize-db' ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
                           Optimize Database
                         </button>
                       </div>
@@ -791,14 +791,14 @@ export default function WordPress() {
                     <div key={label} className="flex items-center justify-between rounded bg-background px-3 py-2">
                       <div><span className="text-xs text-muted-foreground">{label}</span><p className="font-mono text-xs text-foreground">{value}</p></div>
                       <button onClick={() => copy(value, label)} className="ml-2 rounded p-1 text-muted-foreground hover:text-card-foreground">
-                        {copied === label ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        {copied === label ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                       </button>
                     </div>
                   ))}
               </div>
               <a href={status.admin_url} target="_blank" rel="noopener noreferrer"
                 className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-                Open WordPress Setup <ExternalLink size={13} />
+                Open WordPress Setup <ExternalLink size={14} />
               </a>
             </div>
           )}

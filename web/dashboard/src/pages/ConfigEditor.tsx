@@ -195,7 +195,7 @@ export default function ConfigEditor() {
                 <FileCode size={14} className="shrink-0" />
                 <span className="truncate">{f.label}</span>
                 {activeFile === f.id && (
-                  <ChevronRight size={12} className="ml-auto shrink-0" />
+                  <ChevronRight size={14} className="ml-auto shrink-0" />
                 )}
               </button>
             ))}
@@ -215,11 +215,11 @@ export default function ConfigEditor() {
               )}
               {validationError ? (
                 <span className="flex items-center gap-1 text-xs text-red-400">
-                  <XCircle size={12} /> Invalid
+                  <XCircle size={14} /> Invalid
                 </span>
               ) : content ? (
                 <span className="flex items-center gap-1 text-xs text-emerald-400">
-                  <CheckCircle size={12} /> Valid
+                  <CheckCircle size={14} /> Valid
                 </span>
               ) : null}
             </div>
@@ -227,16 +227,16 @@ export default function ConfigEditor() {
               <button
                 onClick={handleReload}
                 disabled={loading}
-                className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover disabled:opacity-50"
+                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
               >
-                <RotateCcw size={12} /> Reload
+                <RotateCcw size={14} /> Reload
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving || !isDirty || !!validationError || loadFailed}
                 className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Save size={12} /> {saving ? 'Saving...' : 'Save'}
+                <Save size={14} /> {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>

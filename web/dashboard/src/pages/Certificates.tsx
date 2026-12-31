@@ -36,32 +36,32 @@ function statusBadge(status: string) {
     case 'active':
       return (
         <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
-          <CheckCircle size={10} /> Active
+          <CheckCircle size={14} /> Active
         </span>
       );
     case 'pending':
       return (
         <span className="flex items-center gap-1 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400">
-          <Clock size={10} /> Pending
+          <Clock size={14} /> Pending
         </span>
       );
     case 'expiring':
       return (
         <span className="flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">
-          <AlertTriangle size={10} /> Expiring soon
+          <AlertTriangle size={14} /> Expiring soon
         </span>
       );
     case 'expired':
       return (
         <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
-          <XCircle size={10} /> Expired
+          <XCircle size={14} /> Expired
         </span>
       );
     // A manual certificate whose files did not load (F73082).
     case 'error':
       return (
         <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
-          <XCircle size={10} /> Load failed
+          <XCircle size={14} /> Load failed
         </span>
       );
     default:
@@ -233,9 +233,9 @@ function CertGroupCard({
                   <button
                     onClick={() => onRenew(cert.host)}
                     disabled={renewing}
-                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
                   >
-                    <RefreshCw size={10} className={renewing ? 'animate-spin' : ''} />
+                    <RefreshCw size={14} className={renewing ? 'animate-spin' : ''} />
                     Force Renew
                   </button>
                 )}
@@ -403,7 +403,7 @@ export default function Certificates() {
           <div className="flex gap-2">
             <button onClick={handleUploadCert} disabled={uploading || !uploadHost || uploadHost === '_new' || !uploadCertPEM || !uploadKeyPEM}
               className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-              {uploading ? <RefreshCw size={12} className="animate-spin" /> : <Upload size={12} />} Upload
+              {uploading ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />} Upload
             </button>
             <button onClick={() => setUploadHost('')} className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">Cancel</button>
           </div>
@@ -443,7 +443,7 @@ export default function Certificates() {
                 <p className="text-sm font-medium text-card-foreground">No certificates configured</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Add a domain with <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-foreground">ssl: auto</code> on the{' '}
-                  <RouterLink to="/domains" className="text-blue-400 underline hover:text-blue-300">Domains page</RouterLink>{' '}
+                  <RouterLink to="/domains" className="text-blue-400 underline">Domains page</RouterLink>{' '}
                   to issue a free Let's Encrypt certificate, or click <strong>Upload Certificate</strong> above to install one manually.
                 </p>
               </div>

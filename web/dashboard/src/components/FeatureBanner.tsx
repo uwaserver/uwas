@@ -23,11 +23,11 @@ export default function FeatureBanner({ feature, status, label }: Props) {
       <div className="flex items-start gap-3">
         <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-amber-900 dark:text-amber-200 capitalize">
+          <h3 className="font-semibold text-amber-900 dark:text-amber-400 capitalize">
             {title} is not enabled on this server
           </h3>
           {status.reason && (
-            <p className="text-sm text-amber-800 dark:text-amber-300 mt-1">
+            <p className="text-sm text-amber-800 dark:text-amber-400 mt-1">
               {status.reason}
             </p>
           )}

@@ -261,7 +261,7 @@ export default function AutoBlockPanel() {
                     <td className="px-5 py-2.5 text-right">
                       <button
                         onClick={() => handleRemove(b)}
-                        className="rounded-md bg-accent px-2.5 py-1 text-xs text-card-foreground hover:bg-accent-hover"
+                        className="rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
                       >
                         Unblock
                       </button>

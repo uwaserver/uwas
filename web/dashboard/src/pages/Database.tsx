@@ -580,9 +580,9 @@ export default function Database() {
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -645,7 +645,7 @@ export default function Database() {
             <button
               onClick={() => handleDBAction('start')}
               disabled={!!dbAction}
-              className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
             >
               {dbAction === 'start' ? (
                 <RefreshCw size={14} className="animate-spin" />
@@ -819,9 +819,9 @@ export default function Database() {
                         title="Export SQL dump"
                       >
                         {exportingDB === db.name ? (
-                          <RefreshCw size={12} className="animate-spin" />
+                          <RefreshCw size={14} className="animate-spin" />
                         ) : (
-                          <Download size={12} />
+                          <Download size={14} />
                         )}
                         Export
                       </button>
@@ -829,7 +829,7 @@ export default function Database() {
                         className={`flex cursor-pointer items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent ${importing ? 'opacity-50 pointer-events-none' : ''}`}
                         title={`Import a .sql file into ${db.name} (up to ${DB_IMPORT_MAX_BYTES / 1024 / 1024} MB). A dump that creates or switches to another database (CREATE DATABASE / USE) is refused.`}
                       >
-                        {importing ? <RefreshCw size={12} className="animate-spin" /> : <Upload size={12} />} Import
+                        {importing ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />} Import
                         <input type="file" accept=".sql" className="hidden" onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
@@ -856,7 +856,7 @@ export default function Database() {
                         className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                         title="Drop this database"
                       >
-                        <Trash2 size={12} /> Drop
+                        <Trash2 size={14} /> Drop
                       </button>
                     </div>
                   </td>
@@ -1009,14 +1009,14 @@ export default function Database() {
                       ) : (
                         <div className="flex items-center justify-end gap-2">
                           <button onClick={() => { setPwUser(u); setNewPassword(''); }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent">
-                            <Key size={12} /> Change Password
+                            <Key size={14} /> Change Password
                           </button>
                           <button
                             onClick={() => setDropUserTarget(u)}
                             className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
                             title={`Drop ${u.user}@${u.host}`}
                           >
-                            <Trash2 size={12} /> Drop
+                            <Trash2 size={14} /> Drop
                           </button>
                         </div>
                       )}
@@ -1119,7 +1119,7 @@ export default function Database() {
             </h2>
             <button onClick={() => setShowDockerForm(!showDockerForm)}
               className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700">
-              <Plus size={12} /> New Container
+              <Plus size={14} /> New Container
             </button>
           </div>
 
@@ -1164,8 +1164,8 @@ export default function Database() {
                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                     finally { setDockerAction(''); }
                   }}
-                  className="flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-700 disabled:opacity-50">
-                  {dockerAction === 'create' ? <RefreshCw size={12} className="animate-spin" /> : <Plus size={12} />}
+                  className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
+                  {dockerAction === 'create' ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
                   Create
                 </button>
                 <button onClick={() => setShowDockerForm(false)} className="text-xs text-muted-foreground hover:text-foreground">Cancel</button>
@@ -1210,7 +1210,7 @@ export default function Database() {
                                 setContainerDBs(null);
                                 await loadContainerDBs(shortName);
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent">
-                                <HardDrive size={12} /> Databases
+                                <HardDrive size={14} /> Databases
                               </button>
                             )}
                             {c.running ? (
@@ -1219,7 +1219,7 @@ export default function Database() {
                                 try { await stopDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                                <Square size={12} /> Stop
+                                <Square size={14} /> Stop
                               </button>
                             ) : (
                               <button disabled={!!dockerAction} onClick={async () => {
@@ -1227,7 +1227,7 @@ export default function Database() {
                                 try { await startDockerDB(shortName); await load(); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                                 finally { setDockerAction(''); }
                               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
-                                <Play size={12} /> Start
+                                <Play size={14} /> Start
                               </button>
                             )}
                             <button disabled={!!dockerAction} onClick={() => {
@@ -1246,7 +1246,7 @@ export default function Database() {
                                 },
                               });
                             }} aria-label={`Remove ${c.name}`} className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-600/15 disabled:opacity-50">
-                              <Trash2 size={12} /> Remove
+                              <Trash2 size={14} /> Remove
                             </button>
                           </div>
                         </td>
@@ -1268,8 +1268,8 @@ export default function Database() {
                                       setNewDockerDBName('');
                                       await loadContainerDBs(shortName);
                                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
-                                  }} className="rounded bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
-                                    <Plus size={11} />
+                                  }} className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
+                                    <Plus size={14} />
                                   </button>
                                 </div>
                               </div>
@@ -1298,8 +1298,8 @@ export default function Database() {
                                             await loadContainerDBs(shortName);
                                           },
                                         });
-                                      }} className="text-red-400 hover:text-red-300">
-                                        <Trash2 size={11} />
+                                      }} className="text-red-400 hover:opacity-80">
+                                        <Trash2 size={14} />
                                       </button>
                                     </div>
                                   ))}
@@ -1336,7 +1336,7 @@ export default function Database() {
               <button onClick={async () => {
                 try { const d = await diagnoseDatabase(); setDiagData(d); } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
               }} className="flex items-center gap-1 rounded-md bg-accent/50 px-3 py-1.5 text-xs text-card-foreground hover:bg-accent">
-                <Stethoscope size={12} /> Run Diagnostics
+                <Stethoscope size={14} /> Run Diagnostics
               </button>
               <button onClick={() => {
                 setConfirmAction({
@@ -1350,7 +1350,7 @@ export default function Database() {
                   },
                 });
               }} className="flex items-center gap-1 rounded-md bg-red-600/15 px-3 py-1.5 text-xs text-red-400 hover:bg-red-600/25">
-                <Trash2 size={12} /> Uninstall
+                <Trash2 size={14} /> Uninstall
               </button>
             </div>
           </div>
@@ -1489,12 +1489,12 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
               <textarea value={sql} onChange={e => setSQL(e.target.value)}
                 onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(); } }}
                 rows={4} placeholder="SELECT * FROM users WHERE id > 10"
-                className="w-full bg-transparent px-4 py-3 text-xs font-mono text-green-400 outline-none resize-none placeholder:text-green-800" />
+                className="w-full bg-transparent px-4 py-3 text-xs font-mono text-foreground outline-none resize-none placeholder:text-muted-foreground" />
               <div className="flex items-center justify-between border-t border-border/30 px-3 py-1.5 bg-[#161b22]">
                 <span className="text-xs text-muted-foreground">Ctrl+Enter to run</span>
                 <button onClick={executeQuery} disabled={running || !sql.trim()}
-                  className="flex items-center gap-1 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
-                  {running ? <RefreshCw size={10} className="animate-spin" /> : <Play size={10} />} Run
+                  className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                  {running ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />} Run
                 </button>
               </div>
             </div>
