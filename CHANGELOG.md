@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dashboard: redesigned left menu. PHP, applications and databases have their own group, Apps & Data; the other pages stay in their groups. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
 - Dashboard: new colours for the dark and the light theme (charcoal and off-white instead of blue-grey), and the Inter and JetBrains Mono fonts, which are part of the panel and need no internet access.
+- Dashboard: the Add Domain window keeps its title and buttons in view while the form scrolls, works on phones, and folds cache and compression away for a new domain. Fields for PHP or the proxy come first.
+- Dashboard: the page of a domain has one header with all its buttons and one list of its settings instead of a box for each; empty values are left out, and a protection that is off is shown in grey instead of red.
 - Dashboard: the overview page is shorter. The request chart shows new requests between two updates instead of the ever-growing total, response times have their own chart, and CPU, RAM and disk each have one card with their usage.
 
 ### Fixed

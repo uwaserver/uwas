@@ -32,20 +32,21 @@ function securitySnapshot(v: SecuritySnapshotValues): string {
   return JSON.stringify(v);
 }
 
+// "off" is neutral, as on the Domains page: a choice, not an error (#156).
 function Badge({ ok, label }: { ok: boolean; label: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />{label}
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-500/15 text-muted-foreground'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />{label}
     </span>
   );
 }
 
 function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
-    <div className="rounded-lg bg-background px-4 py-3">
-      <p className="text-[10px] text-muted-foreground">{label}</p>
-      <p className="text-lg font-bold text-foreground">{value}</p>
-      {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
+    <div className="min-w-0 rounded-lg border border-border bg-card px-4 py-3">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl font-semibold tracking-tight text-foreground">{value}</p>
+      {sub && <p className="truncate text-xs text-muted-foreground" title={sub}>{sub}</p>}
     </div>
   );
 }
@@ -455,53 +456,38 @@ export default function DomainDetail() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-4">
-          <Link to="/domains" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft size={18} /></Link>
+          <Link to="/domains" aria-label="Back to Domains" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft size={18} /></Link>
           <div className="min-w-0 break-words">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-foreground">{host}</h1>
-              <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700">
-                Visit <ExternalLink size={10} />
-              </a>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium">{detail.type}</span>
-              <span>{detail.ssl?.mode === 'auto' ? 'Auto SSL' : detail.ssl?.mode}</span>
+              <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-medium">{detail.type}</span>
+              <span className="text-xs">{detail.ssl?.mode === 'auto' ? 'Auto SSL' : sslOff ? 'No SSL' : detail.ssl?.mode}</span>
               {detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">Force SSL</span>
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs font-medium text-emerald-400">Force SSL</span>
               )}
-              {!isRedirectDomain && detail.root && <span className="font-mono text-[10px]">{detail.root}</span>}
+              {!isRedirectDomain && detail.root && <span className="font-mono text-xs">{detail.root}</span>}
             </div>
           </div>
         </div>
-        <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
-          <RefreshCw size={14} /> Refresh
-        </button>
-      </div>
-
-      {/* Site link bar */}
-      <div className="rounded-lg border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-2 px-4 py-2.5 bg-background">
-          <div className="flex gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
-          </div>
-          <div className="min-w-0 flex-1 flex items-center gap-2 truncate rounded-md bg-card px-3 py-1.5 text-xs text-muted-foreground font-mono">
-            {!sslOff && <Lock size={10} className="text-emerald-400" />}{siteUrl}
-          </div>
-          <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-            <ExternalLink size={11} /> Visit Site
-          </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+            <RefreshCw size={14} /> Refresh
+          </button>
           {wpSite && (
-            <a href={wpSite.admin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent">
+            <a href={wpSite.admin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
               WP Admin
             </a>
           )}
+          <a href={siteUrl} title={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <ExternalLink size={14} /> Visit Site
+          </a>
         </div>
       </div>
 
       {/* Quick stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
         <Stat label="Requests" value={stats?.requests?.toLocaleString() ?? '0'} sub="total" />
         <Stat label="Bandwidth" value={formatBytes(stats?.bytes_out ?? 0)} sub="total sent" />
         <Stat label="Success" value={stats?.status_2xx?.toLocaleString() ?? '0'} sub="2xx responses" />
@@ -527,54 +513,23 @@ export default function DomainDetail() {
       {/* ═══ Overview ═══ */}
       {tab === 'overview' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            <div className="rounded-lg bg-card border border-border px-4 py-3">
-              <p className="text-[10px] text-muted-foreground">Type</p>
-              <p className="text-sm font-medium text-foreground">{detail.type}</p>
-            </div>
-            <div className="rounded-lg bg-card border border-border px-4 py-3">
-              <p className="text-[10px] text-muted-foreground">SSL</p>
-              <p className="text-sm font-medium text-foreground">
-                {detail.ssl?.mode}{detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? ' + force' : ''}
-              </p>
-            </div>
-            {!isRedirectDomain && (
-              <div className="rounded-lg bg-card border border-border px-4 py-3">
-                <p className="text-[10px] text-muted-foreground">Main Host</p>
-                <p className="text-xs font-mono text-foreground truncate">{mainHost}</p>
+          <dl className="grid grid-cols-1 gap-x-10 rounded-lg border border-border bg-card px-5 py-2 text-sm md:grid-cols-2">
+            {([
+              ['Type', detail.type],
+              ['SSL', `${detail.ssl?.mode ?? 'off'}${detail.ssl?.force_ssl && !sslOff ? ' + force' : ''}`],
+              !isRedirectDomain && ['Main Host', mainHost, true],
+              !isRedirectDomain && ['Root', detail.root, true],
+              isRedirectDomain && ['Redirect Target', detail.redirect?.target, true],
+              ['PHP FPM', detail.php?.fpm_address, true],
+              detail.cache?.enabled && ['Cache TTL', cacheTTL],
+              !!detail.proxy?.upstreams?.length && ['Proxy', `${detail.proxy.algorithm || 'round-robin'} · ${detail.proxy.upstreams.length} upstreams`],
+            ] as (false | [string, string | undefined, boolean?])[]).map(f => f && f[1] && (
+              <div key={f[0]} className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2.5 last:border-b-0">
+                <dt className="shrink-0 text-muted-foreground">{f[0]}</dt>
+                <dd className={`min-w-0 break-all text-right text-foreground ${f[2] ? 'font-mono text-xs' : 'font-medium'}`}>{f[1]}</dd>
               </div>
-            )}
-            {!isRedirectDomain && (
-            <div className="rounded-lg bg-card border border-border px-4 py-3">
-              <p className="text-[10px] text-muted-foreground">Root</p>
-              <p className="text-xs font-mono text-foreground truncate">{detail.root}</p>
-            </div>
-            )}
-            {isRedirectDomain && detail.redirect && (
-              <div className="rounded-lg bg-card border border-border px-4 py-3 sm:col-span-2">
-                <p className="text-[10px] text-muted-foreground">Redirect Target</p>
-                <p className="text-xs font-mono text-foreground truncate">{detail.redirect.target}</p>
-              </div>
-            )}
-            {detail.php && (
-              <div className="rounded-lg bg-card border border-border px-4 py-3">
-                <p className="text-[10px] text-muted-foreground">PHP FPM</p>
-                <p className="text-xs font-mono text-foreground truncate">{detail.php.fpm_address}</p>
-              </div>
-            )}
-            {detail.cache?.enabled && (
-              <div className="rounded-lg bg-card border border-border px-4 py-3">
-                <p className="text-[10px] text-muted-foreground">Cache TTL</p>
-                <p className="text-sm font-medium text-foreground">{cacheTTL}</p>
-              </div>
-            )}
-            {detail.proxy && (
-              <div className="rounded-lg bg-card border border-border px-4 py-3">
-                <p className="text-[10px] text-muted-foreground">Proxy</p>
-                <p className="text-xs font-mono text-foreground truncate">{detail.proxy.algorithm} &middot; {detail.proxy.upstreams?.length ?? 0} upstreams</p>
-              </div>
-            )}
-          </div>
+            ))}
+          </dl>
 
           {/* Status badges */}
           {!isRedirectDomain && (
@@ -603,7 +558,7 @@ export default function DomainDetail() {
                   return <div key={i} className="flex-1 bg-blue-500/60 rounded-t" style={{ height: `${(v / max) * 100}%`, minHeight: v > 0 ? 2 : 0 }} title={`${String(i).padStart(2, '0')}:00 — ${v} views`} />;
                 })}
               </div>
-              <div className="flex justify-between mt-1 text-[9px] text-muted-foreground">
+              <div className="flex justify-between mt-1 text-xs text-muted-foreground">
                 <span>00:00</span><span>server time</span><span>23:00</span>
               </div>
             </div>
@@ -620,12 +575,12 @@ export default function DomainDetail() {
           <div className={`mb-3 flex items-center justify-between rounded bg-background px-4 py-3 ${(detail.ssl?.mode ?? 'off') === 'off' ? 'opacity-70' : ''}`}>
             <div>
               <p className="text-sm font-medium text-foreground">Force SSL</p>
-              <p className="text-[10px] text-muted-foreground">Redirect HTTP traffic to HTTPS with 301 for this domain.</p>
+              <p className="text-xs text-muted-foreground">Redirect HTTP traffic to HTTPS with 301 for this domain.</p>
             </div>
             <button
               onClick={() => setForceSSL(!(detail.ssl?.force_ssl ?? false))}
               disabled={saving || (detail.ssl?.mode ?? 'off') === 'off'}
-              className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
               aria-pressed={detail.ssl?.force_ssl && detail.ssl?.mode !== 'off'}
               title={(detail.ssl?.mode ?? 'off') === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
             >
@@ -636,12 +591,12 @@ export default function DomainDetail() {
             <div className="mb-3 flex items-center justify-between rounded bg-background px-4 py-3">
               <div>
                 <p className="text-sm font-medium text-foreground">Cloudflare Only</p>
-                <p className="text-[10px] text-muted-foreground">Return 421 for direct origin requests whose peer IP is not in the Cloudflare IP list.</p>
+                <p className="text-xs text-muted-foreground">Return 421 for direct origin requests whose peer IP is not in the Cloudflare IP list.</p>
               </div>
               <button
                 onClick={() => setCloudflareOriginOnly(!cloudflareOnly)}
                 disabled={saving}
-                className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-orange-500' : 'bg-muted-foreground/50'}`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-orange-500' : 'bg-muted-foreground/50'}`}
                 aria-pressed={cloudflareOnly}
                 title="Require Cloudflare origin IPs"
               >
@@ -653,7 +608,7 @@ export default function DomainDetail() {
             <div className="mb-3 rounded bg-background px-4 py-3">
               <div className="mb-2">
                 <p className="text-sm font-medium text-foreground">Main Host</p>
-                <p className="text-[10px] text-muted-foreground">Both apex and www are served by this domain; this selects the primary URL stored in config.</p>
+                <p className="text-xs text-muted-foreground">Both apex and www are served by this domain; this selects the primary URL stored in config.</p>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
@@ -694,7 +649,7 @@ export default function DomainDetail() {
               '.htaccess': detail.htaccess?.mode || 'disabled',
             }).map(([k, v]) => (
               <div key={k} className="rounded bg-background px-4 py-3">
-                <p className="text-[10px] text-muted-foreground">{k}</p>
+                <p className="text-xs text-muted-foreground">{k}</p>
                 <p className="text-sm font-mono text-foreground">{v}</p>
               </div>
             ))}
@@ -719,10 +674,10 @@ export default function DomainDetail() {
             <div className="flex items-center justify-between rounded-lg bg-card border border-border px-4 py-3">
               <div>
                 <p className="text-sm font-medium text-card-foreground">WAF</p>
-                <p className="text-[10px] text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
+                <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
               </div>
               <button onClick={() => setWafEnabled(!wafEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -730,10 +685,10 @@ export default function DomainDetail() {
             <div className="flex items-center justify-between rounded-lg bg-card border border-border px-4 py-3">
               <div>
                 <p className="text-sm font-medium text-card-foreground">Hotlink Protection</p>
-                <p className="text-[10px] text-muted-foreground">Block direct linking to images/files</p>
+                <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
               </div>
               <button onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -744,11 +699,11 @@ export default function DomainDetail() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-card-foreground">Basic Auth (Root)</p>
-                <p className="text-[10px] text-muted-foreground">Site-wide username/password protection with multiple users.</p>
+                <p className="text-xs text-muted-foreground">Site-wide username/password protection with multiple users.</p>
               </div>
               <button
                 onClick={() => setBasicAuthEnabled(!basicAuthEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${basicAuthEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${basicAuthEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${basicAuthEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
@@ -757,7 +712,7 @@ export default function DomainDetail() {
             {basicAuthEnabled && (
               <div className="mt-3 space-y-3">
                 <div>
-                  <label className="text-[10px] text-muted-foreground">Realm (optional)</label>
+                  <label className="text-xs text-muted-foreground">Realm (optional)</label>
                   <input
                     value={basicAuthRealm}
                     onChange={e => setBasicAuthRealm(e.target.value)}
@@ -838,12 +793,12 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">Rate Limiting</p>
             <div className="flex gap-3">
               <div className="flex-1">
-                <label className="text-[10px] text-muted-foreground">Requests</label>
+                <label className="text-xs text-muted-foreground">Requests</label>
                 <input type="number" value={rateLimitReqs} onChange={e => setRateLimitReqs(parseInt(e.target.value) || 0)} min={0}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" placeholder="0 = off" />
               </div>
               <div className="flex-1">
-                <label className="text-[10px] text-muted-foreground">Window</label>
+                <label className="text-xs text-muted-foreground">Window</label>
                 <select value={rateLimitWindow} onChange={e => setRateLimitWindow(e.target.value)}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
                   {WINDOW_OPTIONS.map(({ value }) => (
@@ -855,7 +810,7 @@ export default function DomainDetail() {
                 </select>
               </div>
               <div className="flex-1">
-                <label className="text-[10px] text-muted-foreground">Key by</label>
+                <label className="text-xs text-muted-foreground">Key by</label>
                 <select value={rateLimitBy} onChange={e => setRateLimitBy(e.target.value)}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none">
                   <option value="ip">Client IP</option>
@@ -883,7 +838,7 @@ export default function DomainDetail() {
               <input value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env" onKeyDown={e => { if (e.key === 'Enter' && newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               <button onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
-                className="rounded bg-red-600 px-2 py-1.5 text-xs text-white hover:bg-red-700"><Plus size={12} /></button>
+                className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
             </div>
           </div>
 
@@ -901,7 +856,7 @@ export default function DomainDetail() {
               <input value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8" onKeyDown={e => { if (e.key === 'Enter' && newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               <button onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
-                className="rounded bg-red-600 px-2 py-1.5 text-xs text-white hover:bg-red-700"><Plus size={12} /></button>
+                className="rounded bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={12} /></button>
             </div>
           </div>
 
@@ -910,12 +865,12 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">GeoIP Blocking</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <label className="text-[10px] text-muted-foreground">Block Countries (comma-separated ISO codes)</label>
+                <label className="text-xs text-muted-foreground">Block Countries (comma-separated ISO codes)</label>
                 <input value={geoBlock} onChange={e => setGeoBlock(e.target.value)} placeholder="CN, RU, KP"
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               </div>
               <div>
-                <label className="text-[10px] text-muted-foreground">Allow Only (whitelist mode, leave empty for all)</label>
+                <label className="text-xs text-muted-foreground">Allow Only (whitelist mode, leave empty for all)</label>
                 <input value={geoAllow} onChange={e => setGeoAllow(e.target.value)} placeholder="US, TR, DE"
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               </div>
@@ -927,17 +882,17 @@ export default function DomainDetail() {
             <p className="text-sm font-medium text-card-foreground mb-2">Resource Limits (Linux cgroups)</p>
             <div className="grid gap-2 sm:grid-cols-3">
               <div>
-                <label className="text-[10px] text-muted-foreground">CPU % (0 = unlimited)</label>
+                <label className="text-xs text-muted-foreground">CPU % (0 = unlimited)</label>
                 <input type="number" min={0} max={400} value={cpuPercent} onChange={e => setCpuPercent(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
               <div>
-                <label className="text-[10px] text-muted-foreground">Memory MB (0 = unlimited)</label>
+                <label className="text-xs text-muted-foreground">Memory MB (0 = unlimited)</label>
                 <input type="number" min={0} value={memoryMB} onChange={e => setMemoryMB(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
               <div>
-                <label className="text-[10px] text-muted-foreground">Max PIDs (0 = unlimited)</label>
+                <label className="text-xs text-muted-foreground">Max PIDs (0 = unlimited)</label>
                 <input type="number" min={0} value={pidMax} onChange={e => setPidMax(Number(e.target.value))}
                   className="w-full rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none" />
               </div>
@@ -985,8 +940,8 @@ export default function DomainDetail() {
 
           {wpResult && (
             <div>
-              <div className="flex justify-between mb-1"><span className="text-xs text-muted-foreground">Output</span><button onClick={() => setWpResult('')} className="text-[10px] text-muted-foreground hover:text-foreground">Close</button></div>
-              <pre className="max-h-40 overflow-auto rounded bg-background p-3 font-mono text-[11px] text-muted-foreground whitespace-pre-wrap">{wpResult}</pre>
+              <div className="flex justify-between mb-1"><span className="text-xs text-muted-foreground">Output</span><button onClick={() => setWpResult('')} className="text-xs text-muted-foreground hover:text-foreground">Close</button></div>
+              <pre className="max-h-40 overflow-auto rounded bg-background p-3 font-mono text-xs text-muted-foreground whitespace-pre-wrap">{wpResult}</pre>
             </div>
           )}
 
@@ -1021,14 +976,14 @@ export default function DomainDetail() {
                     <div className="flex items-center gap-2">
                       <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                       <span className="text-xs text-card-foreground">{p.name}</span>
-                      <span className="text-[10px] text-muted-foreground">v{p.version}</span>
-                      {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] text-amber-400">{p.update}</span>}
+                      <span className="text-xs text-muted-foreground">v{p.version}</span>
+                      {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">{p.update}</span>}
                     </div>
                     <div className="flex gap-1">
-                      {p.update && p.update !== 'none' && <button onClick={() => doAction(`Update ${p.name}`, () => wpPluginAction(host, 'update', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-[10px] text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>}
+                      {p.update && p.update !== 'none' && <button onClick={() => doAction(`Update ${p.name}`, () => wpPluginAction(host, 'update', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-xs text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>}
                       {p.status === 'active'
-                        ? <button onClick={() => doAction(`Deactivate ${p.name}`, () => wpPluginAction(host, 'deactivate', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-[10px] text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
-                        : <button onClick={() => doAction(`Activate ${p.name}`, () => wpPluginAction(host, 'activate', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-[10px] text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
+                        ? <button onClick={() => doAction(`Deactivate ${p.name}`, () => wpPluginAction(host, 'deactivate', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
+                        : <button onClick={() => doAction(`Activate ${p.name}`, () => wpPluginAction(host, 'activate', p.name))} disabled={!!actionLoading} className="rounded px-2 py-0.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
                       }
                     </div>
                   </div>
@@ -1053,10 +1008,10 @@ export default function DomainDetail() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-medium text-card-foreground">{u.login}</span>
-                        <span className="text-[10px] text-muted-foreground">{u.email}</span>
-                        <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-medium ${u.role === 'administrator' ? 'bg-red-500/15 text-red-400' : 'bg-blue-500/15 text-blue-400'}`}>{u.role}</span>
+                        <span className="text-xs text-muted-foreground">{u.email}</span>
+                        <span className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${u.role === 'administrator' ? 'bg-red-500/15 text-red-400' : 'bg-blue-500/15 text-blue-400'}`}>{u.role}</span>
                       </div>
-                      <button onClick={() => { setPwUser(pwUser === u.login ? '' : u.login); setNewPw(''); }} className="text-[10px] text-muted-foreground hover:text-foreground">Change Password</button>
+                      <button onClick={() => { setPwUser(pwUser === u.login ? '' : u.login); setNewPw(''); }} className="text-xs text-muted-foreground hover:text-foreground">Change Password</button>
                     </div>
                     {pwUser === u.login && (
                       <div className="flex gap-2 mt-2">
@@ -1295,7 +1250,7 @@ function RoutesEditor({ detail, onSave, saving }: {
             {routes.map((r, i) => (
               <div key={i} className={`rounded-lg border p-3 space-y-2 ${typeColors[r.type]}`}>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase">{r.type}</span>
+                  <span className="text-xs font-bold uppercase">{r.type}</span>
                   <div className="flex-1" />
                   <button onClick={() => removeRoute(i)} className="text-muted-foreground hover:text-red-400"><Trash2 size={12} /></button>
                 </div>
@@ -1314,13 +1269,13 @@ function RoutesEditor({ detail, onSave, saving }: {
                     className="rounded-md border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none" />
                 </div>
                 {r.type === 'proxy' && (
-                  <label className="flex items-center gap-1.5 text-[10px]">
+                  <label className="flex items-center gap-1.5 text-xs">
                     <input type="checkbox" checked={r.stripPrefix} onChange={e => updateRoute(i, { stripPrefix: e.target.checked })} />
                     Strip prefix ({r.match}users → /users)
                   </label>
                 )}
                 {r.type === 'redirect' && (
-                  <div className="flex items-center gap-2 text-[10px]">
+                  <div className="flex items-center gap-2 text-xs">
                     Status:
                     {[301, 302, 307, 308].map(c => (
                       <button key={c} type="button" onClick={() => updateRoute(i, { redirectCode: c })}
@@ -1332,7 +1287,7 @@ function RoutesEditor({ detail, onSave, saving }: {
                 )}
 
                 <div className="rounded-md border border-border/60 bg-background/60 p-2 space-y-2">
-                  <label className="flex items-center justify-between text-[10px] text-muted-foreground">
+                  <label className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>Basic Auth (This Route)</span>
                     <input
                       type="checkbox"
@@ -1356,7 +1311,7 @@ function RoutesEditor({ detail, onSave, saving }: {
                         rows={3}
                         className="w-full rounded border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none"
                       />
-                      <p className="text-[10px] text-muted-foreground">Format: one `username:password` pair per line</p>
+                      <p className="text-xs text-muted-foreground">Format: one `username:password` pair per line</p>
                     </div>
                   )}
                 </div>

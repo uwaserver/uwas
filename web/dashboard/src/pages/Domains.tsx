@@ -325,7 +325,7 @@ function FormField({ label, htmlFor, children }: { label: string; htmlFor: strin
   );
 }
 
-const inputCls = 'w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
+const inputCls = 'w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
 const selectCls = inputCls;
 
 /* ------------------------------------------------------------------ */
@@ -1058,22 +1058,25 @@ export default function Domains() {
 
       {/* ============ Add Domain Modal ============ */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto py-10">
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-8">
           <div className="absolute inset-0 bg-black/60" onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }} />
-          <div className="relative z-10 w-full max-w-2xl rounded-xl border border-border bg-background p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-labelledby="domain-dialog-title"
+            className="relative z-10 flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
             {/* Modal header */}
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">{editingHost ? 'Edit Domain' : 'Add Domain'}</h2>
-              <button onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }} className="rounded-md p-1 text-muted-foreground hover:text-foreground">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-4 sm:px-6">
+              <h2 id="domain-dialog-title" className="text-lg font-semibold tracking-tight text-foreground">{editingHost ? 'Edit Domain' : 'Add Domain'}</h2>
+              <button onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }} aria-label="Close" className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
                 <X size={18} />
               </button>
             </div>
 
+            <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+
             {/* Template quick-add (hidden when editing) */}
             {!selectedTemplate && !editingHost && (
               <>
-                <p className="mb-4 text-sm text-muted-foreground">Quick Add &mdash; choose a template or start from scratch</p>
-                <div className="mb-6 grid grid-cols-2 gap-3">
+                <p className="mb-4 text-sm text-muted-foreground">Choose a template or start from scratch</p>
+                <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {createTemplates.map(([key, tpl]) => {
                     const needsPHP = tpl.form.type === 'php';
                     const phpMissing = needsPHP && phpInstalls.filter(p => p.sapi !== 'cli').length === 0;
@@ -1087,17 +1090,17 @@ export default function Domains() {
                         disabled={phpMissing}
                         className={`flex items-center gap-3 rounded-lg border p-4 text-left transition ${
                           phpMissing
-                            ? 'opacity-50 cursor-not-allowed border-border'
-                            : `hover:ring-1 hover:ring-blue-500 ${tpl.color}`
+                            ? 'cursor-not-allowed border-border'
+                            : 'border-border bg-card hover:border-blue-500'
                         }`}
                       >
-                        {tpl.icon}
+                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${phpMissing ? 'bg-accent text-muted-foreground' : tpl.color}`}>{tpl.icon}</span>
                         <div>
-                          <p className="text-sm font-semibold">{tpl.label}</p>
+                          <p className={`text-sm font-semibold ${phpMissing ? 'text-muted-foreground' : 'text-foreground'}`}>{tpl.label}</p>
                           {phpMissing ? (
                             <p className="text-xs text-red-400">PHP not installed — <RouterLink to="/php" className="underline hover:text-red-300" onClick={e => e.stopPropagation()}>Install PHP first</RouterLink></p>
                           ) : (
-                            <p className="text-xs opacity-70">{tpl.description}</p>
+                            <p className="text-xs text-muted-foreground">{tpl.description}</p>
                           )}
                         </div>
                       </button>
@@ -1151,20 +1154,20 @@ export default function Domains() {
                         }`}
                       >
                         <p className={`text-sm font-semibold ${form.canonicalHost === item.value ? 'text-blue-400' : 'text-foreground'}`}>{item.title}</p>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">{item.desc}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{item.desc}</p>
                       </button>
                     ))}
                   </div>
                 )}
 
                 {/* Type + SSL + IP row */}
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <FormField label="Type" htmlFor="add-type">
                     <select id="add-type" value={form.type} onChange={e => patchDomainType(e.target.value)} disabled={editingHost !== null && form.type === 'redirect'} className={`${selectCls}${editingHost !== null && form.type === 'redirect' ? ' opacity-70 cursor-not-allowed' : ''}`}>
                       {(editingHost && form.type === 'redirect' ? editRedirectDomainTypes : domainTypes).map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                     {form.type === 'php' && phpInstalls.filter(p => p.sapi !== 'cli').length === 0 && (
-                      <p className="mt-1 text-[10px] text-red-400">
+                      <p className="mt-1 text-xs text-red-400">
                         No PHP-FPM/CGI installed. <RouterLink to="/php" className="underline">Install PHP</RouterLink> first.
                       </p>
                     )}
@@ -1183,7 +1186,7 @@ export default function Domains() {
                         </option>
                       ))}
                     </select>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       A note only: UWAS serves the domain on every IP it listens on.
                     </p>
                   </FormField>
@@ -1194,14 +1197,14 @@ export default function Domains() {
                     <Lock size={14} className={form.ssl === 'off' ? 'text-muted-foreground' : 'text-emerald-400'} />
                     <div>
                       <p className="text-sm font-medium text-card-foreground">Force SSL</p>
-                      <p className="text-[10px] text-muted-foreground">HTTP requests redirect to HTTPS with 301 when SSL is enabled.</p>
+                      <p className="text-xs text-muted-foreground">HTTP requests redirect to HTTPS with 301 when SSL is enabled.</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => patchField('forceSSL', !form.forceSSL)}
                     disabled={form.ssl === 'off'}
-                    className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
                     aria-pressed={form.forceSSL && form.ssl !== 'off'}
                     title={form.ssl === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
                   >
@@ -1215,57 +1218,6 @@ export default function Domains() {
                     <span className="text-xs text-muted-foreground">{editingHost && form.root ? 'Web Root' : 'Web Root (auto-created)'}</span>
                     <p className="font-mono text-card-foreground text-xs mt-0.5">{editingHost && form.root ? form.root : `/var/www/${form.host.trim()}/public_html/`}</p>
                   </div>
-                )}
-
-                {/* Cache */}
-                {form.type !== 'redirect' && (
-                <div className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Database size={14} /> Cache</span>
-                    <label className="relative inline-flex cursor-pointer items-center">
-                      <input type="checkbox" checked={form.cacheEnabled} onChange={e => patchField('cacheEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
-                    </label>
-                  </div>
-                  {form.cacheEnabled && (
-                    <div className="mt-3">
-                      <FormField label="TTL (seconds)" htmlFor="add-cache-ttl">
-                        <input id="add-cache-ttl" type="number" min="0" value={form.cacheTTL} placeholder="server default" onChange={e => patchField('cacheTTL', e.target.value)} className={inputCls} />
-                      </FormField>
-                    </div>
-                  )}
-                </div>
-                )}
-
-                {/* Compression. On by default — the toggle starts checked and an
-                    untouched form sends no compression block at all. */}
-                {form.type !== 'redirect' && (
-                <div className="rounded-lg border border-border bg-card p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Archive size={14} /> Compression</span>
-                    <label className="relative inline-flex cursor-pointer items-center">
-                      <input type="checkbox" checked={form.compressionEnabled} onChange={e => patchField('compressionEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
-                    </label>
-                  </div>
-                  {form.compressionEnabled && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <FormField label="Min size (bytes)" htmlFor="add-compression-min">
-                        <input id="add-compression-min" type="number" min="0" value={form.compressionMinSize} onChange={e => patchField('compressionMinSize', e.target.value)} className={inputCls} />
-                      </FormField>
-                      <FormField label="Algorithms" htmlFor="add-compression-alg">
-                        <input id="add-compression-alg" type="text" placeholder="br, gzip" value={form.compressionAlgorithms} onChange={e => patchField('compressionAlgorithms', e.target.value)} className={inputCls} />
-                      </FormField>
-                      <FormField label="Types" htmlFor="add-compression-types">
-                        <input id="add-compression-types" type="text" placeholder="text/html, text/css, application/javascript" value={form.compressionTypes} onChange={e => patchField('compressionTypes', e.target.value)} className={inputCls} />
-                      </FormField>
-                      <p className="sm:col-span-2 text-xs text-muted-foreground">
-                        Leave algorithms empty for both (brotli preferred). Responses
-                        smaller than the minimum size are sent uncompressed.
-                      </p>
-                    </div>
-                  )}
-                </div>
                 )}
 
                 {/* PHP section */}
@@ -1350,7 +1302,7 @@ export default function Domains() {
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-orange-400"><Server size={14} /> Reverse Proxy</h3>
 
                     {/* Visual routing */}
-                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-[10px]">
+                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
                       <ArrowRight size={10} className="text-muted-foreground" />
                       <span className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-400 font-medium">UWAS</span>
@@ -1383,16 +1335,16 @@ export default function Domains() {
                                   <span className="flex items-center gap-2">
                                     <span className={`inline-block w-1.5 h-1.5 rounded-full ${a.running ? 'bg-green-500' : 'bg-slate-500'}`} />
                                     <span className="font-medium text-foreground">{a.name}</span>
-                                    <span className="text-[10px] text-muted-foreground">{a.runtime || 'app'}</span>
-                                    <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">:{port}</span>
+                                    <span className="text-xs text-muted-foreground">{a.runtime || 'app'}</span>
+                                    <span className="rounded bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">:{port}</span>
                                   </span>
-                                  <span className="font-mono text-[10px] text-muted-foreground">{addr}</span>
+                                  <span className="font-mono text-xs text-muted-foreground">{addr}</span>
                                 </button>
                               );
                             });
                           })}
                         </div>
-                        <p className="mt-1 text-[9px] text-muted-foreground">Deploy and manage apps on the Apps page; each declared app port can be routed by a different domain.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Deploy and manage apps on the Apps page; each declared app port can be routed by a different domain.</p>
                       </div>
                     )}
 
@@ -1419,7 +1371,7 @@ export default function Domains() {
                               </div>
                             ))}
                             <button type="button" onClick={() => { ups.push(''); update(ups); }}
-                              className="flex items-center gap-1 rounded border border-dashed border-border px-2.5 py-1.5 text-[10px] text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors w-full justify-center">
+                              className="flex items-center gap-1 rounded border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors w-full justify-center">
                               <Plus size={10} /> Add Upstream
                             </button>
                           </div>
@@ -1430,7 +1382,7 @@ export default function Domains() {
                     {/* Algorithm */}
                     <div>
                       <label className="text-xs font-medium text-muted-foreground mb-2 block">Load Balancing</label>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                           { value: 'round-robin', label: 'Round Robin', desc: 'Rotate evenly' },
                           { value: 'least-conn', label: 'Least Conn', desc: 'Fewest active' },
@@ -1444,7 +1396,7 @@ export default function Domains() {
                                 : 'border-border hover:border-foreground/20'
                             }`}>
                             <p className={`text-xs font-medium ${form.proxyAlgorithm === algo.value ? 'text-orange-400' : 'text-foreground'}`}>{algo.label}</p>
-                            <p className="text-[9px] text-muted-foreground">{algo.desc}</p>
+                            <p className="text-xs text-muted-foreground">{algo.desc}</p>
                           </button>
                         ))}
                       </div>
@@ -1469,7 +1421,7 @@ export default function Domains() {
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-card-foreground"><ArrowRight size={14} /> Redirect</h3>
 
                     {/* Visual flow */}
-                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-[10px]">
+                    <div className="flex items-center gap-2 rounded-md bg-background/50 border border-border/50 px-3 py-2 text-xs">
                       <span className="font-mono text-foreground">{form.host || 'domain.com'}</span>
                       <ArrowRight size={10} className="text-muted-foreground" />
                       <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-blue-400 font-medium">{form.redirectCode}</span>
@@ -1484,7 +1436,7 @@ export default function Domains() {
 
                     <div>
                       <label className="text-xs font-medium text-muted-foreground mb-2 block">Status Code</label>
-                      <div className="grid grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {[
                           { code: '301', label: 'Permanent', desc: 'SEO-friendly move' },
                           { code: '302', label: 'Temporary', desc: 'May change back' },
@@ -1496,8 +1448,8 @@ export default function Domains() {
                               form.redirectCode === r.code ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border hover:border-foreground/20'
                             }`}>
                             <p className={`text-sm font-bold ${form.redirectCode === r.code ? 'text-blue-400' : 'text-foreground'}`}>{r.code}</p>
-                            <p className={`text-[10px] ${form.redirectCode === r.code ? 'text-blue-400' : 'text-muted-foreground'}`}>{r.label}</p>
-                            <p className="text-[9px] text-muted-foreground">{r.desc}</p>
+                            <p className={`text-xs ${form.redirectCode === r.code ? 'text-blue-400' : 'text-muted-foreground'}`}>{r.label}</p>
+                            <p className="text-xs text-muted-foreground">{r.desc}</p>
                           </button>
                         ))}
                       </div>
@@ -1517,7 +1469,7 @@ export default function Domains() {
                       <Shield size={16} className={form.wafEnabled ? 'text-emerald-400' : 'text-muted-foreground'} />
                       <div>
                         <p className={`text-xs font-medium ${form.wafEnabled ? 'text-emerald-400' : 'text-foreground'}`}>WAF Protection</p>
-                        <p className="text-[9px] text-muted-foreground">SQL injection, XSS, shell detection</p>
+                        <p className="text-xs text-muted-foreground">SQL injection, XSS, shell detection</p>
                       </div>
                     </button>
                     <button type="button" onClick={() => patchField('cloudflareOnly', !form.cloudflareOnly)}
@@ -1527,7 +1479,7 @@ export default function Domains() {
                       <Cloud size={16} className={form.cloudflareOnly ? 'text-orange-400' : 'text-muted-foreground'} />
                       <div>
                         <p className={`text-xs font-medium ${form.cloudflareOnly ? 'text-orange-400' : 'text-foreground'}`}>Cloudflare Only</p>
-                        <p className="text-[9px] text-muted-foreground">Reject direct origin hits with 421</p>
+                        <p className="text-xs text-muted-foreground">Reject direct origin hits with 421</p>
                       </div>
                     </button>
                     <button type="button" onClick={() => patchField('htaccessEnabled', !form.htaccessEnabled)}
@@ -1537,21 +1489,88 @@ export default function Domains() {
                       <FileCode size={16} className={form.htaccessEnabled ? 'text-blue-400' : 'text-muted-foreground'} />
                       <div>
                         <p className={`text-xs font-medium ${form.htaccessEnabled ? 'text-blue-400' : 'text-foreground'}`}>.htaccess Import</p>
-                        <p className="text-[9px] text-muted-foreground">Apache mod_rewrite rules</p>
+                        <p className="text-xs text-muted-foreground">Apache mod_rewrite rules</p>
                       </div>
                     </button>
                   </div>
                   {form.blockedPaths && (
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       Blocked: <code className="bg-accent px-1 rounded">{form.blockedPaths}</code>
                     </div>
                   )}
                 </div>
                 )}
 
-                {dialogError}
+                {/* Rarely needed for a new domain, so folded away then. A field the
+                    browser refuses on submit has to be visible to be reported. */}
+                {form.type !== 'redirect' && (
+                <details open={!!editingHost} onInvalidCapture={e => { e.currentTarget.open = true; }} className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-1 text-sm font-medium text-card-foreground hover:text-foreground">
+                    <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+                    Cache and compression
+                    <span className="text-xs font-normal text-muted-foreground">
+                      Cache {form.cacheEnabled ? 'on' : 'off'} · Compression {form.compressionEnabled ? 'on' : 'off'}
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-4">
+                {/* Cache */}
+                {form.type !== 'redirect' && (
+                <div className="rounded-lg border border-border bg-card p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Database size={14} /> Cache</span>
+                    <label className="relative inline-flex cursor-pointer items-center">
+                      <input type="checkbox" checked={form.cacheEnabled} onChange={e => patchField('cacheEnabled', e.target.checked)} className="peer sr-only" />
+                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
+                    </label>
+                  </div>
+                  {form.cacheEnabled && (
+                    <div className="mt-3">
+                      <FormField label="TTL (seconds)" htmlFor="add-cache-ttl">
+                        <input id="add-cache-ttl" type="number" min="0" value={form.cacheTTL} placeholder="server default" onChange={e => patchField('cacheTTL', e.target.value)} className={inputCls} />
+                      </FormField>
+                    </div>
+                  )}
+                </div>
+                )}
+
+                {/* Compression. On by default — the toggle starts checked and an
+                    untouched form sends no compression block at all. */}
+                {form.type !== 'redirect' && (
+                <div className="rounded-lg border border-border bg-card p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Archive size={14} /> Compression</span>
+                    <label className="relative inline-flex cursor-pointer items-center">
+                      <input type="checkbox" checked={form.compressionEnabled} onChange={e => patchField('compressionEnabled', e.target.checked)} className="peer sr-only" />
+                      <div className="peer h-5 w-9 rounded-full bg-accent after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-slate-400 after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:bg-white" />
+                    </label>
+                  </div>
+                  {form.compressionEnabled && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <FormField label="Min size (bytes)" htmlFor="add-compression-min">
+                        <input id="add-compression-min" type="number" min="0" value={form.compressionMinSize} onChange={e => patchField('compressionMinSize', e.target.value)} className={inputCls} />
+                      </FormField>
+                      <FormField label="Algorithms" htmlFor="add-compression-alg">
+                        <input id="add-compression-alg" type="text" placeholder="br, gzip" value={form.compressionAlgorithms} onChange={e => patchField('compressionAlgorithms', e.target.value)} className={inputCls} />
+                      </FormField>
+                      <FormField label="Types" htmlFor="add-compression-types">
+                        <input id="add-compression-types" type="text" placeholder="text/html, text/css, application/javascript" value={form.compressionTypes} onChange={e => patchField('compressionTypes', e.target.value)} className={inputCls} />
+                      </FormField>
+                      <p className="sm:col-span-2 text-xs text-muted-foreground">
+                        Leave algorithms empty for both (brotli preferred). Responses
+                        smaller than the minimum size are sent uncompressed.
+                      </p>
+                    </div>
+                  )}
+                </div>
+                )}
+                  </div>
+                </details>
+                )}
+
                 {/* Submit */}
-                <div className="flex justify-end gap-3 pt-2">
+                <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-3 border-t border-border bg-background px-4 py-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6">
+                {dialogError}
+                <div className="flex justify-end gap-3">
                   <button type="button" onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }}
                     className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent-hover">
                     Cancel
@@ -1561,8 +1580,10 @@ export default function Domains() {
                     {submitting ? (editingHost ? 'Updating...' : 'Adding...') : (editingHost ? 'Update Domain' : form.type === 'redirect' ? 'Add Redirect' : 'Add Domain')}
                   </button>
                 </div>
+                </div>
               </form>
             )}
+            </div>
           </div>
         </div>
       )}
