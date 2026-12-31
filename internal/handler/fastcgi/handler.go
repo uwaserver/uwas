@@ -221,7 +221,8 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 		return
 	}
 
-	// Read body fully to detect empty HTML responses (WSOD)
+	// A page without a body is PHP's answer like any other: PHP itself sets 500
+	// for a fatal error (F73857).
 	bodyBytes, err := io.ReadAll(body)
 	if err != nil {
 		h.logger.Warn("fastcgi body read failed",
@@ -229,38 +230,6 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 			"script", scriptFilename,
 			"error", err,
 		)
-	}
-
-	// --- WSOD detection: headers present but body empty ---
-	// PHP fatal error with display_errors=Off sends headers but no body.
-	// Only flag text/html 200 on GET/POST — empty body is normal for:
-	//   HEAD, 204 No Content, 302 redirect, DELETE, application/json, etc.
-	// Paths that normally return empty bodies — not WSOD
-	uri := ctx.Request.URL.Path
-	isKnownEmpty := strings.Contains(uri, "wp-cron") ||
-		strings.Contains(uri, "admin-ajax") ||
-		strings.Contains(uri, "wp-json") ||
-		strings.Contains(uri, "heartbeat") ||
-		strings.HasSuffix(uri, "/xmlrpc.php")
-
-	isWSOD := len(bodyBytes) == 0 &&
-		statusCode == 200 &&
-		(ctx.Request.Method == "GET" || ctx.Request.Method == "POST") &&
-		strings.Contains(headers.Get("Content-Type"), "text/html") &&
-		headers.Get("Location") == "" && // Location present = redirect, not WSOD
-		!isKnownEmpty
-
-	if isWSOD {
-		h.logger.Error("PHP WSOD: headers but no body",
-			"host", domain.Host, "uri", ctx.Request.RequestURI,
-			"script", scriptFilename, "fpm", fpmAddr,
-		)
-		ctx.Response.Header().Set("Content-Type", "text/html; charset=utf-8")
-		ctx.Response.WriteHeader(500)
-		ctx.Response.Write([]byte("<h1>500 Internal Server Error</h1>\n"))
-		ctx.Response.Write([]byte("<p>PHP returned headers but no content. Fatal error with display_errors=Off.</p>\n"))
-		ctx.Response.Write([]byte("<p>Check: <code>tail -50 /var/log/php*.log</code></p>\n"))
-		return
 	}
 
 	// --- Forward response to client ---

@@ -253,7 +253,7 @@ internal/
 ├── firewall/                   UFW wrapper (allow/deny/list)
 │
 ├── handler/
-│   ├── fastcgi/                PHP-FPM handler + X-Sendfile + WSOD detection
+│   ├── fastcgi/                PHP-FPM handler + X-Sendfile
 │   │   ├── handler.go          Execute + retry + timeout
 │   │   └── env.go              CGI env vars + open_basedir + PHP_ADMIN_VALUE
 │   ├── proxy/                  Reverse proxy + LB + circuit breaker + canary
@@ -381,7 +381,6 @@ domain.Type determines the handler:
 │          │ → if .php: FastCGI → PHP-FPM (auto-detect address)         │
 │          │ → else: serve static file                                   │
 │          │ → X-Sendfile / X-Accel-Redirect support                    │
-│          │ → WSOD detection (empty body + 200 → 500)                  │
 ├──────────┼──────────────────────────────────────────────────────────────┤
 │ proxy    │ select upstream (6 algorithms, + optional sticky affinity)  │
 │          │ → circuit breaker check                                     │
@@ -641,7 +640,6 @@ Domain Add (type: php)
 │  → send to PHP-FPM via pool         │
 │  → read response (headers + body)   │
 │  → X-Sendfile / X-Accel-Redirect    │
-│  → WSOD detection (empty 200 → 500) │
 │                                     │
 │  Security per-request:              │
 │  • open_basedir = docRoot + parent  │
@@ -1154,7 +1152,7 @@ Key test areas:
   • VHost routing (exact, wildcard, fallback, unknown)
   • Cache (LRU eviction, TTL, grace, L2 promotion, ESI)
   • Rewrite engine (conditions, backreferences, loops)
-  • FastCGI protocol (record encoding, WSOD detection)
+  • FastCGI protocol (record encoding)
   • Proxy (retry, circuit breaker, WebSocket)
   • Middleware (WAF patterns, rate limiting, CORS, bot guard)
   • Auth (API key timing-safe, TOTP, permissions)

@@ -266,9 +266,11 @@ func TestServeRetriesOnStaleConnection(t *testing.T) {
 	}
 }
 
-// --- handler.go: WSOD detection (handler.go:154-172) ---
-
-func TestServeWSODDetection(t *testing.T) {
+// F73857: a script that ends without output ("exit;" in a payment callback or a
+// webhook) answered 200, and UWAS made a 500 of it, so the sender counted the
+// delivery as failed. PHP itself answers 500 for fatal errors, with
+// display_errors off too.
+func TestServeEmptyPageKeepsItsStatus(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -309,58 +311,8 @@ func TestServeWSODDetection(t *testing.T) {
 	h.Serve(ctx, domain)
 	wg.Wait()
 
-	if rec.Code != 500 {
-		t.Fatalf("status = %d, want 500 for WSOD", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), "headers but no content") {
-		t.Errorf("body = %q, want WSOD message", rec.Body.String())
-	}
-}
-
-// TestServeWSODKnownEmptyPathNotFlagged ensures wp-cron style paths are not
-// flagged as WSOD even with empty body (exercises isKnownEmpty true branch).
-func TestServeWSODKnownEmptyPathNotFlagged(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go mockFCGIServerCustom(t, ln, "Status: 200 OK\r\nContent-Type: text/html\r\n\r\n", "", &wg)
-
-	log := logger.New("error", "text")
-	h := New(log)
-	client := fastcgi.NewClient(fastcgi.PoolConfig{
-		Address: "tcp:" + ln.Addr().String(),
-		MaxIdle: 1, MaxOpen: 1,
-	})
-	h.clients.Store(ln.Addr().String(), client)
-
-	domain := &config.Domain{
-		Host: "php.test",
-		Root: "/var/www",
-		Type: "php",
-		PHP: config.PHPConfig{
-			FPMAddress: ln.Addr().String(),
-			IndexFiles: []string{"index.php"},
-		},
-	}
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/wp-cron.php", nil)
-	ctx := router.AcquireContext(rec, req)
-	defer router.ReleaseContext(ctx)
-	ctx.DocumentRoot = "/var/www"
-	ctx.ResolvedPath = "/var/www/wp-cron.php"
-	ctx.OriginalURI = "/wp-cron.php"
-
-	h.Serve(ctx, domain)
-	wg.Wait()
-
-	if rec.Code != 200 {
-		t.Errorf("status = %d, want 200 (wp-cron not WSOD)", rec.Code)
+	if rec.Code != 200 || rec.Body.Len() != 0 {
+		t.Fatalf("status %d, body %q; want PHP's own empty 200", rec.Code, rec.Body.String())
 	}
 }
 

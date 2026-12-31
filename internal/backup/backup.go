@@ -1132,6 +1132,10 @@ func nextCronRun(expr string) time.Time {
 	}
 	// minute hour day month weekday
 	minuteField, hourField, dayField, monthField, weekdayField := fields[0], fields[1], fields[2], fields[3], fields[4]
+	// Vixie/Cronie retain the star flag for a leading "*/n" too.
+	domRestricted := !strings.HasPrefix(dayField, "*")
+	dowRestricted := !strings.HasPrefix(weekdayField, "*")
+	dayField, monthField = cronStepsFromOne(dayField), cronStepsFromOne(monthField)
 
 	loc := time.Local
 	now := time.Now().In(loc)
@@ -1153,12 +1157,10 @@ func nextCronRun(expr string) time.Time {
 		// POSIX/Vixie crontab ORs them ("the command will be run when either
 		// field matches", man 5 crontab); UWAS ANDed them, so
 		// "0 0 13 * 5" (the 13th OR every Friday) fired only on a Friday
-		// that was also the 13th — a schedule that almost never ran. A bare
-		// "*" in either field is unrestricted and just ANDs.
+		// that was also the 13th — a schedule that almost never ran. A leading
+		// "*" (including a leading step expression) keeps the star flag and ANDs.
 		domMatch := matchCronField(candidate.Day(), dayField)
 		dowMatch := matchCronField(int(candidate.Weekday())%7, normalizeCronWeekdayField(weekdayField))
-		domRestricted := dayField != "*"
-		dowRestricted := weekdayField != "*"
 		if domRestricted && dowRestricted {
 			if !domMatch && !dowMatch {
 				continue
@@ -1185,6 +1187,19 @@ func nextCronRun(expr string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// cronStepsFromOne writes the "*/n" terms of a day or month field as "1/n".
+// cron counts steps from the first value of a field, and these begin at 1:
+// "*/2" is the days 1, 3, 5…, "*/3" the months January, April… (F73856).
+func cronStepsFromOne(field string) string {
+	terms := strings.Split(field, ",")
+	for i, term := range terms {
+		if step, ok := strings.CutPrefix(term, "*/"); ok {
+			terms[i] = "1/" + step
+		}
+	}
+	return strings.Join(terms, ",")
 }
 
 // matchCronField checks if a value matches a cron field pattern.
