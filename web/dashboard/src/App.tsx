@@ -1,5 +1,6 @@
 import { useState, useEffect, lazy, Suspense, Component, type ReactNode } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router';
+import { applyBrandColor } from '@/lib/brandColor';
 import { getToken, onPinRequired, fetchBranding } from '@/lib/api';
 import { addDebugLog } from '@/lib/debugLog';
 import Sidebar from '@/components/Sidebar';
@@ -132,7 +133,7 @@ export default function App() {
       setPinOpen(true);
     });
 
-    // Apply white-label branding (favicon + document title)
+    // Apply white-label branding (favicon, document title, colour)
     fetchBranding().then(b => {
       if (b.favicon_url) {
         const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]') || document.createElement('link');
@@ -143,13 +144,7 @@ export default function App() {
       if (b.name) {
         document.title = b.name;
       }
-      // primary_color only tinted the sidebar's fallback avatar. The theme
-      // reads --color-primary, so white-labelling never actually changed the
-      // panel's colour. Validated before it reaches CSS: the value comes from
-      // config, but a style property is not the place to trust input.
-      if (b.primary_color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(b.primary_color.trim())) {
-        document.documentElement.style.setProperty('--color-primary', b.primary_color.trim());
-      }
+      applyBrandColor(b.primary_color);
     }).catch(() => {});
   }, []);
 

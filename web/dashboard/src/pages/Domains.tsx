@@ -292,7 +292,7 @@ function FormField({ label, htmlFor, children }: { label: string; htmlFor: strin
   );
 }
 
-const inputCls = 'w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
+const inputCls = 'w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand';
 const selectCls = inputCls;
 
 /* ------------------------------------------------------------------ */
@@ -907,7 +907,7 @@ export default function Domains() {
             <ArrowRight size={16} /> Add Redirect
           </button>
           <button onClick={openAddModal}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
             <Plus size={16} /> Add Domain
           </button>
         </div>
@@ -960,7 +960,7 @@ export default function Domains() {
       {domains.length > 5 && (
         <div className="flex items-center gap-3">
           <input value={domainSearch} onChange={e => setDomainSearch(e.target.value)}
-            placeholder="Search domains..." aria-label="Search domains" className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500" />
+            placeholder="Search domains..." aria-label="Search domains" className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand" />
           <span className="text-xs text-muted-foreground">{filteredDomains.length} of {domains.length}</span>
         </div>
       )}
@@ -1051,7 +1051,7 @@ export default function Domains() {
                         className={`flex items-center gap-3 rounded-lg border p-4 text-left transition ${
                           phpMissing
                             ? 'cursor-not-allowed border-border'
-                            : 'border-border bg-card hover:border-blue-500'
+                            : 'border-border bg-card hover:border-brand'
                         }`}
                       >
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">{tpl.icon}</span>
@@ -1086,7 +1086,7 @@ export default function Domains() {
                     <>Editing: <span className="font-mono font-medium text-foreground">{editingHost}</span></>
                   ) : (
                     <>Template: <span className="font-medium text-foreground">{templates[selectedTemplate]?.label ?? 'Custom'}</span>
-                    <button type="button" onClick={() => { setSelectedTemplate(null); setForm({ ...emptyForm }); }} className="ml-auto text-blue-400 hover:underline">Change</button></>
+                    <button type="button" onClick={() => { setSelectedTemplate(null); setForm({ ...emptyForm }); }} className="ml-auto text-brand hover:underline">Change</button></>
                   )}
                 </div>
 
@@ -1111,10 +1111,10 @@ export default function Domains() {
                         aria-pressed={form.canonicalHost === item.value}
                         onClick={() => patchField('canonicalHost', item.value as DomainFormState['canonicalHost'])}
                         className={`rounded-md border px-3 py-2 text-left transition ${
-                          form.canonicalHost === item.value ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border bg-card hover:border-foreground/20'
+                          form.canonicalHost === item.value ? 'border-brand/50 bg-brand/10 ring-1 ring-brand/30' : 'border-border bg-card hover:border-foreground/20'
                         }`}
                       >
-                        <p className={`text-sm font-semibold ${form.canonicalHost === item.value ? 'text-blue-400' : 'text-foreground'}`}>{item.title}</p>
+                        <p className={`text-sm font-semibold ${form.canonicalHost === item.value ? 'text-brand' : 'text-foreground'}`}>{item.title}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">{item.desc}</p>
                       </button>
                     ))}
@@ -1165,7 +1165,7 @@ export default function Domains() {
                     type="button"
                     onClick={() => patchField('forceSSL', !form.forceSSL)}
                     disabled={form.ssl === 'off'}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-primary' : 'bg-muted-foreground/50'}`}
                     role="switch"
                     aria-checked={form.forceSSL && form.ssl !== 'off'}
                     aria-label="Force SSL"
@@ -1252,7 +1252,7 @@ export default function Domains() {
                       </p>
                       <label className="flex items-center gap-2 text-sm text-card-foreground">
                         <input type="checkbox" checked={form.htaccessEnabled} onChange={e => patchField('htaccessEnabled', e.target.checked)}
-                          className="rounded border-border bg-card text-blue-600 focus:ring-blue-500" />
+                          className="rounded border-border bg-card text-brand focus:ring-brand" />
                         Import .htaccess rules
                       </label>
                     </div>
@@ -1293,7 +1293,7 @@ export default function Domains() {
                                 <button key={`${a.name}-${port}`} type="button" disabled={picked && current.length === 1}
                                   onClick={() => patchField('proxyUpstreams', addr)}
                                   className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition ${
-                                    picked ? 'border border-blue-500/50 bg-blue-500/10' : 'border border-transparent hover:bg-accent'
+                                    picked ? 'border border-brand/50 bg-brand/10' : 'border border-transparent hover:bg-accent'
                                   }`}>
                                   <span className="flex items-center gap-2">
                                     <span className={`inline-block w-1.5 h-1.5 rounded-full ${a.running ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`} />
@@ -1355,10 +1355,10 @@ export default function Domains() {
                           <button key={algo.value} type="button" aria-pressed={form.proxyAlgorithm === algo.value} onClick={() => patchField('proxyAlgorithm', algo.value)}
                             className={`rounded-lg border p-2 text-center transition ${
                               form.proxyAlgorithm === algo.value
-                                ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30'
+                                ? 'border-brand/50 bg-brand/10 ring-1 ring-brand/30'
                                 : 'border-border hover:border-foreground/20'
                             }`}>
-                            <p className={`text-xs font-medium ${form.proxyAlgorithm === algo.value ? 'text-blue-400' : 'text-foreground'}`}>{algo.label}</p>
+                            <p className={`text-xs font-medium ${form.proxyAlgorithm === algo.value ? 'text-brand' : 'text-foreground'}`}>{algo.label}</p>
                             <p className="text-xs text-muted-foreground">{algo.desc}</p>
                           </button>
                         ))}
@@ -1367,7 +1367,7 @@ export default function Domains() {
 
                     <label className="flex items-center gap-2 text-sm text-card-foreground">
                       <input type="checkbox" checked={form.proxyWebSocket} onChange={e => patchField('proxyWebSocket', e.target.checked)}
-                        className="rounded border-border bg-card text-blue-600 focus:ring-blue-500" />
+                        className="rounded border-border bg-card text-brand focus:ring-brand" />
                       Forward WebSocket upgrades
                     </label>
                   </div>
@@ -1408,10 +1408,10 @@ export default function Domains() {
                         ].map(r => (
                           <button key={r.code} type="button" aria-pressed={form.redirectCode === r.code} onClick={() => patchField('redirectCode', r.code)}
                             className={`rounded-lg border p-2 text-center transition ${
-                              form.redirectCode === r.code ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border hover:border-foreground/20'
+                              form.redirectCode === r.code ? 'border-brand/50 bg-brand/10 ring-1 ring-brand/30' : 'border-border hover:border-foreground/20'
                             }`}>
-                            <p className={`text-sm font-bold ${form.redirectCode === r.code ? 'text-blue-400' : 'text-foreground'}`}>{r.code}</p>
-                            <p className={`text-xs ${form.redirectCode === r.code ? 'text-blue-400' : 'text-muted-foreground'}`}>{r.label}</p>
+                            <p className={`text-sm font-bold ${form.redirectCode === r.code ? 'text-brand' : 'text-foreground'}`}>{r.code}</p>
+                            <p className={`text-xs ${form.redirectCode === r.code ? 'text-brand' : 'text-muted-foreground'}`}>{r.label}</p>
                             <p className="text-xs text-muted-foreground">{r.desc}</p>
                           </button>
                         ))}
@@ -1427,31 +1427,31 @@ export default function Domains() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <button type="button" aria-pressed={form.wafEnabled} onClick={() => patchField('wafEnabled', !form.wafEnabled)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                        form.wafEnabled ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
+                        form.wafEnabled ? 'border-brand/50 bg-brand/10' : 'border-border hover:border-foreground/20'
                       }`}>
-                      <Shield size={16} className={form.wafEnabled ? 'text-blue-400' : 'text-muted-foreground'} />
+                      <Shield size={16} className={form.wafEnabled ? 'text-brand' : 'text-muted-foreground'} />
                       <div>
-                        <p className={`text-xs font-medium ${form.wafEnabled ? 'text-blue-400' : 'text-foreground'}`}>WAF Protection</p>
+                        <p className={`text-xs font-medium ${form.wafEnabled ? 'text-brand' : 'text-foreground'}`}>WAF Protection</p>
                         <p className="text-xs text-muted-foreground">SQL injection, XSS, shell detection</p>
                       </div>
                     </button>
                     <button type="button" aria-pressed={form.cloudflareOnly} onClick={() => patchField('cloudflareOnly', !form.cloudflareOnly)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                        form.cloudflareOnly ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
+                        form.cloudflareOnly ? 'border-brand/50 bg-brand/10' : 'border-border hover:border-foreground/20'
                       }`}>
-                      <Cloud size={16} className={form.cloudflareOnly ? 'text-blue-400' : 'text-muted-foreground'} />
+                      <Cloud size={16} className={form.cloudflareOnly ? 'text-brand' : 'text-muted-foreground'} />
                       <div>
-                        <p className={`text-xs font-medium ${form.cloudflareOnly ? 'text-blue-400' : 'text-foreground'}`}>Cloudflare Only</p>
+                        <p className={`text-xs font-medium ${form.cloudflareOnly ? 'text-brand' : 'text-foreground'}`}>Cloudflare Only</p>
                         <p className="text-xs text-muted-foreground">Reject direct origin hits with 421</p>
                       </div>
                     </button>
                     <button type="button" aria-pressed={form.htaccessEnabled} onClick={() => patchField('htaccessEnabled', !form.htaccessEnabled)}
                       className={`flex items-center gap-3 rounded-lg border p-3 text-left transition ${
-                        form.htaccessEnabled ? 'border-blue-500/50 bg-blue-500/10' : 'border-border hover:border-foreground/20'
+                        form.htaccessEnabled ? 'border-brand/50 bg-brand/10' : 'border-border hover:border-foreground/20'
                       }`}>
-                      <FileCode size={16} className={form.htaccessEnabled ? 'text-blue-400' : 'text-muted-foreground'} />
+                      <FileCode size={16} className={form.htaccessEnabled ? 'text-brand' : 'text-muted-foreground'} />
                       <div>
-                        <p className={`text-xs font-medium ${form.htaccessEnabled ? 'text-blue-400' : 'text-foreground'}`}>.htaccess Import</p>
+                        <p className={`text-xs font-medium ${form.htaccessEnabled ? 'text-brand' : 'text-foreground'}`}>.htaccess Import</p>
                         <p className="text-xs text-muted-foreground">Apache mod_rewrite rules</p>
                       </div>
                     </button>
@@ -1483,7 +1483,7 @@ export default function Domains() {
                     <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Database size={16} className="text-muted-foreground" /> Cache</span>
                     <label className="relative inline-flex cursor-pointer items-center">
                       <input type="checkbox" aria-label="Cache" checked={form.cacheEnabled} onChange={e => patchField('cacheEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full" />
+                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-brand bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-primary peer-checked:after:bg-primary-foreground peer-checked:after:translate-x-full" />
                     </label>
                   </div>
                   {form.cacheEnabled && (
@@ -1504,7 +1504,7 @@ export default function Domains() {
                     <span className="flex items-center gap-2 text-sm font-medium text-card-foreground"><Archive size={16} className="text-muted-foreground" /> Compression</span>
                     <label className="relative inline-flex cursor-pointer items-center">
                       <input type="checkbox" aria-label="Compression" checked={form.compressionEnabled} onChange={e => patchField('compressionEnabled', e.target.checked)} className="peer sr-only" />
-                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-blue-600 peer-checked:after:translate-x-full" />
+                      <div className="peer h-5 w-9 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-brand bg-muted-foreground/50 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-primary peer-checked:after:bg-primary-foreground peer-checked:after:translate-x-full" />
                     </label>
                   </div>
                   {form.compressionEnabled && (
@@ -1539,7 +1539,7 @@ export default function Domains() {
                     Cancel
                   </button>
                   <button type="submit" disabled={submitting || !form.host.trim() || (form.type === 'php' && phpInstalls.filter(p => p.sapi !== 'cli').length === 0)}
-                    className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
                     {submitting ? (editingHost ? 'Updating...' : 'Adding...') : (editingHost ? 'Update Domain' : form.type === 'redirect' ? 'Add Redirect' : 'Add Domain')}
                   </button>
                 </div>
@@ -1599,9 +1599,9 @@ export default function Domains() {
                       type="button"
                       aria-pressed={redirectForm.code === item.code}
                       onClick={() => setRedirectForm(prev => ({ ...prev, code: item.code }))}
-                      className={`rounded-lg border p-3 text-center transition ${redirectForm.code === item.code ? 'border-blue-500/50 bg-blue-500/10 ring-1 ring-blue-500/30' : 'border-border hover:border-foreground/20'}`}
+                      className={`rounded-lg border p-3 text-center transition ${redirectForm.code === item.code ? 'border-brand/50 bg-brand/10 ring-1 ring-brand/30' : 'border-border hover:border-foreground/20'}`}
                     >
-                      <p className={`text-sm font-bold ${redirectForm.code === item.code ? 'text-blue-400' : 'text-foreground'}`}>{item.code}</p>
+                      <p className={`text-sm font-bold ${redirectForm.code === item.code ? 'text-brand' : 'text-foreground'}`}>{item.code}</p>
                       <p className="text-xs text-muted-foreground">{item.label}</p>
                     </button>
                   ))}
@@ -1614,7 +1614,7 @@ export default function Domains() {
                   Cancel
                 </button>
                 <button type="submit" disabled={submitting || !redirectForm.baseHost.trim() || !redirectForm.targetHost}
-                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
                   {submitting ? 'Adding...' : 'Add Redirect'}
                 </button>
               </div>
@@ -1725,7 +1725,7 @@ function DomainRow({
             <button
               onClick={e => { e.stopPropagation(); onToggleForceSSL(d); }}
               disabled={d.ssl === 'off' || forceUpdating}
-              className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${forced ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
+              className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${forced ? 'bg-primary' : 'bg-muted-foreground/50'}`}
               title={d.ssl === 'off' ? 'Enable SSL mode first' : 'Force SSL'}
               role="switch"
               aria-checked={forced}

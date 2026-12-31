@@ -45,8 +45,13 @@
   --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
   /* No ligatures: != and -> in logs and code must show the typed characters. */
   --font-mono--font-feature-settings: "liga" 0, "calt" 0;
-  --color-primary: #2563eb;
-  --color-primary-foreground: #ffffff;
+  /* Brand colour. lib/brandColor.ts sets the --brand-* shades from the colour
+     in the settings. primary: filled buttons and switches. brand: the shade for
+     links, icons, focus and selection borders. */
+  --color-primary: var(--brand-fill-dark, #2563eb);
+  --color-primary-hover: var(--brand-hover-dark, #1d4ed8);
+  --color-primary-foreground: var(--brand-on-dark, #ffffff);
+  --color-brand: var(--brand-text-dark, #51a2ff);
   --color-background: #131316;
   --color-foreground: #ededf0;
   --color-card: #1a1a1f;
@@ -92,6 +97,10 @@
 
 /* Light theme overrides */
 .light {
+  --color-primary: var(--brand-fill-light, #2563eb);
+  --color-primary-hover: var(--brand-hover-light, #1d4ed8);
+  --color-primary-foreground: var(--brand-on-light, #ffffff);
+  --color-brand: var(--brand-text-light, #1d4ed8);
   --color-background: #f8f8fa;
   --color-foreground: #1a1a22;
   --color-card: #ffffff;
@@ -157,6 +166,7 @@
 
 /* Blocks that stay dark in both themes, such as the terminal. */
 .dark-surface {
+  --color-brand: var(--brand-text-dark, #51a2ff);
   --color-foreground: #ededf0;
   --color-card-foreground: #ededf0;
   --color-muted-foreground: #a0a0ab;
@@ -170,6 +180,14 @@
   --color-amber-400: #ffb900;
   --color-blue-300: #8ec5ff;
   --color-blue-400: #51a2ff;
+}
+
+/* Native checkboxes and radio buttons, and the knob of a switch that is on. */
+:root {
+  accent-color: var(--color-primary);
+}
+[role="switch"][aria-checked="true"] > span {
+  background-color: var(--color-primary-foreground);
 }
 
 body {

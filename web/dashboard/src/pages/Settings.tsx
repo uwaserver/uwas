@@ -31,9 +31,12 @@ import {
   type HealthData,
   type SystemInfo,
 } from '@/lib/api';
+import { applyBrandColor } from '@/lib/brandColor';
 import { copyText } from '@/lib/clipboard';
 import { SECTIONS, SECTION_GROUPS, SETTINGS_TABS, type FieldDef, type SettingsTab } from './settingsSections';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
+
+const BRAND_COLOR_KEY = 'global.admin.branding.primary_color';
 
 // ---------------------------------------------------------------------------
 // YAML helpers — lightweight line-level get/set (no library needed)
@@ -271,6 +274,7 @@ export default function Settings() {
       }
       await saveSettings(updates);
       markSaved(Object.fromEntries([...dirtyKeys].map(k => [k, formValues[k] ?? ''])));
+      if (dirtyKeys.has(BRAND_COLOR_KEY)) applyBrandColor(formValues[BRAND_COLOR_KEY]);
       showStatus(true, `Saved ${Object.keys(updates).length} settings`);
     } catch (e) {
       showStatus(false, (e as Error).message);
@@ -296,6 +300,7 @@ export default function Settings() {
         }
         await saveSettings(updates);
         markSaved(Object.fromEntries([...dirtyKeys].map(k => [k, formValues[k] ?? ''])));
+        if (dirtyKeys.has(BRAND_COLOR_KEY)) applyBrandColor(formValues[BRAND_COLOR_KEY]);
       }
       await triggerReload();
       showStatus(true, 'Settings saved and configuration reloaded');
@@ -484,7 +489,7 @@ export default function Settings() {
       <div className="flex overflow-x-auto border-b border-border">
         {SETTINGS_TABS.map(t => (
           <button key={t.id} onClick={() => setSettingsTab(t.id)}
-            className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition ${settingsTab === t.id ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition ${settingsTab === t.id ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t.label}
           </button>
         ))}
@@ -607,7 +612,7 @@ export default function Settings() {
                     }
                   }}
                   disabled={twoFALoading}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                 >
                   {twoFALoading ? 'Setting up...' : 'Enable 2FA'}
                 </button>
@@ -648,7 +653,7 @@ export default function Settings() {
                         value={twoFACode}
                         onChange={e => setTwoFACode(e.target.value.replace(/\D/g, ''))}
                         placeholder="000000"
-                        className="w-32 rounded border border-border bg-background px-3 py-2 text-center font-mono text-lg tracking-widest text-foreground outline-none focus:border-blue-500"
+                        className="w-32 rounded border border-border bg-background px-3 py-2 text-center font-mono text-lg tracking-widest text-foreground outline-none focus:border-brand"
                       />
                     </div>
                     <button
@@ -668,7 +673,7 @@ export default function Settings() {
                         }
                       }}
                       disabled={twoFALoading || twoFACode.length !== 6}
-                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                     >
                       {twoFALoading ? 'Verifying...' : 'Confirm & Enable'}
                     </button>
@@ -695,7 +700,7 @@ export default function Settings() {
                       value={twoFACode}
                       onChange={e => setTwoFACode(e.target.value.replace(/\D/g, ''))}
                       placeholder="000000"
-                      className="w-32 rounded border border-border bg-background px-3 py-2 text-center font-mono text-lg tracking-widest text-foreground outline-none focus:border-blue-500"
+                      className="w-32 rounded border border-border bg-background px-3 py-2 text-center font-mono text-lg tracking-widest text-foreground outline-none focus:border-brand"
                     />
                   </div>
                   <button
@@ -891,7 +896,7 @@ export default function Settings() {
         <button
           onClick={handleSave}
           disabled={saving || !isDirty}
-          className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save size={14} />
           {saving ? 'Saving...' : 'Save Settings'}
@@ -933,7 +938,7 @@ interface FieldInputProps {
 function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }: FieldInputProps) {
   const id = useId();
   const inputClasses =
-    'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30';
+    'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-brand focus:ring-1 focus:ring-brand/30';
   const help = field.help && <p className="mt-1 text-xs text-muted-foreground">{field.help}</p>;
 
   if (field.type === 'toggle') {
@@ -951,7 +956,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
           aria-checked={isOn}
           onClick={() => onChange(isOn ? 'false' : 'true')}
           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-            isOn ? 'bg-blue-600' : 'bg-muted-foreground/50'
+            isOn ? 'bg-primary' : 'bg-muted-foreground/50'
           }`}
         >
           <span

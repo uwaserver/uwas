@@ -141,8 +141,7 @@ export default function Login() {
           {branding.logo_url ? (
             <img src={branding.logo_url} alt={branding.name || 'Dashboard'} className="mx-auto mb-4 h-14" />
           ) : (
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-xl font-semibold sm:text-2xl text-white"
-              style={branding.primary_color ? { backgroundColor: branding.primary_color } : undefined}>
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-xl font-semibold sm:text-2xl text-primary-foreground">
               {(branding.name || 'UWAS')[0]}
             </div>
           )}
@@ -171,11 +170,11 @@ export default function Login() {
                 <input id="totpCode" type="text" inputMode="numeric" maxLength={6}
                   value={totp} onChange={e => setTotp(e.target.value.replace(/\D/g, ''))}
                   placeholder="000000" autoFocus
-                  className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-center text-lg font-mono tracking-widest text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                  className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-center text-lg font-mono tracking-widest text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
               </div>
               <p className="mt-2 text-xs text-muted-foreground">Enter the 6-digit code from your authenticator app</p>
               <button type="submit" disabled={loading || totp.length !== 6}
-                className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
+                className="mt-4 w-full rounded-md bg-primary py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50">
                 {loading ? 'Verifying...' : 'Verify'}
               </button>
               <button type="button" onClick={() => { setStep('recovery'); setError(''); setTotp(''); }}
@@ -194,12 +193,12 @@ export default function Login() {
               </label>
               <input id="recoveryCode" type="text" value={recovery} onChange={e => setRecovery(e.target.value)}
                 autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-center font-mono text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-center font-mono text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
               <p className="mt-2 text-xs text-muted-foreground">
                 One of the codes generated in Settings. It works once and turns 2FA off; set 2FA up again afterwards.
               </p>
               <button type="submit" disabled={loading || !recovery.trim()}
-                className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
+                className="mt-4 w-full rounded-md bg-primary py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50">
                 {loading ? 'Verifying...' : 'Verify'}
               </button>
               <button type="button" onClick={() => { setStep('totp'); setError(''); setRecovery(''); }}
@@ -212,11 +211,11 @@ export default function Login() {
               {/* Tabs */}
               <div className="mb-4 flex border-b border-border">
                 <button onClick={() => { setTab('apikey'); setError(''); }}
-                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'apikey' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'apikey' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                   API Key
                 </button>
                 <button onClick={() => { setTab('user'); setError(''); }}
-                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'user' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                  className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === 'user' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                   Username
                 </button>
               </div>
@@ -228,10 +227,10 @@ export default function Login() {
                     <KeyRound size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
                     <input id="apiKey" type="password" value={key} onChange={e => setKey(e.target.value)}
                       placeholder="Enter API Key" autoFocus
-                      className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                      className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
                   </div>
                   <button type="submit" disabled={loading || !key.trim()}
-                    className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
+                    className="mt-4 w-full rounded-md bg-primary py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50">
                     {loading ? 'Verifying...' : 'Sign In'}
                   </button>
                 </form>
@@ -240,11 +239,11 @@ export default function Login() {
                   <div className="space-y-3">
                     <div className="flex border-b border-border">
                       <button type="button" onClick={() => { setBootstrapMode(false); setError(''); }}
-                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${!bootstrapMode ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${!bootstrapMode ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         Sign In
                       </button>
                       <button type="button" onClick={() => { setBootstrapMode(true); setError(''); }}
-                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${bootstrapMode ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                        className={`flex-1 border-b-2 px-3 py-2.5 text-sm font-medium transition ${bootstrapMode ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         First Admin
                       </button>
                     </div>
@@ -254,7 +253,7 @@ export default function Login() {
                         <User size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
                         <input id="username" type="text" value={username} onChange={e => setUsername(e.target.value)}
                           placeholder="admin" autoFocus
-                          className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                          className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
                       </div>
                     </div>
                     {bootstrapMode && (
@@ -262,7 +261,7 @@ export default function Login() {
                         <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-card-foreground">Email</label>
                         <input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)}
                           placeholder="admin@example.com"
-                          className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                          className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
                       </div>
                     )}
                     <div>
@@ -271,12 +270,12 @@ export default function Login() {
                         <KeyRound size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
                         <input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)}
                           placeholder="Password"
-                          className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                          className="w-full rounded-md border border-border bg-background py-2.5 pr-3 pl-10 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand" />
                       </div>
                     </div>
                   </div>
                   <button type="submit" disabled={loading || !username.trim() || !password}
-                    className="mt-4 w-full rounded-md bg-blue-600 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50">
+                    className="mt-4 w-full rounded-md bg-primary py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50">
                     {loading ? (bootstrapMode ? 'Creating...' : 'Signing in...') : (bootstrapMode ? 'Create Admin' : 'Sign In')}
                   </button>
                 </form>

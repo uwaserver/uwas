@@ -18,8 +18,8 @@ const variantClasses: Record<DialogVariant, { icon: string; button: string }> = 
     button: 'bg-amber-600 text-white hover:bg-amber-700',
   },
   info: {
-    icon: 'bg-blue-500/10 text-blue-400',
-    button: 'bg-blue-600 text-white hover:bg-blue-700',
+    icon: 'bg-brand/10 text-brand',
+    button: 'bg-primary text-primary-foreground hover:bg-primary-hover',
   },
 };
 
@@ -182,7 +182,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     onChange={e => updatePromptValue(e.target.value)}
                     placeholder={dialog.options.placeholder}
                     autoFocus
-                    className="h-40 w-full resize-none rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-blue-500"
+                    className="h-40 w-full resize-none rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-brand"
                   />
                 ) : (
                   <input aria-label={dialog.options.title}
@@ -190,7 +190,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                     onChange={e => updatePromptValue(e.target.value)}
                     placeholder={dialog.options.placeholder}
                     autoFocus
-                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
                 )}
                 <div className="flex gap-2">

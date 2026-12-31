@@ -107,7 +107,7 @@ describe('DebugLogDrawer', () => {
 
     // The enabled indicator button should have blue background
     const toggleBtn = screen.getByLabelText('Toggle debug log');
-    expect(toggleBtn.className).toContain('bg-blue-600');
+    expect(toggleBtn.className).toContain('bg-primary');
   });
 
   it('shows muted icon color when debug is off', () => {

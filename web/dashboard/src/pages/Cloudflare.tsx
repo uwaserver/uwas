@@ -543,7 +543,7 @@ export default function Cloudflare() {
                   href="https://dash.cloudflare.com/profile/api-tokens"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-400 hover:underline"
+                  className="text-brand hover:underline"
                 >
                   dash.cloudflare.com
                   <ExternalLink className="h-3 w-3 inline ml-1" />
@@ -565,7 +565,7 @@ export default function Cloudflare() {
             <button
               onClick={handleConnect}
               disabled={loading || !apiToken || !accountId}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               <Link className="h-4 w-4" />
               Connect
@@ -600,7 +600,7 @@ export default function Cloudflare() {
                 <button
                   onClick={() => setShowTunnelForm(!showTunnelForm)}
                   disabled={!status?.cloudflared_installed}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
                   title={!status?.cloudflared_installed ? 'Install cloudflared first' : ''}
                 >
                   <Plus className="h-4 w-4" />
@@ -671,7 +671,7 @@ export default function Cloudflare() {
                   <button
                     onClick={handleCreateTunnel}
                     disabled={tunnelBusy === '__create__'}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4" />
                     {tunnelBusy === '__create__' ? 'Creating…' : 'Create Tunnel'}
@@ -916,7 +916,7 @@ export default function Cloudflare() {
                             }
                           }}
                           disabled={loading}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
                         >
                           <Download className="h-4 w-4" />
                           Import to UWAS
@@ -986,7 +986,7 @@ export default function Cloudflare() {
                                 {importPreview.addable.length > 1 && (
                                   <button
                                     onClick={togglePreviewAll}
-                                    className="text-xs text-primary hover:underline"
+                                    className="text-xs text-brand hover:underline"
                                   >
                                     {importPreview.selected.size === importPreview.addable.length ? 'Select none' : 'Select all'}
                                   </button>
@@ -1037,7 +1037,7 @@ export default function Cloudflare() {
                               <button
                                 onClick={handleCommitImport}
                                 disabled={importLoading || importPreview.selected.size === 0}
-                                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
                               >
                                 <Download className={`h-4 w-4 ${importLoading ? 'animate-pulse' : ''}`} />
                                 {importLoading
@@ -1086,7 +1086,7 @@ export default function Cloudflare() {
               type="button"
               onClick={handleSaveIPs}
               disabled={ipBusy || !ipList}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               <CheckCircle className="h-4 w-4" />
               Save
@@ -1098,7 +1098,7 @@ export default function Cloudflare() {
             value={ipListText}
             onChange={(e) => setIpListText(e.target.value)}
             spellCheck={false}
-            className="h-40 w-full resize-y rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none focus:border-blue-500"
+            className="h-40 w-full resize-y rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none focus:border-brand"
             placeholder="173.245.48.0/20&#10;2400:cb00::/32"
           />
         </div>

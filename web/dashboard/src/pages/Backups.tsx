@@ -540,7 +540,7 @@ export default function Backups() {
                   onClick={() => setCreateProvider(p.value)}
                   className={`rounded-md px-4 py-2 text-sm font-medium transition ${
                     createProvider === p.value
-                      ? 'bg-blue-600 text-white shadow'
+                      ? 'bg-primary text-primary-foreground shadow'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -553,7 +553,7 @@ export default function Backups() {
           <button
             onClick={handleCreate}
             disabled={creating}
-            className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
           >
             {creating ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -590,7 +590,7 @@ export default function Backups() {
             <button
               onClick={handleSiteBackup}
               disabled={siteBackingUp || !siteHost}
-              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               {siteBackingUp ? <RefreshCw size={16} className="animate-spin" /> : <Archive size={16} />}
               {siteBackingUp ? 'Backing Up Site...' : 'Back Up Site'}
@@ -697,7 +697,7 @@ export default function Backups() {
                 setScheduleForm((prev) => ({ ...prev, enabled: !prev.enabled }))
               }
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${
-                scheduleForm.enabled ? 'bg-blue-600' : 'bg-muted-foreground/50'
+                scheduleForm.enabled ? 'bg-primary' : 'bg-muted-foreground/50'
               }`}
             >
               <span
@@ -730,7 +730,7 @@ export default function Backups() {
                   onChange={(e) =>
                     setScheduleForm((prev) => ({ ...prev, interval: e.target.value, customInterval: '' }))
                   }
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
                 >
                   {INTERVAL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -747,7 +747,7 @@ export default function Backups() {
                       onChange={(e) =>
                         setScheduleForm((prev) => ({ ...prev, customInterval: e.target.value }))
                       }
-                      className={`w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500 ${
+                      className={`w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand ${
                         intervalError ? 'border-red-500' : 'border-border'
                       }`}
                     />
@@ -777,7 +777,7 @@ export default function Backups() {
                       keep: parseInt(e.target.value, 10) || 7,
                     }))
                   }
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
 
@@ -811,7 +811,7 @@ export default function Backups() {
             <button
               onClick={handleSaveSchedule}
               disabled={savingSchedule}
-              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               {savingSchedule && <RefreshCw size={14} className="animate-spin" />}
               {savingSchedule ? 'Saving...' : 'Save Schedule'}

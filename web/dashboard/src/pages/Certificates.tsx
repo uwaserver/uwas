@@ -233,7 +233,7 @@ function CertGroupCard({
                   <button
                     onClick={() => onRenew(cert.host)}
                     disabled={renewing}
-                    className="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-brand hover:bg-brand/15 disabled:opacity-50"
                   >
                     <RefreshCw size={14} className={renewing ? 'animate-spin' : ''} />
                     Force Renew
@@ -256,7 +256,7 @@ function CertGroupCard({
           <button
             onClick={() => onRenew(primary.host)}
             disabled={renewingHost === primary.host}
-            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-brand hover:bg-brand/15 disabled:opacity-50"
           >
             <RefreshCw size={14} className={renewingHost === primary.host ? 'animate-spin' : ''} />
             {renewingHost === primary.host ? 'Renewing...' : 'Renew Primary'}
@@ -358,7 +358,7 @@ export default function Certificates() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button aria-expanded={!!uploadHost} onClick={() => setUploadHost(uploadHost ? '' : '_new')}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
             <Upload size={14} /> Upload Certificate
           </button>
           <button onClick={load}
@@ -402,7 +402,7 @@ export default function Certificates() {
           </div>
           <div className="flex gap-2">
             <button onClick={handleUploadCert} disabled={uploading || !uploadHost || uploadHost === '_new' || !uploadCertPEM || !uploadKeyPEM}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
               {uploading ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />} Upload
             </button>
             <button onClick={() => setUploadHost('')} className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">Cancel</button>
@@ -443,7 +443,7 @@ export default function Certificates() {
                 <p className="text-sm font-medium text-card-foreground">No certificates configured</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Add a domain with <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-foreground">ssl: auto</code> on the{' '}
-                  <RouterLink to="/domains" className="text-blue-400 underline">Domains page</RouterLink>{' '}
+                  <RouterLink to="/domains" className="text-brand underline">Domains page</RouterLink>{' '}
                   to issue a free Let's Encrypt certificate, or click <strong>Upload Certificate</strong> above to install one manually.
                 </p>
               </div>

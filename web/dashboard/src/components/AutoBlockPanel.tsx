@@ -221,7 +221,7 @@ export default function AutoBlockPanel() {
             <button
               onClick={handleAdd}
               disabled={adding || !ip.trim()}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
               <Plus size={14} /> {adding ? 'Blocking…' : 'Block IP'}
             </button>

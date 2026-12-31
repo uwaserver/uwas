@@ -75,7 +75,7 @@ export default function Doctor() {
             {loading ? 'Scanning...' : 'Diagnose'}
           </button>
           <button onClick={runFix} disabled={fixing || loading}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
             <Wrench size={16} className={fixing ? 'animate-spin' : ''} />
             {fixing ? 'Fixing...' : 'Auto-Fix'}
           </button>

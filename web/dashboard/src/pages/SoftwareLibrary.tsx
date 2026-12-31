@@ -510,13 +510,13 @@ export default function SoftwareLibrary() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Box size={16} className="text-blue-400" />
+                      <Box size={16} className="text-brand" />
                       <span className="font-medium text-foreground">{inst.name}</span>
                       <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{inst.template}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{inst.project}</p>
                     {inst.has_web && (
-                      <p className="mt-1 text-xs text-blue-400">
+                      <p className="mt-1 text-xs text-brand">
                         Web: 127.0.0.1:{inst.host_port}{inst.domain ? ` -> ${inst.domain}` : ''}
                       </p>
                     )}
@@ -584,9 +584,9 @@ export default function SoftwareLibrary() {
         <h2 className="text-base font-semibold text-foreground">Library</h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {Object.values(grouped).flat().map(tpl => (
-            <button key={tpl.id} onClick={() => openInstall(tpl)} className="flex flex-col rounded-lg border border-border bg-card p-4 text-left hover:border-blue-500 hover:bg-accent/50">
+            <button key={tpl.id} onClick={() => openInstall(tpl)} className="flex flex-col rounded-lg border border-border bg-card p-4 text-left hover:border-brand hover:bg-accent/50">
               <span className="flex w-full items-center gap-2">
-                {tpl.has_web ? <Globe size={16} className="text-blue-400" /> : <Box size={16} className="text-muted-foreground" />}
+                {tpl.has_web ? <Globe size={16} className="text-brand" /> : <Box size={16} className="text-muted-foreground" />}
                 <span className="font-medium text-foreground">{tpl.name}</span>
                 <span className="ml-auto text-xs text-muted-foreground">{tpl.category}</span>
               </span>
@@ -663,7 +663,7 @@ export default function SoftwareLibrary() {
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setSelected(null)} disabled={busy === 'install'} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">Cancel</button>
-              <button onClick={submitInstall} disabled={busy === 'install'} className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              <button onClick={submitInstall} disabled={busy === 'install'} className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 {busy === 'install' ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle size={14} />}
                 Install
               </button>
@@ -696,7 +696,7 @@ export default function SoftwareLibrary() {
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setDomainFor(null)} disabled={busy.endsWith(':domain')} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">Cancel</button>
-              <button onClick={submitDomainConnect} disabled={busy.endsWith(':domain')} className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+              <button onClick={submitDomainConnect} disabled={busy.endsWith(':domain')} className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 {busy.endsWith(':domain') ? <RefreshCw size={14} className="animate-spin" /> : <Link size={14} />}
                 Connect
               </button>
@@ -814,7 +814,7 @@ export default function SoftwareLibrary() {
                     ) : monitor.volumes.map(v => (
                       <div key={v.name} className="rounded-md border border-border p-3 text-sm">
                         <div className="flex items-center gap-2">
-                          <HardDrive size={14} className="text-blue-400" />
+                          <HardDrive size={14} className="text-brand" />
                           <span className="font-medium">{v.name}</span>
                           {v.driver && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{v.driver}</span>}
                         </div>

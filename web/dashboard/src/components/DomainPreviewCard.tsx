@@ -116,7 +116,7 @@ export default function DomainPreviewCard({ host }: { host: string }) {
         <button
           onClick={create}
           disabled={busy}
-          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
         >
           {busy ? 'Creating…' : 'Create preview link'}
         </button>
@@ -127,7 +127,7 @@ export default function DomainPreviewCard({ host }: { host: string }) {
           {links.map(link => (
             <li key={link.token} className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs">
               <a href={link.url} target="_blank" rel="noopener noreferrer"
-                className="flex min-w-0 items-center gap-1 font-mono text-blue-400 hover:underline">
+                className="flex min-w-0 items-center gap-1 font-mono text-brand hover:underline">
                 <span className="truncate">{link.url}</span><ExternalLink size={14} className="shrink-0" />
               </a>
               <span className="text-muted-foreground">expires {new Date(link.expires).toLocaleString()}</span>

@@ -227,7 +227,7 @@ describe('ConfirmModal', () => {
   it.each([
     ['danger', 'bg-red-600'],
     ['warning', 'bg-amber-600'],
-    ['info', 'bg-blue-600'],
+    ['info', 'bg-primary'],
   ] as const)('applies %s variant button styling', async (variant, expectedClass) => {
     renderWithProvider();
 

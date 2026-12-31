@@ -173,14 +173,14 @@ export default function Dashboard() {
               ['/certificates', <Lock size={16} key="i" />, '2. SSL certificate', "Issued by Let's Encrypt on its own for domains with SSL set to auto."],
               ['/php', <Server size={16} key="i" />, '3. Install PHP', 'Needed for WordPress, Laravel and other PHP apps.'],
             ] as const).map(([to, icon, title, text]) => (
-              <RouterLink key={to} to={to} className="rounded-lg border border-border bg-background p-4 transition hover:border-blue-500/50">
+              <RouterLink key={to} to={to} className="rounded-lg border border-border bg-background p-4 transition hover:border-brand/50">
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground"><span className="text-muted-foreground">{icon}</span>{title}</span>
                 <span className="mt-1 block text-xs text-muted-foreground">{text}</span>
               </RouterLink>
             ))}
           </div>
           <div className="mt-4">
-            <RouterLink to="/migrate" className="text-sm text-blue-400 hover:underline">
+            <RouterLink to="/migrate" className="text-sm text-brand hover:underline">
               Moving from cPanel? Use the cPanel import
             </RouterLink>
           </div>
@@ -356,7 +356,7 @@ export default function Dashboard() {
                   title={`Open ${d.host}`}
                 >
                   <td className="px-5 py-3">
-                    <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()} className="break-all font-medium text-blue-400 hover:underline">{d.host}</RouterLink>
+                    <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()} className="break-all font-medium text-brand hover:underline">{d.host}</RouterLink>
                   </td>
                   <td className="hidden px-5 py-3 sm:table-cell"><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.type}</span></td>
                   <td className="hidden px-5 py-3 sm:table-cell"><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{d.ssl}</span></td>

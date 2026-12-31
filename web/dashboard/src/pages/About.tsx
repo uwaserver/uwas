@@ -21,7 +21,7 @@ export default function About() {
       {/* Hero */}
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-xl">U</div>
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-xl">U</div>
           <div>
             <h2 className="text-base font-semibold text-foreground">UWAS</h2>
             <p className="text-sm text-muted-foreground mt-1">
@@ -82,7 +82,7 @@ export default function About() {
               Modifications must be shared under the same license.
             </p>
             <a href="https://github.com/uwaserver/uwas/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
+              className="inline-flex items-center gap-1 mt-2 text-xs text-brand hover:underline">
               Read License <ExternalLink size={14} />
             </a>
           </div>
@@ -93,7 +93,7 @@ export default function About() {
               Includes priority support and SLAs.
             </p>
             <a href="https://uwaserver.com/enterprise" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 mt-2 text-xs text-blue-400 hover:underline">
+              className="inline-flex items-center gap-1 mt-2 text-xs text-brand hover:underline">
               Enterprise Licensing <ExternalLink size={14} />
             </a>
           </div>
@@ -152,7 +152,7 @@ export default function About() {
       <div className="text-center py-4">
         <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
           Made with <Heart size={14} /> by
-          <a href="https://github.com/uwaserver" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">UWAS Team</a>
+          <a href="https://github.com/uwaserver" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">UWAS Team</a>
         </p>
         <p className="text-xs text-muted-foreground mt-1">
           <Shield size={14} className="mr-1 inline" />

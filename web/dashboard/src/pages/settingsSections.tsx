@@ -237,7 +237,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'global.admin.branding.name', label: 'Panel Name', type: 'text', placeholder: 'My Hosting Panel' },
       { key: 'global.admin.branding.logo_url', label: 'Logo URL', type: 'text', placeholder: 'https://example.com/logo.svg or data:image/svg+xml;...' },
       { key: 'global.admin.branding.favicon_url', label: 'Favicon URL', type: 'text', placeholder: 'https://example.com/favicon.ico' },
-      { key: 'global.admin.branding.primary_color', label: 'Primary Color', type: 'text', placeholder: '#3b82f6' },
+      { key: 'global.admin.branding.primary_color', label: 'Primary Color', type: 'text', placeholder: '#2563eb', help: 'Hex colour for buttons, switches, links and the menu, such as #16a34a. Leave empty for the default blue.' },
       { key: 'global.admin.branding.footer_text', label: 'Footer Text', type: 'text', placeholder: 'Powered by UWAS' },
     ],
   },

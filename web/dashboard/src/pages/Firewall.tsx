@@ -343,7 +343,7 @@ export default function Firewall() {
           </div>
           <button
             onClick={handleConfirmRollback}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
           >
             <CheckCircle size={14} /> I still have access — keep it on
           </button>
@@ -394,7 +394,7 @@ export default function Firewall() {
           className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${
             fw?.active
               ? 'text-red-400 hover:bg-red-500/15'
-              : 'bg-blue-600 text-white hover:bg-blue-700'
+              : 'bg-primary text-primary-foreground hover:bg-primary-hover'
           }`}
         >
           {toggling ? (
@@ -413,7 +413,7 @@ export default function Firewall() {
             rule allowing {fw.missing_web_ports!.length === 1 ? 'it' : 'them'} from anywhere. Visitors cannot reach those ports.
           </span>
           <button onClick={handleAllowWebPorts} disabled={allowingWeb}
-            className="shrink-0 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            className="shrink-0 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
             {allowingWeb ? 'Allowing...' : `Allow ${fw.missing_web_ports!.join(', ')}`}
           </button>
         </div>
@@ -434,7 +434,7 @@ export default function Firewall() {
                 value={port}
                 onChange={e => setPort(e.target.value)}
                 placeholder="empty = any port"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
               />
             </div>
 
@@ -445,7 +445,7 @@ export default function Firewall() {
                 value={from}
                 onChange={e => setFrom(e.target.value)}
                 placeholder="Anywhere (leave empty) or 203.0.113.10"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm font-mono text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm font-mono text-foreground outline-none focus:border-brand"
               />
             </div>
 
@@ -458,7 +458,7 @@ export default function Firewall() {
                 maxLength={120}
                 onChange={e => setComment(e.target.value)}
                 placeholder="Why this rule exists (optional)"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
               />
             </div>
 
@@ -474,7 +474,7 @@ export default function Firewall() {
                     onClick={() => setProto(p)}
                     className={`rounded-md px-4 py-2 text-sm font-medium transition ${
                       proto === p
-                        ? 'bg-blue-600 text-white shadow'
+                        ? 'bg-primary text-primary-foreground shadow'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -513,7 +513,7 @@ export default function Firewall() {
             <button
               onClick={handleAddRule}
               disabled={adding}
-              className="ml-auto flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="ml-auto flex items-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
               {adding ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
               {adding ? 'Adding...' : 'Add Rule'}

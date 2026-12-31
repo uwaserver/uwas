@@ -262,20 +262,20 @@ export default function Cache() {
             <div className="relative flex-1">
               <Tag size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
               <input id="cache-purge-by-tag" type="text" value={tag} onChange={e => setTag(e.target.value)} placeholder='e.g., site:blog'
-                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand"
                 onKeyDown={e => e.key === 'Enter' && handlePurgeTag()} />
             </div>
-            <button onClick={handlePurgeTag} disabled={purging || !tag.trim()} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Tag</button>
+            <button onClick={handlePurgeTag} disabled={purging || !tag.trim()} className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">Purge Tag</button>
           </div>
         </div>
         <div className="mb-4">
           <label htmlFor="cache-purge-by-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Purge by Domain</label>
           <div className="flex gap-3">
-            <select id="cache-purge-by-domain" value={purgeHost} onChange={e => setPurgeHost(e.target.value)} className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
+            <select id="cache-purge-by-domain" value={purgeHost} onChange={e => setPurgeHost(e.target.value)} className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand">
               <option value="">Select domain...</option>
               {cacheStats?.domains?.filter(d => d.enabled).map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
             </select>
-            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
+            <button onClick={handlePurgeDomain} disabled={purging || !purgeHost} className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">Purge Domain</button>
           </div>
         </div>
         <div className="border-t border-border pt-4">
@@ -334,7 +334,7 @@ export default function Cache() {
       prefix: uwas`}</pre>
         <p className="mt-3 text-xs text-muted-foreground">
           Edit the config file directly via the{' '}
-          <RouterLink to="/config-editor" className="text-blue-400 hover:underline">Config Editor</RouterLink>
+          <RouterLink to="/config-editor" className="text-brand hover:underline">Config Editor</RouterLink>
           {' '}page, then restart UWAS to apply.
         </p>
       </div>

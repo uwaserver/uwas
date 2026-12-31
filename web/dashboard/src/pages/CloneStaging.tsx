@@ -107,7 +107,7 @@ export default function CloneStaging() {
               value={sourceDomain}
               onChange={e => { setSourceDomain(e.target.value); setResult(null); }}
               disabled={cloning}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500 disabled:opacity-50"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand disabled:opacity-50"
             >
               <option value="">Select source...</option>
               {domains.map(d => (
@@ -133,7 +133,7 @@ export default function CloneStaging() {
               onFocus={e => { if (targetAuto) e.target.select(); }}
               disabled={cloning}
               placeholder="staging.example.com"
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 disabled:opacity-50"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand disabled:opacity-50"
             />
           </div>
         </div>
@@ -159,7 +159,7 @@ export default function CloneStaging() {
               sourceDomain === targetDomain ||
               domains.some(d => d.host === targetDomain)
             }
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             {cloning ? (
               <>

@@ -590,13 +590,13 @@ export default function Database() {
       <div className="flex border-b border-border">
         <button onClick={() => setPageTab('manage')}
           className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-            pageTab === 'manage' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            pageTab === 'manage' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}>
           <HardDrive size={14} /> Management
         </button>
         <button onClick={() => setPageTab('explorer')}
           className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-            pageTab === 'explorer' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            pageTab === 'explorer' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}>
           <Table2 size={14} /> SQL Explorer
         </button>
@@ -645,7 +645,7 @@ export default function Database() {
             <button
               onClick={() => handleDBAction('start')}
               disabled={!!dbAction}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               {dbAction === 'start' ? (
                 <RefreshCw size={14} className="animate-spin" />
@@ -745,7 +745,7 @@ export default function Database() {
                 value={newDbName}
                 onChange={(e) => setNewDbName(e.target.value)}
                 placeholder="my_database"
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleCreate();
                 }}
@@ -761,7 +761,7 @@ export default function Database() {
               <select id="database-user-host"
                 value={newDbHost}
                 onChange={(e) => setNewDbHost(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
               >
                 <option value="localhost">localhost</option>
                 <option value="%">remote (%)</option>
@@ -773,7 +773,7 @@ export default function Database() {
             <button
               onClick={handleCreate}
               disabled={creating || !newDbName.trim()}
-              className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 sm:mt-[22px] text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 sm:mt-[22px] text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               {creating ? (
                 <RefreshCw size={16} className="animate-spin" />
@@ -1007,7 +1007,7 @@ export default function Database() {
                               setPwUser(null); setNewPassword('');
                             } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                             finally { setChangingPw(false); }
-                          }} className="rounded bg-blue-600 px-2 py-1 text-xs text-white disabled:opacity-50">
+                          }} className="rounded bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50">
                             {changingPw ? '...' : 'Save'}
                           </button>
                           <button onClick={() => { setPwUser(null); setNewPassword(''); }} className="text-xs text-muted-foreground">Cancel</button>
@@ -1092,7 +1092,7 @@ export default function Database() {
             <button
               onClick={handleConfigureRemote}
               disabled={configuringRemote || !remoteForm.user.trim()}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
             >
               {configuringRemote ? <RefreshCw size={14} className="animate-spin" /> : <Key size={14} />}
               Enable Remote Access
@@ -1112,7 +1112,7 @@ export default function Database() {
             Docker Containers
           </h2>
           <p className="text-xs text-muted-foreground mb-3">
-            Docker is not installed. Install it from the <Link to="/packages" className="text-blue-400 hover:underline">Packages</Link> page to create containerized MariaDB, MySQL, or PostgreSQL databases.
+            Docker is not installed. Install it from the <Link to="/packages" className="text-brand hover:underline">Packages</Link> page to create containerized MariaDB, MySQL, or PostgreSQL databases.
           </p>
         </div>
       )}
@@ -1124,7 +1124,7 @@ export default function Database() {
               {dockerVersion && <span className="text-xs font-normal text-muted-foreground">v{dockerVersion}</span>}
             </h2>
             <button onClick={() => setShowDockerForm(!showDockerForm)}
-              className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700">
+              className="flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover">
               <Plus size={14} /> New Container
             </button>
           </div>
@@ -1170,7 +1170,7 @@ export default function Database() {
                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
                     finally { setDockerAction(''); }
                   }}
-                  className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
+                  className="flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                   {dockerAction === 'create' ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
                   Create
                 </button>
@@ -1277,7 +1277,7 @@ export default function Database() {
                                       setNewDockerDBName('');
                                       await loadContainerDBs(shortName);
                                     } catch (e) { setStatus({ ok: false, message: (e as Error).message }); }
-                                  }} className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs text-white hover:bg-blue-700 disabled:opacity-50">
+                                  }} className="rounded-md bg-primary px-2.5 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                                     <Plus size={14} />
                                   </button>
                                 </div>
@@ -1465,7 +1465,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
               {tables.map(t => (
                 <button key={t.name} onClick={() => loadColumns(t.name)}
                   className={`w-full text-left px-3 py-2 text-xs hover:bg-accent/50 transition flex items-center justify-between ${
-                    selectedTable === t.name ? 'bg-blue-500/10 text-blue-400' : 'text-card-foreground'
+                    selectedTable === t.name ? 'bg-brand/10 text-brand' : 'text-card-foreground'
                   }`}>
                   <span className="font-mono truncate">{t.name}</span>
                   <span className="text-xs text-muted-foreground shrink-0 ml-2">{t.rows}r</span>
@@ -1502,7 +1502,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
               <div className="flex items-center justify-between border-t border-border/30 px-3 py-1.5 bg-[#161b22]">
                 <span className="text-xs text-muted-foreground">Ctrl+Enter to run</span>
                 <button onClick={executeQuery} disabled={running || !sql.trim()}
-                  className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                  className="flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                   {running ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />} Run
                 </button>
               </div>

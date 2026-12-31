@@ -898,7 +898,7 @@ export default function Apps() {
         <div className="flex items-center gap-2">
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
           >
             <Plus size={14} /> New app
           </button>
@@ -1003,7 +1003,7 @@ export default function Apps() {
                     }))}
                     className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs transition ${
                       form.runtime === rt
-                        ? 'border-blue-500 bg-blue-500/10 text-foreground'
+                        ? 'border-brand bg-brand/10 text-foreground'
                         : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
                     }`}
                   >
@@ -1277,7 +1277,7 @@ export default function Apps() {
                 <button
                   onClick={submit}
                   disabled={submitting}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : editing.mode === 'edit' ? 'Save' : createFromGit ? 'Create & deploy' : 'Create'}
                   <ArrowRight size={14} />
@@ -1292,7 +1292,7 @@ export default function Apps() {
           <p className="mb-4">No applications yet. Create one from a Git repository, a Docker image or an empty folder.</p>
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary-hover"
           >
             <Plus size={14} /> New app
           </button>
@@ -1804,7 +1804,7 @@ export default function Apps() {
               <button
                 onClick={runDeploy}
                 disabled={deployRunning || !deployForm.git_url.trim()}
-                className="text-sm rounded-md bg-primary text-primary-foreground px-3 py-1.5 hover:bg-primary/90 disabled:opacity-50 inline-flex items-center gap-1.5"
+                className="text-sm rounded-md bg-primary text-primary-foreground px-3 py-1.5 hover:bg-primary-hover disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 {deployRunning ? 'Deploying…' : 'Deploy now'}
                 <ArrowRight size={14} />

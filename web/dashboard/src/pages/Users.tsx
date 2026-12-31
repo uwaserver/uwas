@@ -114,13 +114,13 @@ function SSHKeyPanel({ domain }: { domain: string }) {
               onChange={e => setNewKey(e.target.value)}
               placeholder="ssh-ed25519 AAAA... user@host"
               aria-label="New SSH public key"
-              className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+              className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
               onKeyDown={e => e.key === 'Enter' && handleAdd()}
             />
             <button
               onClick={handleAdd}
               disabled={adding || !newKey.trim()}
-              className="flex shrink-0 items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex shrink-0 items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
               <Plus size={16} />
               {adding ? '...' : 'Add Key'}
@@ -339,7 +339,7 @@ export default function Users() {
               id="sftp-target"
               value={newDomain}
               onChange={e => setNewDomain(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
             >
               <option value="">Select a domain or app...</option>
               {availableTargets.map(t => (
@@ -350,7 +350,7 @@ export default function Users() {
           <button
             onClick={handleCreate}
             disabled={creating || !newDomain}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             <UserPlus size={16} />
             {creating ? 'Creating...' : 'Create User'}

@@ -266,7 +266,7 @@ export default function IPManagement() {
                           value={d.ip || ''}
                           onChange={e => void handleIPChange(d.host, e.target.value, d.ip || '')}
                           disabled={saving[d.host] || ips.length === 0}
-                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand disabled:opacity-50"
                         >
                           <option value="">Default</option>
                           {d.ip && !ips.some(ip => ip.ip === d.ip) && (

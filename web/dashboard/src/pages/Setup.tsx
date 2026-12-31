@@ -65,7 +65,7 @@ function buildCatalog(pkgs: PackageInfo[], php: PHPInstall[]): CatalogItem[] {
 const StatusIcon = ({ status }: { status?: InstallTask['status'] | 'skipped' }) => {
   if (status === 'done') return <CircleCheck size={16} className="text-emerald-400" />;
   if (status === 'error') return <CircleX size={16} className="text-red-400" />;
-  if (status === 'running') return <Loader2 size={16} className="animate-spin text-blue-400" />;
+  if (status === 'running') return <Loader2 size={16} className="animate-spin text-brand" />;
   if (status === 'skipped') return <Check size={16} className="text-muted-foreground" />;
   return <CircleDashed size={16} className="text-muted-foreground" />;
 };
@@ -197,7 +197,7 @@ export default function Setup() {
   const stepBadge = (n: number, label: string) => (
     <div className="flex items-center gap-2">
       <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
-        step === n ? 'bg-blue-600 text-white' : 'bg-muted text-muted-foreground'
+        step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
       }`}>{step > n ? <Check size={14} /> : n}</div>
       <span aria-current={step === n ? 'step' : undefined} className={`text-sm ${step === n ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{label}</span>
     </div>
@@ -254,7 +254,7 @@ export default function Setup() {
                           onClick={() => toggle(c.key)}
                           className={`flex flex-col justify-start rounded-lg border p-4 text-left transition ${
                             c.installed ? 'cursor-default border-border bg-muted/40'
-                            : isSel ? 'border-blue-500 bg-blue-500/5' : 'border-border bg-card hover:border-blue-500/40'
+                            : isSel ? 'border-brand bg-brand/5' : 'border-border bg-card hover:border-brand/40'
                           }`}
                         >
                           <div className="mb-1 flex items-start justify-between gap-2">
@@ -266,13 +266,13 @@ export default function Setup() {
                             {c.installed ? (
                               <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"><Check size={14} /> Installed</span>
                             ) : (
-                              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${isSel ? 'border-blue-500 bg-blue-600 text-white' : 'border-border'}`}>
+                              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${isSel ? 'border-brand bg-primary text-primary-foreground' : 'border-border'}`}>
                                 {isSel && <Check size={14} />}
                               </span>
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground">{c.description}</p>
-                          {c.recommended && !c.installed && <p className="mt-1 text-xs font-medium text-blue-400">Recommended</p>}
+                          {c.recommended && !c.installed && <p className="mt-1 text-xs font-medium text-brand">Recommended</p>}
                         </button>
                       );
                     })}
@@ -282,7 +282,7 @@ export default function Setup() {
 
               <div className="flex justify-end">
                 <button disabled={chosen.length === 0} onClick={() => setStep(2)}
-                  className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                  className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                   Next <ChevronRight size={16} />
                 </button>
               </div>
@@ -311,7 +311,7 @@ export default function Setup() {
             <button onClick={() => setStep(1)} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
               <ChevronLeft size={16} /> Back
             </button>
-            <button onClick={beginInstall} className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <button onClick={beginInstall} className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
               <Download size={16} /> Install {chosen.length}
             </button>
           </div>
@@ -330,7 +330,7 @@ export default function Setup() {
             </div>
             {activeTasks.length > 0 && (
               <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-accent">
-                <div className="h-full bg-blue-600 transition-all" style={{ width: `${(doneCount / activeTasks.length) * 100}%` }} />
+                <div className="h-full bg-primary transition-all" style={{ width: `${(doneCount / activeTasks.length) * 100}%` }} />
               </div>
             )}
             <ul className="space-y-2">
@@ -355,7 +355,7 @@ export default function Setup() {
           <div className="flex justify-end gap-2">
             {(allFinished || noopFinished) && (
               <button onClick={() => { setStep(1); setResults([]); setTasks({}); load(); }}
-                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
                 <Check size={16} /> Done
               </button>
             )}

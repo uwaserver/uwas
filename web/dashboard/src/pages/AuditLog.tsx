@@ -89,7 +89,7 @@ export default function AuditLog() {
             onChange={e => setSearch(e.target.value)}
             aria-label="Search the audit log"
             placeholder="Search action, detail, IP, or user…"
-            className="w-full rounded-md border border-border bg-background py-2 pl-9 pr-9 text-sm text-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-md border border-border bg-background py-2 pl-9 pr-9 text-sm text-foreground outline-none focus:border-brand"
           />
           {search && (
             <button
@@ -103,7 +103,7 @@ export default function AuditLog() {
           )}
         </div>
         <select value={actionFilter} onChange={e => setActionFilter(e.target.value)} aria-label="Action"
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500">
+          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand">
           <option value="">All actions</option>
           {actionTypes.map(action => <option key={action} value={action}>{action}</option>)}
         </select>

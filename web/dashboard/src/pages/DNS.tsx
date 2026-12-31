@@ -331,7 +331,7 @@ export default function DNS() {
               <select id="dns-domain"
                 value={selectedDomain}
                 onChange={(e) => changeDomain(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
               >
                 {domains.length === 0 && (
                   <option value="">No domains configured</option>
@@ -347,7 +347,7 @@ export default function DNS() {
           <button
             onClick={handleCheck}
             disabled={loading || !selectedDomain}
-            className="flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
           >
             {loading ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -541,7 +541,7 @@ export default function DNS() {
               <button
                 onClick={handleLoadRecords}
                 disabled={cfLoading}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
               >
                 {cfLoading ? (
                   <RefreshCw size={14} className="animate-spin" />
@@ -576,7 +576,7 @@ export default function DNS() {
                   Configure your DNS provider (Cloudflare, Hetzner, DigitalOcean, or Route53) in{' '}
                   <RouterLink
                     to="/settings"
-                    className="font-medium text-blue-400 underline"
+                    className="font-medium text-brand underline"
                   >
                     Settings &rarr; ACME
                   </RouterLink>{' '}
@@ -624,11 +624,11 @@ export default function DNS() {
                           <input aria-label={`Content of ${rec.name}`}
                             type="text" value={editRec.content}
                             onChange={e => setEditRec({ ...editRec, content: e.target.value })}
-                            className="w-full rounded border border-blue-500 bg-background px-2 py-1 font-mono text-sm text-foreground outline-none"
+                            className="w-full rounded border border-brand bg-background px-2 py-1 font-mono text-sm text-foreground outline-none"
                             autoFocus
                           />
                         ) : (
-                          <button type="button" className="block max-w-full truncate text-left font-mono text-card-foreground hover:text-blue-400" title={rec.content} onClick={() => startEdit(rec)}>
+                          <button type="button" className="block max-w-full truncate text-left font-mono text-card-foreground hover:text-brand" title={rec.content} onClick={() => startEdit(rec)}>
                             {rec.content}
                           </button>
                         )}
@@ -672,7 +672,7 @@ export default function DNS() {
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => startEdit(rec)}
-                              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-blue-400 transition hover:bg-blue-500/10"
+                              className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-brand transition hover:bg-brand/10"
                             >
                               <Pencil size={14} /> <span className="sr-only sm:not-sr-only">Edit</span>
                             </button>
@@ -730,7 +730,7 @@ export default function DNS() {
                       <select id="dns-type"
                         value={newRec.type}
                         onChange={(e) => setNewRec({ ...newRec, type: e.target.value })}
-                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-brand"
                       >
                         <option value="A">A</option>
                         <option value="AAAA">AAAA</option>
@@ -751,7 +751,7 @@ export default function DNS() {
                         value={newRec.name}
                         onChange={(e) => setNewRec({ ...newRec, name: e.target.value })}
                         placeholder="@ or subdomain"
-                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-brand"
                       />
                     </div>
 
@@ -763,7 +763,7 @@ export default function DNS() {
                         value={newRec.content}
                         onChange={(e) => setNewRec({ ...newRec, content: e.target.value })}
                         placeholder="IP address or value"
-                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-brand"
                       />
                     </div>
 
@@ -775,7 +775,7 @@ export default function DNS() {
                         value={newRec.ttl}
                         onChange={(e) => setNewRec({ ...newRec, ttl: e.target.value })}
                         placeholder="1 = Auto"
-                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-brand"
                       />
                     </div>
                   </div>
@@ -790,7 +790,7 @@ export default function DNS() {
                         max={65535}
                         value={newRec.priority}
                         onChange={(e) => setNewRec({ ...newRec, priority: Math.max(0, Number(e.target.value) || 0) })}
-                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+                        className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none focus:border-brand"
                       />
                     </div>
                   )}
@@ -819,7 +819,7 @@ export default function DNS() {
                       <button
                         onClick={handleCreateRecord}
                         disabled={addLoading || !newRec.name || !newRec.content}
-                        className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+                        className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
                       >
                         {addLoading ? (
                           <RefreshCw size={14} className="animate-spin" />

@@ -124,7 +124,7 @@ export default function Logs() {
             onClick={togglePaused}
             className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
               paused
-                ? 'border-blue-600 bg-blue-600 font-medium text-white hover:bg-blue-700'
+                ? 'border-brand bg-primary font-medium text-primary-foreground hover:bg-primary-hover'
                 : 'border-border bg-card text-card-foreground hover:bg-accent'
             }`}
           >
@@ -213,7 +213,7 @@ export default function Logs() {
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
               placeholder="Filter by host..."
-              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
             />
           </div>
 
@@ -231,7 +231,7 @@ export default function Logs() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter by path..."
-                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full rounded-md border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
               />
             </div>
           </div>
@@ -243,7 +243,7 @@ export default function Logs() {
               aria-label="Status"
               value={filter}
               onChange={(e) => setFilter(e.target.value as StatusFilter)}
-              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
             >
               {statusFilters.map((f) => (
                 <option key={f.value} value={f.value}>{f.label}</option>
@@ -258,7 +258,7 @@ export default function Logs() {
               aria-label="Method"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
-              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 px-3 text-sm text-foreground outline-none transition focus:border-brand focus:ring-1 focus:ring-brand"
             >
               {methodFilters.map((f) => (
                 <option key={f.value} value={f.value}>{f.label}</option>

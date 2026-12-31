@@ -38,7 +38,7 @@ export default function AdminPinCard() {
   };
 
   if (!status) return null;
-  const inputCls = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500';
+  const inputCls = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand';
   return (
     <div className="mt-5 border-t border-border pt-5" data-testid="admin-pin-card">
       <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -67,7 +67,7 @@ export default function AdminPinCard() {
             onChange={e => setConfirm(e.target.value.trim())} className={inputCls} />
         </div>
         <button type="submit" disabled={busy || !pin}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
           {busy ? 'Saving...' : status.configured ? 'Change PIN' : 'Set PIN'}
         </button>
       </form>

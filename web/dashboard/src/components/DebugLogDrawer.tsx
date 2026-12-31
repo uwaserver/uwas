@@ -101,9 +101,11 @@ export default function DebugLogDrawer({ compact = false }: { compact?: boolean 
     <button
       type="button"
       onClick={() => setDebugLogEnabled(!snapshot.enabled)}
-      className={`relative min-h-0! h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
+      className={`relative min-h-0! h-5 w-9 shrink-0 rounded-full transition ${snapshot.enabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}
       title="Toggle debug log"
       aria-label="Toggle debug log"
+      role="switch"
+      aria-checked={snapshot.enabled}
     >
       <span
         className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${

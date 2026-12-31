@@ -105,13 +105,13 @@ export default function Migration() {
       <div className="flex border-b border-border">
         <button onClick={() => setTab('ssh')}
           className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-            tab === 'ssh' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            tab === 'ssh' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}>
           <Server size={14} /> SSH Migration
         </button>
         <button onClick={() => setTab('cpanel')}
           className={`flex items-center gap-1.5 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-            tab === 'cpanel' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            tab === 'cpanel' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           }`}>
           <Upload size={14} /> cPanel Import
         </button>
@@ -132,7 +132,7 @@ export default function Migration() {
               <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Backup File (.tar.gz)</label>
               <input ref={cpFileRef} type="file" accept=".tar.gz,.tgz"
                 onChange={e => setCpFile(e.target.files?.[0] || null)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded file:border-0 file:bg-blue-600 file:px-3 file:py-1 file:text-sm file:text-white" />
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded file:border-0 file:bg-primary file:px-3 file:py-1 file:text-sm file:text-primary-foreground" />
             </div>
 
             <label className="flex items-center gap-2 text-sm text-card-foreground cursor-pointer">
@@ -158,7 +158,7 @@ export default function Migration() {
                 if (cpFileRef.current) cpFileRef.current.value = '';
               } catch (e) { setError((e as Error).message); }
               finally { setCpImporting(false); }
-            }} className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            }} className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
               {cpImporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
               {cpImporting ? 'Importing...' : 'Import Backup'}
             </button>
@@ -215,7 +215,7 @@ export default function Migration() {
       {/* Running state */}
       {step === 'running' && (
         <div className="rounded-lg border border-border bg-card p-8 text-center">
-          <Loader2 size={40} className="mx-auto mb-4 animate-spin text-blue-400" />
+          <Loader2 size={40} className="mx-auto mb-4 animate-spin text-brand" />
           <h2 className="text-lg font-semibold text-foreground">Migrating...</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             Syncing files and database from {sourceHost}. This may take a while for large sites.
@@ -239,7 +239,7 @@ export default function Migration() {
                 <input id="migration-ssh-host"
                   type="text" value={sourceHost} onChange={e => setSourceHost(e.target.value)}
                   placeholder="root@192.168.1.100"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
               <div>
@@ -247,7 +247,7 @@ export default function Migration() {
                 <input id="migration-port"
                   type="text" value={sourcePort} onChange={e => setSourcePort(e.target.value)}
                   placeholder="22"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
             </div>
@@ -257,7 +257,7 @@ export default function Migration() {
               <input id="migration-remote-web-root"
                 type="text" value={sourcePath} onChange={e => setSourcePath(e.target.value)}
                 placeholder="/var/www/example.com/public_html"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
               />
             </div>
 
@@ -267,7 +267,7 @@ export default function Migration() {
                 <button
                   onClick={() => setAuthMethod('key')}
                   className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                    authMethod === 'key' ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
+                    authMethod === 'key' ? 'bg-brand/20 text-brand border border-brand/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
                   }`}
                 >
                   <Key size={14} /> SSH Key
@@ -275,7 +275,7 @@ export default function Migration() {
                 <button
                   onClick={() => setAuthMethod('password')}
                   className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                    authMethod === 'password' ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
+                    authMethod === 'password' ? 'bg-brand/20 text-brand border border-brand/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'
                   }`}
                 >
                   <Lock size={14} /> Password
@@ -286,13 +286,13 @@ export default function Migration() {
                   <input aria-label="SSH key path"
                     type="text" value={sshKey} onChange={e => setSSHKey(e.target.value)}
                     placeholder="/root/.ssh/id_rsa"
-                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                   />
                 ) : (
                   <input aria-label="SSH password"
                     type="password" value={sshPass} onChange={e => setSSHPass(e.target.value)}
                     placeholder="SSH password"
-                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                   />
                 )}
               </div>
@@ -310,7 +310,7 @@ export default function Migration() {
               <label htmlFor="migration-domain" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain</label>
               <select id="migration-domain"
                 value={domain} onChange={e => setDomain(e.target.value)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
               >
                 <option value="">Select existing domain...</option>
                 {domains.map(d => (
@@ -325,7 +325,7 @@ export default function Migration() {
                 <input aria-label="New domain"
                   type="text" value={newDomain} onChange={e => setNewDomain(e.target.value)}
                   placeholder="example.com"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
             )}
@@ -345,7 +345,7 @@ export default function Migration() {
                 <input id="migration-db-name"
                   type="text" value={dbName} onChange={e => setDBName(e.target.value)}
                   placeholder="wp_database"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
               <div>
@@ -353,7 +353,7 @@ export default function Migration() {
                 <input id="migration-db-host"
                   type="text" value={dbHost} onChange={e => setDBHost(e.target.value)}
                   placeholder="localhost"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
               <div>
@@ -361,7 +361,7 @@ export default function Migration() {
                 <input id="migration-db-user"
                   type="text" value={dbUser} onChange={e => setDBUser(e.target.value)}
                   placeholder="root"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
               <div>
@@ -369,7 +369,7 @@ export default function Migration() {
                 <input id="migration-db-password"
                   type="password" value={dbPass} onChange={e => setDBPass(e.target.value)}
                   placeholder="password"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand"
                 />
               </div>
             </div>
@@ -379,7 +379,7 @@ export default function Migration() {
           <button
             onClick={handleMigrate}
             disabled={!sourceHost || !sourcePath || !targetDomain}
-            className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             <ArrowDownToLine size={14} />
             Start Migration

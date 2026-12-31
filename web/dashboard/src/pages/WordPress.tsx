@@ -235,7 +235,7 @@ export default function WordPress() {
       <div className="flex border-b border-border">
         {(['sites', 'install'] as Tab[]).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${tab === t ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${tab === t ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t === 'sites' ? `Sites (${sites.length})` : 'Install New'}
           </button>
         ))}
@@ -309,7 +309,7 @@ export default function WordPress() {
                   }
                 }}>
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400 font-bold text-sm">WP</div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand/10 text-brand font-bold text-sm">WP</div>
                   <div>
                     <p className="text-sm font-medium text-foreground">{site.domain}</p>
                     <p className="text-xs text-muted-foreground">WordPress {site.version} &middot; DB: {site.db_name}</p>
@@ -333,7 +333,7 @@ export default function WordPress() {
                     {(['overview', 'security', 'users', 'optimize'] as const).map(t => (
                       <button key={t} onClick={() => { if (t !== siteTab) setActionResult(''); setSiteTab(t); }}
                         className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-medium transition border-b-2 ${siteTab === t
-                          ? 'border-blue-500 text-blue-400' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                          ? 'border-brand text-brand' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                         {t === 'overview' && 'Overview'}
                         {t === 'security' && <span className="flex items-center gap-1"><Shield size={14} /> Security</span>}
                         {t === 'users' && <span className="flex items-center gap-1"><Users size={14} /> Users</span>}
@@ -363,7 +363,7 @@ export default function WordPress() {
                     {/* Quick actions */}
                     <div className="flex flex-wrap gap-2">
                       <a href={site.admin_url} target="_blank" rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
+                        className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover">
                         WP Admin <ExternalLink size={14} />
                       </a>
                       <button onClick={() => doAction('core-' + site.domain, () => wpUpdateCore(site.domain))}
@@ -454,7 +454,7 @@ export default function WordPress() {
                               <div className="flex items-center gap-1">
                                 {p.update && p.update !== 'none' && (
                                   <button onClick={() => doAction(`update-${p.name}`, () => wpPluginAction(site.domain, 'update', p.name))}
-                                    disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>
+                                    disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50">Update</button>
                                 )}
                                 {p.status === 'active' ? (
                                   <button onClick={() => doAction(`deactivate-${p.name}`, () => wpPluginAction(site.domain, 'deactivate', p.name))}
@@ -476,7 +476,7 @@ export default function WordPress() {
                         <h3 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1"><Palette size={14} /> Themes ({site.themes.length})</h3>
                         <div className="flex flex-wrap gap-2">
                           {site.themes.map(t => (
-                            <div key={t.name} className={`rounded px-3 py-1.5 text-xs ${t.status === 'active' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'bg-background text-muted-foreground'}`}>
+                            <div key={t.name} className={`rounded px-3 py-1.5 text-xs ${t.status === 'active' ? 'bg-brand/10 text-brand border border-brand/30' : 'bg-background text-muted-foreground'}`}>
                               {t.name} v{t.version}
                               {t.update && t.update !== 'none' && <span className="ml-1 text-amber-400">({t.update})</span>}
                             </div>
@@ -519,7 +519,7 @@ export default function WordPress() {
                                   setSecurity(s);
                                 })}
                                 disabled={!!actionLoading}
-                                className={`relative h-6 w-11 shrink-0 rounded-full transition ${item.on ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
+                                className={`relative h-6 w-11 shrink-0 rounded-full transition ${item.on ? 'bg-primary' : 'bg-muted-foreground/50'}`}>
                                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${item.on ? 'left-[22px]' : 'left-0.5'}`} />
                               </button>
                             </div>
@@ -553,7 +553,7 @@ export default function WordPress() {
                             setSecurity(s);
                           })}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                          className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                           {actionLoading === 'harden-all' ? <RefreshCw size={14} className="animate-spin" /> : <Lock size={14} />}
                           Harden All
                         </button>
@@ -583,7 +583,7 @@ export default function WordPress() {
                           {siteUsers.map(u => (
                             <div key={u.id} className="flex items-center justify-between rounded bg-background px-4 py-3">
                               <div className="flex items-center gap-3">
-                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 text-blue-400 text-xs font-bold">
+                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 text-brand text-xs font-bold">
                                   {u.login[0]?.toUpperCase()}
                                 </div>
                                 <div>
@@ -607,12 +607,12 @@ export default function WordPress() {
                           ))}
                           {/* Password change form */}
                           {showPasswordForm && (
-                            <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 mt-2">
-                              <p className="text-xs text-blue-400 mb-2">Change password for <span className="font-bold">{showPasswordForm}</span></p>
+                            <div className="rounded-lg border border-brand/30 bg-brand/5 p-4 mt-2">
+                              <p className="text-xs text-brand mb-2">Change password for <span className="font-bold">{showPasswordForm}</span></p>
                               <div className="flex gap-2">
                                 <input aria-label={`New password for ${showPasswordForm}`} type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
                                   placeholder="New password (min 8 chars)"
-                                  className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500" />
+                                  className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand" />
                                 <button
                                   onClick={async () => {
                                     if (newPassword.length < 8) { setError('Password must be at least 8 characters'); return; }
@@ -629,7 +629,7 @@ export default function WordPress() {
                                     });
                                   }}
                                   disabled={!!actionLoading || newPassword.length < 8}
-                                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                                  className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                                   {actionLoading === 'pw-change' ? <RefreshCw size={14} className="animate-spin" /> : 'Save'}
                                 </button>
                               </div>
@@ -658,7 +658,7 @@ export default function WordPress() {
                             setActionResult(res.output || 'Optimization complete');
                           })}
                           disabled={!!actionLoading}
-                          className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                          className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                           {actionLoading === 'optimize-db' ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
                           Optimize Database
                         </button>
@@ -741,7 +741,7 @@ export default function WordPress() {
                 <div>
                   <label htmlFor="word-press-domain" className="mb-1.5 block text-xs text-muted-foreground">Domain</label>
                   <select id="word-press-domain" value={installDomain} onChange={e => setSelectedDomain(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
+                    className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand">
                     {installableDomains.map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
                   </select>
                 </div>
@@ -749,7 +749,7 @@ export default function WordPress() {
                   <label htmlFor="word-press-database-host" className="mb-1.5 block text-xs text-muted-foreground">Database Host</label>
                   {dockerDBs.length > 0 ? (
                     <select id="word-press-database-host" value={installDbHost} onChange={e => setDbHost(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
+                      className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand">
                       {mysqlOk && <option value="localhost">localhost (Native MariaDB/MySQL)</option>}
                       {dockerDBs.filter(c => c.engine !== 'postgresql').map(c => (
                         <option key={c.name} value={`127.0.0.1:${c.port}`}>
@@ -759,22 +759,22 @@ export default function WordPress() {
                     </select>
                   ) : (
                     <input aria-label="Database host" value={dbHost} onChange={e => setDbHost(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500" placeholder="localhost" />
+                      className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand" placeholder="localhost" />
                   )}
                 </div>
               </div>
               <button onClick={handleInstall} disabled={installing || !installDomain}
-                className="mt-4 flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                className="mt-4 flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 {installing ? <><RefreshCw size={14} className="animate-spin" /> Installing...</> : <><Zap size={14} /> Install WordPress</>}
               </button>
             </div>
           )}
 
           {status && status.status === 'running' && (
-            <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-5">
-              <p className="text-sm text-blue-400 mb-2">Installing WordPress on {status.domain}...</p>
+            <div className="rounded-lg border border-brand/30 bg-brand/5 p-5">
+              <p className="text-sm text-brand mb-2">Installing WordPress on {status.domain}...</p>
               <div className="h-1.5 w-full bg-accent rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 rounded-full animate-pulse" style={{ width: '60%' }} />
+                <div className="h-full bg-primary rounded-full animate-pulse" style={{ width: '60%' }} />
               </div>
             </div>
           )}
@@ -797,7 +797,7 @@ export default function WordPress() {
                   ))}
               </div>
               <a href={status.admin_url} target="_blank" rel="noopener noreferrer"
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
                 Open WordPress Setup <ExternalLink size={14} />
               </a>
             </div>

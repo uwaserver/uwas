@@ -421,7 +421,7 @@ export default function DomainDetail() {
       <div className="mx-auto max-w-md rounded-lg border border-red-500/30 bg-red-500/5 p-6 text-center">
         <p className="text-sm font-medium text-red-400">Failed to load {host}</p>
         <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
-        <button onClick={load} className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700">Retry</button>
+        <button onClick={load} className="mt-4 rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-hover">Retry</button>
       </div>
     </div>
   );
@@ -480,7 +480,7 @@ export default function DomainDetail() {
               WP Admin
             </a>
           )}
-          <a href={siteUrl} title={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+          <a href={siteUrl} title={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
             <ExternalLink size={14} /> Visit Site
           </a>
         </div>
@@ -504,7 +504,7 @@ export default function DomainDetail() {
         {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-medium transition border-b-2 ${tab === t.id
-              ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+              ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t.icon} {t.label}
           </button>
         ))}
@@ -570,7 +570,7 @@ export default function DomainDetail() {
       {tab === 'settings' && (
         <div className="rounded-lg border border-border bg-card p-5">
           <p className="text-sm text-muted-foreground mb-3">
-            Edit domain settings in the <Link to="/domains" className="text-blue-400 hover:underline">Domains</Link> page or use the <Link to="/config-editor" className="text-blue-400 hover:underline">Config Editor</Link>.
+            Edit domain settings in the <Link to="/domains" className="text-brand hover:underline">Domains</Link> page or use the <Link to="/config-editor" className="text-brand hover:underline">Config Editor</Link>.
           </p>
           <div className={`mb-3 flex items-center justify-between rounded bg-background px-4 py-3 ${(detail.ssl?.mode ?? 'off') === 'off' ? 'opacity-70' : ''}`}>
             <div>
@@ -580,8 +580,10 @@ export default function DomainDetail() {
             <button
               onClick={() => setForceSSL(!(detail.ssl?.force_ssl ?? false))}
               disabled={saving || (detail.ssl?.mode ?? 'off') === 'off'}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
-              aria-pressed={detail.ssl?.force_ssl && detail.ssl?.mode !== 'off'}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-primary' : 'bg-muted-foreground/50'}`}
+              role="switch"
+              aria-checked={!!detail.ssl?.force_ssl && detail.ssl?.mode !== 'off'}
+              aria-label="Force HTTPS"
               title={(detail.ssl?.mode ?? 'off') === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
             >
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'left-[22px]' : 'left-0.5'}`} />
@@ -596,8 +598,10 @@ export default function DomainDetail() {
               <button
                 onClick={() => setCloudflareOriginOnly(!cloudflareOnly)}
                 disabled={saving}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
-                aria-pressed={cloudflareOnly}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-primary' : 'bg-muted-foreground/50'}`}
+                role="switch"
+                aria-checked={cloudflareOnly}
+                aria-label="Require Cloudflare origin IPs"
                 title="Require Cloudflare origin IPs"
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${cloudflareOnly ? 'left-[22px]' : 'left-0.5'}`} />
@@ -620,7 +624,7 @@ export default function DomainDetail() {
                     onClick={() => setCanonicalHost(item.value)}
                     disabled={saving}
                     className={`rounded-md border px-3 py-2 text-left text-xs transition disabled:opacity-60 ${
-                      (detail.canonical_host ?? 'apex') === item.value ? 'border-blue-500/50 bg-blue-500/10 text-blue-400 ring-1 ring-blue-500/30' : 'border-border bg-card text-card-foreground hover:border-foreground/20'
+                      (detail.canonical_host ?? 'apex') === item.value ? 'border-brand/50 bg-brand/10 text-brand ring-1 ring-brand/30' : 'border-border bg-card text-card-foreground hover:border-foreground/20'
                     }`}
                   >
                     <span className="font-mono">{item.label}</span>
@@ -677,7 +681,7 @@ export default function DomainDetail() {
                 <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
               </div>
               <button role="switch" aria-checked={wafEnabled} aria-label="WAF" onClick={() => setWafEnabled(!wafEnabled)}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -688,7 +692,7 @@ export default function DomainDetail() {
                 <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
               </div>
               <button role="switch" aria-checked={hotlinkEnabled} aria-label="Hotlink protection" onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -703,7 +707,7 @@ export default function DomainDetail() {
               </div>
               <button role="switch" aria-checked={basicAuthEnabled} aria-label="Basic auth"
                 onClick={() => setBasicAuthEnabled(!basicAuthEnabled)}
-                className={`relative h-6 w-11 shrink-0 rounded-full transition ${basicAuthEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition ${basicAuthEnabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${basicAuthEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
@@ -778,7 +782,7 @@ export default function DomainDetail() {
                         setNewBasicAuthUser('');
                         setNewBasicAuthPass('');
                       }}
-                      className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"
+                      className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"
                     >
                       <Plus size={14} />
                     </button>
@@ -838,7 +842,7 @@ export default function DomainDetail() {
               <input aria-label="Path to block" value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env" onKeyDown={e => { if (e.key === 'Enter' && newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
-                className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
+                className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /></button>
             </div>
           </div>
 
@@ -856,7 +860,7 @@ export default function DomainDetail() {
               <input aria-label="Address to block" value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8" onKeyDown={e => { if (e.key === 'Enter' && newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
                 className="flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
               <button aria-label="Add address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
-                className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
+                className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /></button>
             </div>
           </div>
 
@@ -901,7 +905,7 @@ export default function DomainDetail() {
 
           <div className="flex items-center gap-3">
             <button onClick={saveSecurity} disabled={saving}
-              className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
               {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />} Save Security Settings
             </button>
             {securityDirty && <span className="text-xs font-medium text-amber-400">Unsaved changes</span>}
@@ -922,7 +926,7 @@ export default function DomainDetail() {
 
           {/* WP quick actions */}
           <div className="flex flex-wrap gap-2">
-            <a href={wpSite.admin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">WP Admin <ExternalLink size={14} /></a>
+            <a href={wpSite.admin_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover">WP Admin <ExternalLink size={14} /></a>
             <button onClick={() => doAction('Update Core', () => wpUpdateCore(host))} disabled={!!actionLoading} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent disabled:opacity-50">
               {actionLoading === 'Update Core' ? <RefreshCw size={14} className="animate-spin" /> : null} Update Core
             </button>
@@ -960,7 +964,7 @@ export default function DomainDetail() {
                   await wpHarden(host, { disable_xmlrpc: true, disable_file_edit: true, force_ssl_admin: true, block_dir_listing: true });
                   setWpSecurity(await wpSecurityStatus(host));
                 })} disabled={!!actionLoading}
-                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                className="flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 <Lock size={14} /> Harden All
               </button>
             </div>
@@ -980,7 +984,7 @@ export default function DomainDetail() {
                       {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">{p.update}</span>}
                     </div>
                     <div className="flex gap-1">
-                      {p.update && p.update !== 'none' && <button onClick={() => doAction(`Update ${p.name}`, () => wpPluginAction(host, 'update', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-blue-400 hover:bg-blue-500/10 disabled:opacity-50">Update</button>}
+                      {p.update && p.update !== 'none' && <button onClick={() => doAction(`Update ${p.name}`, () => wpPluginAction(host, 'update', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50">Update</button>}
                       {p.status === 'active'
                         ? <button onClick={() => doAction(`Deactivate ${p.name}`, () => wpPluginAction(host, 'deactivate', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
                         : <button onClick={() => doAction(`Activate ${p.name}`, () => wpPluginAction(host, 'activate', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
@@ -1018,7 +1022,7 @@ export default function DomainDetail() {
                         <input aria-label={`New password for ${u.login}`} type="password" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password (min 8)"
                           className="flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none" />
                         <button onClick={() => doAction('Change password', async () => { await wpChangePassword(host, u.login, newPw); setPwUser(''); setNewPw(''); })}
-                          disabled={!!actionLoading || newPw.length < 8} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white disabled:opacity-50">Save</button>
+                          disabled={!!actionLoading || newPw.length < 8} className="rounded bg-primary px-3 py-1.5 text-xs text-primary-foreground disabled:opacity-50">Save</button>
                       </div>
                     )}
                   </div>
@@ -1104,7 +1108,7 @@ export default function DomainDetail() {
           <HardDrive size={32} className="mx-auto mb-3 text-muted-foreground opacity-30" />
           <p className="text-sm text-card-foreground mb-1">File Manager</p>
           <p className="text-xs text-muted-foreground mb-3">Disk: {diskUsage?.human ?? '—'} &middot; Root: {detail.root}</p>
-          <Link to="/file-manager" className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+          <Link to="/file-manager" className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
             <FileText size={14} /> Open File Manager
           </Link>
         </div>
@@ -1228,7 +1232,7 @@ function RoutesEditor({ detail, onSave, saving }: {
             <h3 className="text-sm font-semibold text-card-foreground">Sub-Path Routes</h3>
             <p className="text-xs text-muted-foreground mt-0.5">First match wins. Unmatched paths go to default handler.</p>
           </div>
-          <button onClick={addRoute} className="flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
+          <button onClick={addRoute} className="flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover">
             <Plus size={14} /> Add Route
           </button>
         </div>
@@ -1272,7 +1276,7 @@ function RoutesEditor({ detail, onSave, saving }: {
                     Status:
                     {[301, 302, 307, 308].map(c => (
                       <button key={c} type="button" onClick={() => updateRoute(i, { redirectCode: c })}
-                        className={`rounded px-1.5 py-0.5 ${r.redirectCode === c ? 'bg-blue-500/20 text-blue-400' : 'text-muted-foreground hover:text-foreground'}`}>
+                        className={`rounded px-1.5 py-0.5 ${r.redirectCode === c ? 'bg-brand/20 text-brand' : 'text-muted-foreground hover:text-foreground'}`}>
                         {c}
                       </button>
                     ))}
@@ -1317,7 +1321,7 @@ function RoutesEditor({ detail, onSave, saving }: {
       {/* Save */}
       <div className="flex justify-end">
         <button onClick={handleSave} disabled={saving}
-          className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+          className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
           {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
           Save Routes
         </button>

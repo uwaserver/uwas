@@ -298,7 +298,7 @@ export default function DBExplorer() {
             <select aria-label="Database"
               value={selectedDB}
               onChange={(e) => selectDB(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
             >
               <option value="">Select database</option>
               {databases.map((db) => (
@@ -353,7 +353,7 @@ export default function DBExplorer() {
                 role="tab"
                 aria-selected={mode === 'read'}
                 onClick={() => setMode('read')}
-                className={`border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'read' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                className={`border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'read' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 Read
               </button>
@@ -361,7 +361,7 @@ export default function DBExplorer() {
                 role="tab"
                 aria-selected={mode === 'write'}
                 onClick={() => setMode('write')}
-                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'write' ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition ${mode === 'write' ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 <PenLine size={14} className="shrink-0" /> Write
               </button>
@@ -387,7 +387,7 @@ export default function DBExplorer() {
                 }
               }}
               placeholder="Enter SQL query..."
-              className="h-32 w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-sm text-foreground outline-none focus:border-blue-500"
+              className="h-32 w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-sm text-foreground outline-none focus:border-brand"
               spellCheck={false}
             />
             <div className="flex justify-between items-center mt-3">
@@ -395,7 +395,7 @@ export default function DBExplorer() {
               <button
                 onClick={executeQuery}
                 disabled={!selectedDB || !query.trim() || loading}
-                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

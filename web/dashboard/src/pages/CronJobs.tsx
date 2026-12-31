@@ -182,7 +182,7 @@ export default function CronJobs() {
             <select id="cron-jobs-schedule"
               value={preset}
               onChange={e => setPreset(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             >
               {SCHEDULE_PRESETS.map(p => (
                 <option key={p.label} value={p.value}>{p.label}</option>
@@ -199,7 +199,7 @@ export default function CronJobs() {
                 value={customSchedule}
                 onChange={e => setCustomSchedule(e.target.value)}
                 placeholder="* * * * *"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-blue-500"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-brand"
               />
             </div>
           )}
@@ -212,7 +212,7 @@ export default function CronJobs() {
               value={command}
               onChange={e => setCommand(e.target.value)}
               placeholder="/usr/bin/php /home/user/cron.php"
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
           </div>
 
@@ -222,7 +222,7 @@ export default function CronJobs() {
             <select id="cron-jobs-domain"
               value={domain}
               onChange={e => setDomain(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             >
               <option value="">Global</option>
               {domains.map(d => (
@@ -241,13 +241,13 @@ export default function CronJobs() {
               value={comment}
               onChange={e => setComment(e.target.value)}
               placeholder="Daily backup cleanup..."
-              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
           </div>
           <button
             onClick={handleAdd}
             disabled={adding || !schedule.trim() || !command.trim()}
-            className="flex items-center justify-center gap-1.5 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             {adding ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
             {adding ? 'Adding...' : 'Add Job'}

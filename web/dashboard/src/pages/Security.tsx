@@ -183,7 +183,7 @@ export default function Security() {
       <div className="flex border-b border-border">
         {(['monitor', 'domains'] as Tab[]).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${tab === t ? 'border-blue-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${tab === t ? 'border-brand text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
             {t === 'monitor' ? 'Threat Monitor' : `Per-Domain Rules (${domains.length})`}
           </button>
         ))}
@@ -291,7 +291,7 @@ export default function Security() {
                 {/* Domain header */}
                 <button type="button" aria-expanded={expanded === d.host} className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-accent/30" onClick={() => openDomain(d.host)}>
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400"><Shield size={14} /></div>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand"><Shield size={14} /></div>
                     <div>
                       <p className="text-sm font-medium text-foreground">{d.host}</p>
                       <p className="text-xs text-muted-foreground">{d.type}</p>
@@ -330,7 +330,7 @@ export default function Security() {
                           <p className="text-xs text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
                         </div>
                         <button role="switch" aria-checked={wafEnabled} aria-label="WAF" onClick={() => setWafEnabled(!wafEnabled)}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${wafEnabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -356,7 +356,7 @@ export default function Security() {
                             <input aria-label="WAF bypass path" value={newBypassPath} onChange={e => setNewBypassPath(e.target.value)}
                               placeholder="/api/webhooks/" className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 font-mono text-sm text-foreground outline-none" />
                             <button onClick={() => { if (newBypassPath) { setWafBypassPaths([...wafBypassPaths, newBypassPath]); setNewBypassPath(''); } }}
-                              className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs text-white hover:bg-blue-500"><Plus size={14} /> Add</button>
+                              className="flex items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /> Add</button>
                           </div>
                         </div>
                       )}
@@ -368,7 +368,7 @@ export default function Security() {
                           <p className="text-xs text-muted-foreground">Block direct linking to images/files</p>
                         </div>
                         <button role="switch" aria-checked={hotlinkEnabled} aria-label="Hotlink Protection" onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-blue-600' : 'bg-muted-foreground/50'}`}>
+                          className={`relative h-6 w-11 shrink-0 rounded-full transition ${hotlinkEnabled ? 'bg-primary' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -426,7 +426,7 @@ export default function Security() {
                         <input aria-label="Path to block" value={newBlockedPath} onChange={e => setNewBlockedPath(e.target.value)} placeholder=".env, .git, wp-config.php"
                           className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                         <button aria-label="Add path" onClick={() => { if (newBlockedPath.trim()) { setBlockedPaths([...blockedPaths, newBlockedPath.trim()]); setNewBlockedPath(''); } }}
-                          className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
+                          className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /></button>
                       </div>
                     </div>
 
@@ -446,7 +446,7 @@ export default function Security() {
                           <input aria-label="Address to allow" value={newWhitelistIP} onChange={e => setNewWhitelistIP(e.target.value)} placeholder="192.168.1.0/24"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add whitelist address" onClick={() => { if (newWhitelistIP.trim()) { setIpWhitelist([...ipWhitelist, newWhitelistIP.trim()]); setNewWhitelistIP(''); } }}
-                            className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
+                            className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /></button>
                         </div>
                       </div>
 
@@ -465,14 +465,14 @@ export default function Security() {
                           <input aria-label="Address to block" value={newBlacklistIP} onChange={e => setNewBlacklistIP(e.target.value)} placeholder="10.0.0.0/8"
                             className="min-w-0 flex-1 rounded border border-border bg-card px-2 py-1.5 text-sm text-foreground outline-none font-mono" />
                           <button aria-label="Add blacklist address" onClick={() => { if (newBlacklistIP.trim()) { setIpBlacklist([...ipBlacklist, newBlacklistIP.trim()]); setNewBlacklistIP(''); } }}
-                            className="rounded-md bg-blue-600 px-2 py-1.5 text-xs text-white hover:bg-blue-700"><Plus size={14} /></button>
+                            className="rounded-md bg-primary px-2 py-1.5 text-xs text-primary-foreground hover:bg-primary-hover"><Plus size={14} /></button>
                         </div>
                       </div>
                     </div>
 
                     {/* Save button */}
                     <button onClick={() => saveSecurity(d.host)} disabled={saving}
-                      className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                      className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                       {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
                       Save Security Settings
                     </button>

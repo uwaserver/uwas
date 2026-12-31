@@ -122,7 +122,7 @@ export default function Updates() {
           <button
             onClick={handleCheck}
             disabled={checking}
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             {checking ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -140,16 +140,16 @@ export default function Updates() {
           {/* Update status + action */}
           <div className={`rounded-lg border p-5 ${
             info.update_available
-              ? 'border-blue-500/30 bg-blue-500/5'
+              ? 'border-brand/30 bg-brand/5'
               : 'border-emerald-500/30 bg-emerald-500/5'
           }`}>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 {info.update_available ? (
                   <>
-                    <Download size={24} className="text-blue-400" />
+                    <Download size={24} className="text-brand" />
                     <div>
-                      <p className="text-sm font-semibold text-blue-400">Update Available</p>
+                      <p className="text-sm font-semibold text-brand">Update Available</p>
                       <p className="text-xs text-muted-foreground">
                         {info.current_version} <ArrowRight size={14} className="inline" /> {info.latest_version}
                       </p>
@@ -180,7 +180,7 @@ export default function Updates() {
                   <button
                     onClick={handleUpdate}
                     disabled={updating}
-                    className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                   >
                     {updating ? (
                       <RefreshCw size={14} className="animate-spin" />
@@ -197,7 +197,7 @@ export default function Updates() {
                 so the "downloading" message rendered next to the button
                 instead of below the row. Pulled out as a sibling. */}
             {updating && (
-              <div className="mt-3 flex items-center gap-2 rounded-md bg-blue-500/10 px-4 py-3 text-sm text-blue-400">
+              <div className="mt-3 flex items-center gap-2 rounded-md bg-brand/10 px-4 py-3 text-sm text-brand">
                 <RefreshCw size={14} className="animate-spin" />
                 Downloading and replacing binary. Server will restart automatically. This may take a minute.
               </div>
@@ -241,7 +241,7 @@ export default function Updates() {
                     href={info.release_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-xs text-blue-400 hover:underline"
+                    className="flex items-center gap-1 text-xs text-brand hover:underline"
                   >
                     View on GitHub <ExternalLink size={14} />
                   </a>

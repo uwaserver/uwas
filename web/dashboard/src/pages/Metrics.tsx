@@ -149,7 +149,7 @@ export default function Metrics() {
               onChange={e => setFilter(e.target.value)}
               aria-label="Filter metrics"
               placeholder="Filter by name or description…"
-              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-8 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-8 text-sm text-foreground outline-none focus:border-brand"
             />
             {filter && (
               <button

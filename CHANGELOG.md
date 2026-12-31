@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard: the brand colour from the settings (White-Label Branding, Primary Color) now colours buttons, switches, links, tabs, selected items and the frame of the active field on every page; before, it reached only the menu. Shades are chosen so that text stays readable with any colour, in both themes. A new colour shows as soon as it is saved, and the panel starts with it on the next visit.
+
+### Fixed
+
+- Dashboard: the Force HTTPS and Cloudflare-only switches of a domain and the debug log switch tell screen readers whether they are on.
+
 ## [0.11.53] - 2026-12-31
 
 ### Added

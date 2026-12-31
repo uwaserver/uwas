@@ -632,9 +632,9 @@ export default function PHP() {
         <div className="rounded-lg border border-border bg-card p-4 text-xs">
           {taskActive && (
             <>
-              <p className="mb-1 text-blue-400">{jobAction === 'update' ? 'Updating' : 'Uninstalling'} PHP {installJob.version}... This may take a minute.</p>
+              <p className="mb-1 text-brand">{jobAction === 'update' ? 'Updating' : 'Uninstalling'} PHP {installJob.version}... This may take a minute.</p>
               <div className="h-1 w-full overflow-hidden rounded-full bg-accent">
-                <div className="h-full animate-pulse rounded-full bg-blue-500" style={{ width: '60%' }} />
+                <div className="h-full animate-pulse rounded-full bg-primary" style={{ width: '60%' }} />
               </div>
             </>
           )}
@@ -667,7 +667,7 @@ export default function PHP() {
             <p className="mt-1 text-xs text-muted-foreground">Install PHP directly from here — pick a version below.</p>
             <button
               onClick={() => { setShowInstall(true); fetchPHPInstallInfo('8.4').then(setInstallInfo).catch(() => {}); }}
-              className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
             >
               Install PHP
             </button>
@@ -813,7 +813,7 @@ export default function PHP() {
                   onClick={() => { setInstallVer(v); fetchPHPInstallInfo(v).then(setInstallInfo).catch(() => {}); }}
                   className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
                     installVer === v
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-primary text-primary-foreground'
                       : 'bg-accent text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -834,7 +834,7 @@ export default function PHP() {
                 }
               }}
               disabled={taskActive}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
               {taskActive ? (
                 <><RefreshCw size={14} className="animate-spin" /> Installing...</>
@@ -847,9 +847,9 @@ export default function PHP() {
           {/* Progress / result */}
           {installJob && taskActive && (
             <div className="rounded-md bg-background p-3 text-xs">
-              <p className="text-blue-400 mb-1">Installing PHP {installJob.version}... This may take a minute.</p>
+              <p className="text-brand mb-1">Installing PHP {installJob.version}... This may take a minute.</p>
               <div className="h-1 w-full bg-accent rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 rounded-full animate-pulse" style={{ width: '60%' }} />
+                <div className="h-full bg-primary rounded-full animate-pulse" style={{ width: '60%' }} />
               </div>
             </div>
           )}
@@ -912,7 +912,7 @@ export default function PHP() {
             <button
               onClick={openAssignModal}
               disabled={availableDomains.length === 0 || installs.length === 0}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Plus size={14} /> Assign PHP to Domain
             </button>
@@ -995,7 +995,7 @@ export default function PHP() {
                   id="assign-domain"
                   value={assignDomain}
                   onChange={e => setAssignDomain(e.target.value)}
-                  className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand"
                 >
                   {availableDomains.length === 0 && (
                     <option value="">No PHP domains available</option>
@@ -1016,7 +1016,7 @@ export default function PHP() {
                   id="assign-version"
                   value={assignVersion}
                   onChange={e => setAssignVersion(e.target.value)}
-                  className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand"
                 >
                   {phpVersionOptions(installs).map(o => (
                     <option key={o.version} value={o.version}>{o.label}</option>
@@ -1038,7 +1038,7 @@ export default function PHP() {
                 <button
                   onClick={() => void handleAssign()}
                   disabled={assigning || !assignDomain || !assignVersion}
-                  className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                 >
                   {assigning ? 'Assigning...' : 'Assign'}
                 </button>
@@ -1242,7 +1242,7 @@ function InstanceRow({
                         type="text"
                         value={row.configEdits[key] ?? ''}
                         onChange={e => onConfigEdit(key, e.target.value)}
-                        className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                        className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-brand focus:ring-1 focus:ring-brand"
                       />
                     </div>
                   ))}
@@ -1253,7 +1253,7 @@ function InstanceRow({
                   <button
                     onClick={onSaveConfig}
                     disabled={!row.configDirty || row.configSaving}
-                    className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {row.configSaving ? 'Saving...' : 'Save'}
                   </button>

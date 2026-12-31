@@ -104,7 +104,7 @@ export default function QuickSearch({ features, onClose, onNavigate }: {
                 onMouseMove={() => setIndex(i)}
                 onClick={() => go(i)}
                 className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-sm lg:min-h-9 ${
-                  i === active ? 'bg-primary/20 text-foreground' : 'text-sidebar-foreground'
+                  i === active ? 'bg-brand/20 text-foreground' : 'text-sidebar-foreground'
                 }`}
               >
                 <Icon size={16} className="shrink-0" />

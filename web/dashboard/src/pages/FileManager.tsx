@@ -464,7 +464,7 @@ export default function FileManager() {
               setEditDirty(false);
               setSaveState('idle');
             }}
-            className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
           >
             {domainWorkspaces.length > 0 && (
               <optgroup label="Domains">
@@ -533,7 +533,7 @@ export default function FileManager() {
               }}
               placeholder="Filter files"
               aria-label="Filter files"
-              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-3 text-sm text-foreground outline-none focus:border-blue-500"
+              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-3 text-sm text-foreground outline-none focus:border-brand"
             />
           </div>
           {currentPath !== '.' && (
@@ -550,7 +550,7 @@ export default function FileManager() {
           >
             <Plus size={16} /> New Folder
           </button>
-          <label className="relative flex cursor-pointer items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background hover:bg-blue-700">
+          <label className="relative flex cursor-pointer items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background hover:bg-primary-hover">
             <Upload size={16} />
             {uploading ? 'Uploading...' : 'Upload'}
             <input type="file" className="sr-only" onChange={handleUpload} disabled={uploading} />
@@ -569,13 +569,13 @@ export default function FileManager() {
             value={newFolderName}
             onChange={e => setNewFolderName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleCreateDir()}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+            className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
             autoFocus
           />
           <button
             onClick={handleCreateDir}
             disabled={creatingDir || !newFolderName.trim()}
-            className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             {creatingDir ? 'Creating...' : 'Create'}
           </button>
@@ -608,7 +608,7 @@ export default function FileManager() {
                 disabled={saving || !editDirty}
                 title="Save file"
                 aria-label="Save file"
-                className="flex min-w-20 items-center justify-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="flex min-w-20 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
               >
                 {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
                 {saving ? 'Saving' : 'Save'}
@@ -640,7 +640,7 @@ export default function FileManager() {
               setEditDirty(true);
               setSaveState('idle');
             }}
-            className="h-[60vh] w-full resize-y bg-background p-4 font-mono text-sm leading-6 text-foreground outline-none focus:ring-1 focus:ring-blue-500/40"
+            className="h-[60vh] w-full resize-y bg-background p-4 font-mono text-sm leading-6 text-foreground outline-none focus:ring-1 focus:ring-brand/40"
             spellCheck={false}
           />
         </div>
@@ -679,10 +679,10 @@ export default function FileManager() {
                   <td className="px-4 py-3">
                     <button
                       onClick={() => handleOpenFile(entry)}
-                      className="flex items-center gap-2 text-left text-foreground hover:text-blue-400"
+                      className="flex items-center gap-2 text-left text-foreground hover:text-brand"
                     >
                       {entry.is_dir ? (
-                        <Folder size={16} className="shrink-0 text-blue-400" />
+                        <Folder size={16} className="shrink-0 text-brand" />
                       ) : (
                         <File size={16} className="shrink-0 text-muted-foreground" />
                       )}

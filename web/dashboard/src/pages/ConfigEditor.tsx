@@ -188,7 +188,7 @@ export default function ConfigEditor() {
                 onClick={() => handleSelectFile(f.id)}
                 className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors ${
                   activeFile === f.id
-                    ? 'bg-blue-600/20 text-blue-400'
+                    ? 'bg-brand/20 text-brand'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
               >
@@ -234,7 +234,7 @@ export default function ConfigEditor() {
               <button
                 onClick={handleSave}
                 disabled={saving || !isDirty || !!validationError || loadFailed}
-                className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Save size={16} /> {saving ? 'Saving...' : 'Save'}
               </button>

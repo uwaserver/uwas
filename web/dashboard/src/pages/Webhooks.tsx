@@ -112,7 +112,7 @@ export default function Webhooks() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!showForm && (
-            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
               <Plus size={16} /> Add Webhook
             </button>
           )}
@@ -136,12 +136,12 @@ export default function Webhooks() {
               <div>
                 <label htmlFor="webhook-url" className="mb-1.5 block text-xs font-medium text-muted-foreground">URL</label>
                 <input id="webhook-url" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/webhook"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand" />
               </div>
               <div>
                 <label htmlFor="webhook-secret" className="mb-1.5 block text-xs font-medium text-muted-foreground">Secret (HMAC-SHA256)</label>
                 <input id="webhook-secret" type="text" value={secret} onChange={e => setSecret(e.target.value)} placeholder="Optional signing secret"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand" />
               </div>
             </div>
             <div>
@@ -149,7 +149,7 @@ export default function Webhooks() {
               <div role="group" aria-labelledby="webhook-events" className="flex flex-wrap gap-2">
                 {EVENT_TYPES.map(ev => (
                   <button key={ev} onClick={() => toggleEvent(ev)} aria-pressed={events.includes(ev)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${events.includes(ev) ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'}`}>
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${events.includes(ev) ? 'bg-brand/20 text-brand border border-brand/30' : 'bg-muted text-muted-foreground border border-border hover:text-foreground'}`}>
                     {ev}
                   </button>
                 ))}
@@ -157,7 +157,7 @@ export default function Webhooks() {
             </div>
             <div className="flex gap-2">
               <button onClick={handleCreate} disabled={adding || !url}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 {adding ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />} Create
               </button>
               <button onClick={() => { setShowForm(false); setUrl(''); setSecret(''); setEvents([]); }}

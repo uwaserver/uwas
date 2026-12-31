@@ -107,7 +107,7 @@ export default function EmailGuide() {
           <Mail size={32} className="mx-auto mb-3 text-muted-foreground" />
           <p className="text-sm font-medium text-card-foreground">No domains yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Add a domain on the <RouterLink to="/domains" className="text-blue-400 hover:underline">Domains page</RouterLink> to generate the DNS records you need for email.
+            Add a domain on the <RouterLink to="/domains" className="text-brand hover:underline">Domains page</RouterLink> to generate the DNS records you need for email.
           </p>
         </div>
       ) : (
@@ -118,7 +118,7 @@ export default function EmailGuide() {
               id="email-domain"
               value={selectedDomain}
               onChange={e => setSelectedDomain(e.target.value)}
-              className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
+              className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
             >
               {domains.map(d => <option key={d.host} value={d.host}>{d.host}</option>)}
             </select>
@@ -199,11 +199,11 @@ export default function EmailGuide() {
       {/* Testing link */}
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
         Test your email config:
-        <a href="https://mxtoolbox.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
+        <a href="https://mxtoolbox.com" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline flex items-center gap-0.5">
           MXToolbox <ExternalLink size={14} />
         </a>
         <span className="mx-1">|</span>
-        <a href="https://mail-tester.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline flex items-center gap-0.5">
+        <a href="https://mail-tester.com" target="_blank" rel="noopener noreferrer" className="text-brand hover:underline flex items-center gap-0.5">
           Mail-tester <ExternalLink size={14} />
         </a>
       </div>

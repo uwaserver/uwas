@@ -171,7 +171,7 @@ export default function AdminUsers() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!showForm && (
-            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
               <UserPlus size={16} /> Add User
             </button>
           )}
@@ -242,17 +242,17 @@ export default function AdminUsers() {
               <div>
                 <label htmlFor="new-user-username" className="mb-1.5 block text-xs font-medium text-muted-foreground">Username</label>
                 <input id="new-user-username" type="text" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand" />
               </div>
               <div>
                 <label htmlFor="new-user-password" className="mb-1.5 block text-xs font-medium text-muted-foreground">Password</label>
                 <input id="new-user-password" type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand" />
               </div>
               <div>
                 <label htmlFor="new-user-role" className="mb-1.5 block text-xs font-medium text-muted-foreground">Role</label>
                 <select id="new-user-role" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-blue-500">
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand">
                   <option value="admin">Admin</option>
                   <option value="reseller">Reseller</option>
                   <option value="user">User</option>
@@ -271,20 +271,20 @@ export default function AdminUsers() {
               <div>
                 <label htmlFor="new-user-email" className="mb-1.5 block text-xs font-medium text-muted-foreground">Email</label>
                 <input id="new-user-email" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Optional"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand" />
               </div>
             </div>
             {form.role !== 'admin' && (
               <div>
                 <label htmlFor="new-user-domains" className="mb-1.5 block text-xs font-medium text-muted-foreground">Domains</label>
                 <input id="new-user-domains" type="text" value={form.domains} onChange={e => setForm({ ...form, domains: e.target.value })} placeholder="example.com, shop.example.com"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500" />
+                  className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand" />
                 <p className="mt-1 text-xs text-muted-foreground">{form.role === 'user' ? 'The only domains this user can see.' : 'The only domains this user can manage.'} Separate them with commas.</p>
               </div>
             )}
             <div className="flex gap-2">
               <button onClick={handleCreate} disabled={creating || !form.username || !form.password}
-                className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
                 {creating ? <RefreshCw size={14} className="animate-spin" /> : <UserPlus size={14} />} Create
               </button>
               <button onClick={() => setShowForm(false)} className="rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">Cancel</button>
@@ -359,9 +359,9 @@ export default function AdminUsers() {
                             {editing === 'domains' && (
                               <>
                                 <input type="text" aria-label={`Domains for ${u.username}`} value={domainsText} onChange={e => setDomainsText(e.target.value)} placeholder="example.com, shop.example.com"
-                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 sm:w-96" />
+                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand sm:w-96" />
                                 <button disabled={actionLoading === 'domains-' + u.username} onClick={() => handleSetDomains(u.username)}
-                                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Save</button>
+                                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Save</button>
                                 <button onClick={() => setDomainsUser(null)} title="Cancel" aria-label="Cancel" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"><X size={16} /></button>
                               </>
                             )}
@@ -369,9 +369,9 @@ export default function AdminUsers() {
                               <>
                                 <p className="w-full text-xs text-muted-foreground">This is your own account: enter your current password to replace its API key.</p>
                                 <input type="password" aria-label="Current password" value={keyPw} onChange={e => setKeyPw(e.target.value)} placeholder="Current password"
-                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 sm:w-64" />
+                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand sm:w-64" />
                                 <button disabled={!keyPw || actionLoading === 'key-' + u.username} onClick={() => runRegenKey(u.username, keyPw)}
-                                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Regenerate</button>
+                                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Regenerate</button>
                                 <button onClick={() => { setKeyUser(null); setKeyPw(''); }} title="Cancel" aria-label="Cancel" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"><X size={16} /></button>
                               </>
                             )}
@@ -379,11 +379,11 @@ export default function AdminUsers() {
                               <>
                                 <p className="w-full text-xs text-muted-foreground">New password for {u.username}. The current password is needed only for your own account.</p>
                                 <input type="password" aria-label="Current password (own account)" value={curPw} onChange={e => setCurPw(e.target.value)} placeholder="Current (own account)"
-                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 sm:w-64" />
+                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand sm:w-64" />
                                 <input type="password" aria-label="New password" value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password"
-                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-blue-500 sm:w-64" />
+                                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-brand sm:w-64" />
                                 <button disabled={!newPw || actionLoading === 'pw-' + u.username} onClick={() => handleChangePw(u.username)}
-                                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Save</button>
+                                  className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Save</button>
                                 <button onClick={() => { setPwUser(null); setNewPw(''); setCurPw(''); }} title="Cancel" aria-label="Cancel" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"><X size={16} /></button>
                               </>
                             )}

@@ -50,7 +50,7 @@ function NavRow({ item, features, onClick }: { item: NavItem; features: Features
       className={({ isActive }) =>
         `${row} relative min-h-11 lg:min-h-8 ${
           isActive
-            ? 'bg-primary/20 text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-primary'
+            ? 'bg-brand/20 text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand'
             : idle
         }`
       }
@@ -85,7 +85,7 @@ function GroupSection({ group, open, current, onToggle, features, onNavigate }: 
         <Icon size={16} className="shrink-0" />
         <span className="flex-1 text-left">{group.label}</span>
         {/* A closed group still says that the current page is inside it. */}
-        {current && !open && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+        {current && !open && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
         <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
@@ -161,7 +161,7 @@ function RailGroup({ group, current, features }: { group: NavGroup; current: boo
           }
           show();
         }}
-        className={`${railButton} ${current ? 'bg-primary/20 text-foreground' : open ? 'bg-accent/60 text-foreground' : idle}`}
+        className={`${railButton} ${current ? 'bg-brand/20 text-foreground' : open ? 'bg-accent/60 text-foreground' : idle}`}
       >
         <Icon size={18} />
       </button>
@@ -308,8 +308,7 @@ export default function Sidebar() {
             <img src={branding.logo_url} alt={name} className={collapsed ? 'max-h-8 max-w-10 object-contain' : 'h-8 max-w-28 object-contain'} />
           ) : (
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-              style={{ backgroundColor: branding.primary_color || '#2563eb' }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
             >
               {name[0]}
             </div>
@@ -360,7 +359,7 @@ export default function Sidebar() {
               end
               aria-label={dashboardItem.label}
               title={dashboardItem.label}
-              className={({ isActive }) => `${railButton} shrink-0 ${isActive ? 'bg-primary/20 text-foreground' : idle}`}
+              className={({ isActive }) => `${railButton} shrink-0 ${isActive ? 'bg-brand/20 text-foreground' : idle}`}
             >
               <dashboardItem.icon size={18} />
             </NavLink>
