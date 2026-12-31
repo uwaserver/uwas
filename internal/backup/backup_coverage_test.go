@@ -579,8 +579,11 @@ func TestScheduleBackupCallsOnBackup(t *testing.T) {
 	})
 
 	m.ScheduleBackup(50 * time.Millisecond)
-	time.Sleep(200 * time.Millisecond)
-	stopAndSettle(m)
+	waitForBackup(m, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return callbackCalled
+	})
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -599,6 +602,15 @@ func TestScheduleBackupCallsOnBackup(t *testing.T) {
 func stopAndSettle(m *BackupManager) {
 	m.Stop()
 	time.Sleep(150 * time.Millisecond)
+}
+
+// waitForBackup waits until done reports the scheduled backup, then stops the
+// scheduler. A fixed 200 ms was too short for a backup on a busy CI runner.
+func waitForBackup(m *BackupManager, done func() bool) {
+	for end := time.Now().Add(30 * time.Second); !done() && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	stopAndSettle(m)
 }
 
 func TestScheduleBackupErrorCallsOnBackup(t *testing.T) {
@@ -626,8 +638,11 @@ func TestScheduleBackupErrorCallsOnBackup(t *testing.T) {
 	})
 
 	m.ScheduleBackup(50 * time.Millisecond)
-	time.Sleep(200 * time.Millisecond)
-	stopAndSettle(m)
+	waitForBackup(m, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return gotErr != nil
+	})
 
 	mu.Lock()
 	defer mu.Unlock()

@@ -287,12 +287,15 @@ func TestScheduleBackupCron_Fires(t *testing.T) {
 	// for the actual time, which could be up to 60s. Instead, schedule a
 	// 50ms interval and verify the goroutine runs.
 	m.ScheduleBackup(50 * time.Millisecond)
-	time.Sleep(200 * time.Millisecond)
-	stopAndSettle(m)
+	waitForBackup(m, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return backupCalled
+	})
 
 	mu.Lock()
 	if !backupCalled {
-		t.Log("backup not called within timing window (test may be too fast)")
+		t.Error("the scheduled backup did not run")
 	}
 	mu.Unlock()
 }

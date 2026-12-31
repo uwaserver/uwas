@@ -1627,9 +1627,11 @@ func TestScheduleBackupGoroutineFires(t *testing.T) {
 	m.cfg.Provider = "mem"
 
 	m.ScheduleBackup(50 * time.Millisecond)
-	// Wait for at least one tick.
-	time.Sleep(200 * time.Millisecond)
-	stopAndSettle(m)
+	waitForBackup(m, func() bool {
+		mp.mu.Lock()
+		defer mp.mu.Unlock()
+		return len(mp.files) > 0
+	})
 
 	mp.mu.Lock()
 	count := len(mp.files)

@@ -639,7 +639,9 @@ func convertNginx(configs []NginxConfig) ([]config.Domain, []string) {
 			// one in "location /" leaves the other locations theirs (F73854).
 			if code, _ := parseReturnDirective(nc.Return); !isRedirectCode(code) {
 				for _, i := range nginxLocationOrder(nc.Locations) {
-					if lc, ok, _ := locationRedirectConfig(nc.Locations[i]); ok {
+					if lc, ok := proxied[i]; ok {
+						d.Locations = append(d.Locations, lc)
+					} else if lc, ok, _ := locationRedirectConfig(nc.Locations[i]); ok {
 						d.Locations = append(d.Locations, lc)
 					} else if lc, ok, _ := locationRootConfig(nc.Locations[i]); ok {
 						d.Locations = append(d.Locations, lc)
@@ -704,8 +706,12 @@ func liftRootLocation(nc NginxConfig) NginxConfig {
 // put into one pool, every request went to any of the backends (F73290).
 // dropped names the locations that could not be carried over.
 func splitProxies(nc NginxConfig) (domainType string, proxied map[int]config.LocationConfig, dropped []string) {
+	// A server return runs before location selection; its proxies are unreachable.
+	if code, _ := parseReturnDirective(nc.Return); isRedirectCode(code) {
+		return "redirect", nil, nil
+	}
 	if locs, rest, ok := pathScopedProxies(nc); ok {
-		if t := determineDomainType(rest); t == "static" || t == "php" {
+		if t := determineDomainType(rest); t == "static" || t == "php" || t == "redirect" {
 			return t, locs, nil
 		}
 	}
@@ -813,10 +819,20 @@ func nginxLocationOrder(locs []NginxLocation) []int {
 // server with its own content whose proxied locations are all plain prefix
 // paths. It returns the path-scoped proxies by location index and the server
 // with those proxy targets removed, so the domain type follows what is left
-// (static or php). ok is false for anything else (a proxied "/" or regex
-// location, a server-level proxy_pass, no root).
+// (static, php, or a redirect in location /). A root redirect supplies its
+// own fallback without a filesystem root. ok is false for a proxied "/",
+// an unsupported location target, or a server-level proxy_pass.
 func pathScopedProxies(nc NginxConfig) (locs map[int]config.LocationConfig, rest NginxConfig, ok bool) {
-	if nc.Root == "" || nc.ProxyPass != "" {
+	if nc.ProxyPass != "" {
+		return nil, nc, false
+	}
+	if nc.Root == "" && !slices.ContainsFunc(nc.Locations, func(loc NginxLocation) bool {
+		if loc.Path != "/" || (loc.Modifier != "" && loc.Modifier != "^~") {
+			return false
+		}
+		code, _ := parseReturnDirective(loc.Return)
+		return isRedirectCode(code)
+	}) {
 		return nil, nc, false
 	}
 	rest = nc
@@ -1162,7 +1178,7 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 		for _, w := range nc.Warnings {
 			warnings = append(warnings, name+": "+w)
 		}
-		_, _, dropped := splitProxies(nc)
+		domainType, _, dropped := splitProxies(nc)
 		for _, w := range dropped {
 			warnings = append(warnings, name+": "+w)
 		}
@@ -1191,7 +1207,7 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 				warnings = append(warnings, name+": "+unsupported)
 			}
 		}
-		if determineDomainType(nc) == "redirect" {
+		if domainType == "redirect" {
 			if r := buildRedirectConfig(nc); strings.Contains(r.Target, "$") {
 				warnings = append(warnings, fmt.Sprintf("%s: return %d %s uses a variable that cannot be carried over; edit redirect.target", name, r.Status, r.Target))
 			}
