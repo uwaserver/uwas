@@ -1,8 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Link as RouterLink } from 'react-router';
 import {
   Lock, Shield, RefreshCw, CheckCircle, XCircle, Clock, AlertTriangle,
-  Calendar, Eye, ChevronDown, Upload,
+  Calendar, Eye, Upload, X,
 } from 'lucide-react';
 import { fetchCerts, renewCert, uploadCert, type CertInfo } from '@/lib/api';
 import { usePolling } from '@/hooks/usePolling';
@@ -12,19 +12,19 @@ function sslModeBadge(mode: string) {
   switch (mode) {
     case 'auto':
       return (
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
+        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-card-foreground">
           Auto
         </span>
       );
     case 'manual':
       return (
-        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">
+        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-card-foreground">
           Manual
         </span>
       );
     default:
       return (
-        <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-muted-foreground">
           Off
         </span>
       );
@@ -66,23 +66,23 @@ function statusBadge(status: string) {
       );
     default:
       return (
-        <span className="flex items-center gap-1 rounded-full bg-slate-500/15 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-          <AlertTriangle size={10} /> None
+        <span className="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-muted-foreground">
+          None
         </span>
       );
   }
 }
 
 function expiryColor(days: number | undefined): string {
-  if (days === undefined) return 'bg-slate-600';
-  if (days > 30) return 'bg-emerald-500';
+  if (days === undefined) return 'bg-muted-foreground/50';
+  if (days > 30) return 'bg-muted-foreground';
   if (days >= 7) return 'bg-amber-500';
   return 'bg-red-500';
 }
 
 function expiryTextColor(days: number | undefined): string {
   if (days === undefined) return 'text-muted-foreground';
-  if (days > 30) return 'text-emerald-400';
+  if (days > 30) return 'text-foreground';
   if (days >= 7) return 'text-amber-400';
   return 'text-red-400';
 }
@@ -135,7 +135,9 @@ function groupCerts(certs: CertInfo[]): CertGroup[] {
     group.canonicalHost = canonicalHost;
     groups.set(domain, group);
   }
-  return Array.from(groups.values()).sort((a, b) => a.domain.localeCompare(b.domain));
+  return Array.from(groups.values()).sort((a, b) =>
+    // What needs attention comes first.
+    Number(b.certs.some(certNeedsAttention)) - Number(a.certs.some(certNeedsAttention)) || a.domain.localeCompare(b.domain));
 }
 
 // The card status must agree with the hostname rows below it: an active
@@ -174,28 +176,24 @@ function CertGroupCard({
     : 0;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-      <div className="mb-3 flex items-start justify-between">
-        <div className="flex items-center gap-2">
-          <Lock size={16} className="text-muted-foreground" />
-          <div>
-            <h3 className="font-mono text-sm font-medium text-foreground">{group.domain}</h3>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
+    <div className="flex flex-col rounded-lg border border-border bg-card p-5">
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Lock size={16} className="shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold text-foreground">{group.domain}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Main: <span className="font-mono">{group.mainHost}</span>
             </p>
           </div>
         </div>
-        {sslModeBadge(primary?.ssl_mode || 'off')}
+        <span className="shrink-0">{statusBadge(summary.status)}</span>
       </div>
 
       <div className="mb-4 space-y-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">Status</span>
-          {statusBadge(summary.status)}
-        </div>
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-start justify-between gap-3 text-xs">
           <span className="text-muted-foreground">Summary</span>
-          <span className="text-card-foreground">
+          <span className={`min-w-0 break-words text-right ${group.certs.some(certNeedsAttention) ? 'text-amber-400' : 'text-card-foreground'}`}>
             {summary.label}
           </span>
         </div>
@@ -228,12 +226,14 @@ function CertGroupCard({
             return (
               <div key={cert.host} className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs ${attention ? 'border-amber-500/30 bg-amber-500/5' : 'border-border/60 bg-background/50'}`}>
                 <span className="min-w-0 flex-1 truncate font-mono text-card-foreground">{cert.host}</span>
-                {statusBadge(cert.status)}
+                {cert.status === 'active'
+                  ? <span className="shrink-0 text-muted-foreground" title="Active" aria-label="Active" role="img"><CheckCircle size={14} /></span>
+                  : statusBadge(cert.status)}
                 {cert.ssl_mode === 'auto' && attention && (
                   <button
                     onClick={() => onRenew(cert.host)}
                     disabled={renewing}
-                    className="flex shrink-0 items-center gap-1 rounded bg-blue-600/15 px-2 py-1 text-[10px] text-blue-400 hover:bg-blue-600/25 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
                   >
                     <RefreshCw size={10} className={renewing ? 'animate-spin' : ''} />
                     Force Renew
@@ -245,20 +245,20 @@ function CertGroupCard({
         </div>
       </div>
 
-      <div className="flex gap-2 border-t border-border pt-3">
+      <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
         <button
           onClick={() => onViewDetails(primary?.host || group.domain)}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <Eye size={12} /> View Details
+          <Eye size={14} /> View Details
         </button>
         {primary?.ssl_mode === 'auto' && (
           <button
             onClick={() => onRenew(primary.host)}
             disabled={renewingHost === primary.host}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600/15 px-3 py-1.5 text-xs text-blue-400 hover:bg-blue-600/25 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-blue-400 hover:bg-blue-600/15 disabled:opacity-50"
           >
-            <RefreshCw size={12} className={renewingHost === primary.host ? 'animate-spin' : ''} />
+            <RefreshCw size={14} className={renewingHost === primary.host ? 'animate-spin' : ''} />
             {renewingHost === primary.host ? 'Renewing...' : 'Renew Primary'}
           </button>
         )}
@@ -331,6 +331,13 @@ export default function Certificates() {
   const hasPending = certs.some(c => c.status === 'pending');
   usePolling(load, hasPending ? 5000 : null);
 
+  useEffect(() => {
+    if (!detailHost) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDetailHost(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [detailHost]);
+
   const detailCert = detailHost ? certs.find((c) => c.host === detailHost) : null;
   const certGroups = groupCerts(certs);
 
@@ -349,26 +356,26 @@ export default function Certificates() {
             SSL/TLS certificate management ({certGroups.length} domains, {certs.length} hostnames)
           </p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => setUploadHost(uploadHost ? '' : '_new')}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-            <Upload size={12} /> Upload Certificate
+        <div className="flex flex-wrap gap-2">
+          <button aria-expanded={!!uploadHost} onClick={() => setUploadHost(uploadHost ? '' : '_new')}
+            className="flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            <Upload size={14} /> Upload Certificate
           </button>
           <button onClick={load}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
-            <RefreshCw size={12} /> Refresh
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
+            <RefreshCw size={14} /> Refresh
           </button>
         </div>
       </div>
 
       {/* Upload certificate form */}
       {uploadHost && (
-        <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-5 space-y-3">
-          <h3 className="text-sm font-semibold text-blue-400 flex items-center gap-2"><Upload size={14} /> Upload SSL Certificate</h3>
-          <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-4 rounded-lg border border-border bg-card p-5">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><Upload size={16} className="text-muted-foreground" /> Upload SSL Certificate</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Domain</label>
-              <select value={uploadHost === '_new' ? '' : uploadHost} onChange={e => setUploadHost(e.target.value)}
+              <label htmlFor="cert-host" className="mb-1 block text-xs font-medium text-muted-foreground">Domain</label>
+              <select id="cert-host" value={uploadHost === '_new' ? '' : uploadHost} onChange={e => setUploadHost(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none">
                 <option value="">Select domain...</option>
                 {certs.map(c => <option key={c.host} value={c.host}>{c.host}</option>)}
@@ -376,20 +383,20 @@ export default function Certificates() {
             </div>
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1 block">Certificate (PEM)</label>
-            <textarea value={uploadCertPEM} onChange={e => setUploadCertPEM(e.target.value)} rows={4}
+            <label htmlFor="cert-pem" className="mb-1 block text-xs font-medium text-muted-foreground">Certificate (PEM)</label>
+            <textarea id="cert-pem" value={uploadCertPEM} onChange={e => setUploadCertPEM(e.target.value)} rows={4}
               placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none" />
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1 block">Private Key (PEM)</label>
-            <textarea value={uploadKeyPEM} onChange={e => setUploadKeyPEM(e.target.value)} rows={4}
+            <label htmlFor="cert-key" className="mb-1 block text-xs font-medium text-muted-foreground">Private Key (PEM)</label>
+            <textarea id="cert-key" value={uploadKeyPEM} onChange={e => setUploadKeyPEM(e.target.value)} rows={4}
               placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none" />
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground mb-1 block">Chain (optional)</label>
-            <textarea value={uploadChain} onChange={e => setUploadChain(e.target.value)} rows={2}
+            <label htmlFor="cert-chain" className="mb-1 block text-xs font-medium text-muted-foreground">Chain (optional)</label>
+            <textarea id="cert-chain" value={uploadChain} onChange={e => setUploadChain(e.target.value)} rows={2}
               placeholder="Intermediate CA certificate (optional)"
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground outline-none" />
           </div>
@@ -398,7 +405,7 @@ export default function Certificates() {
               className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {uploading ? <RefreshCw size={12} className="animate-spin" /> : <Upload size={12} />} Upload
             </button>
-            <button onClick={() => setUploadHost('')} className="rounded-md bg-accent px-4 py-2 text-sm text-card-foreground hover:bg-accent/80">Cancel</button>
+            <button onClick={() => setUploadHost('')} className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">Cancel</button>
           </div>
         </div>
       )}
@@ -435,7 +442,7 @@ export default function Certificates() {
                 <Lock size={32} className="mx-auto mb-3 text-muted-foreground opacity-40" />
                 <p className="text-sm font-medium text-card-foreground">No certificates configured</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Add a domain with <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] text-foreground">ssl: auto</code> on the{' '}
+                  Add a domain with <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs text-foreground">ssl: auto</code> on the{' '}
                   <RouterLink to="/domains" className="text-blue-400 underline hover:text-blue-300">Domains page</RouterLink>{' '}
                   to issue a free Let's Encrypt certificate, or click <strong>Upload Certificate</strong> above to install one manually.
                 </p>
@@ -445,30 +452,31 @@ export default function Certificates() {
 
           {/* Detail panel */}
           {detailCert && (
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
-                  <Shield size={14} /> Certificate Details: {detailCert.host}
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setDetailHost(null)}>
+            <div role="dialog" aria-modal="true" aria-label={`Certificate details for ${detailCert.host}`}
+              onClick={e => e.stopPropagation()}
+              className="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-2xl">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <h2 className="flex min-w-0 items-center gap-2 break-all text-base font-semibold text-foreground">
+                  <Shield size={16} className="shrink-0 text-muted-foreground" /> {detailCert.host}
                 </h2>
                 <button
                   onClick={() => setDetailHost(null)}
-                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="Close"
+                  autoFocus
+                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
-                  <ChevronDown size={16} />
+                  <X size={16} />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-                <div>
-                  <span className="text-xs text-muted-foreground">Host</span>
-                  <p className="font-mono text-foreground">{detailCert.host}</p>
-                </div>
+              <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="text-xs text-muted-foreground">SSL Mode</span>
-                  <p className="mt-0.5">{sslModeBadge(detailCert.ssl_mode)}</p>
+                  <p className="mt-1">{sslModeBadge(detailCert.ssl_mode)}</p>
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground">Status</span>
-                  <p className="mt-0.5">{statusBadge(detailCert.status)}</p>
+                  <div className="mt-1 flex">{statusBadge(detailCert.status)}</div>
                 </div>
                 <div>
                   <span className="text-xs text-muted-foreground">Issuer</span>
@@ -488,13 +496,14 @@ export default function Certificates() {
                 </div>
               </div>
             </div>
+            </div>
           )}
 
           {/* Upcoming renewals timeline */}
           {upcomingRenewals.length > 0 && (
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-card-foreground">
-                <Calendar size={14} /> Upcoming Renewals
+            <div className="rounded-lg border border-border bg-card p-5">
+              <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-foreground">
+                <Calendar size={16} className="text-muted-foreground" /> Upcoming Renewals
               </h2>
               <div className="space-y-3">
                 {upcomingRenewals.map((cert) => (
@@ -505,7 +514,7 @@ export default function Certificates() {
                     <div
                       className={`h-3 w-3 shrink-0 rounded-full ${expiryColor(cert.days_left)}`}
                     />
-                    <div className="flex-1">
+                    <div className="min-w-0 flex-1 truncate">
                       <span className="font-mono text-sm text-foreground">{cert.host}</span>
                     </div>
                     <div className="text-right">
@@ -514,7 +523,7 @@ export default function Certificates() {
                       </span>
                       <p className="text-xs text-muted-foreground">{formatExpiry(cert.expiry)}</p>
                     </div>
-                    <div className="w-24">
+                    <div className="hidden w-24 sm:block">
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-accent">
                         <div
                           className={`h-full rounded-full ${expiryColor(cert.days_left)}`}

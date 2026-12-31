@@ -415,6 +415,8 @@ export default function FileManager() {
     }
   };
 
+  const root = selectedWorkspace?.root || diskUsage?.root;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -425,9 +427,9 @@ export default function FileManager() {
         </div>
         <button
           onClick={loadFiles}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={16} /> Refresh
         </button>
       </div>
 
@@ -436,10 +438,11 @@ export default function FileManager() {
       )}
 
       {/* Workspace selector + disk usage */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <div className="flex-1">
-          <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Workspace</label>
+      <div>
+        <div className="max-w-2xl">
+          <label htmlFor="file-workspace" className="mb-1.5 block text-xs font-medium text-muted-foreground">Workspace</label>
           <select
+            id="file-workspace"
             value={selectedWorkspaceID}
             onChange={async e => {
               // Read before awaiting: React resets the controlled select's DOM value.
@@ -487,44 +490,31 @@ export default function FileManager() {
           {workspaces.length === 0 && !workspaceError && (
             <p className="mt-1 text-xs text-muted-foreground">No domain or application workspaces are available.</p>
           )}
-          {selectedWorkspace?.root && (
-            <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={selectedWorkspace.root}>
-              {selectedWorkspace.root}
+          {(root || diskUsage) && (
+            <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+              <HardDrive size={14} className="shrink-0" />
+              {root && <span className="min-w-0 truncate font-mono" title={root}>{root}</span>}
+              {diskUsage && <span className="shrink-0">{diskUsage.human} used</span>}
             </p>
           )}
         </div>
-        {diskUsage && (
-          <div className="flex max-w-full items-center gap-2 rounded-md border border-border bg-card px-4 py-2.5 sm:max-w-[52%]">
-            <HardDrive size={16} className="shrink-0 text-muted-foreground" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-card-foreground">Disk Usage:</span>
-                <span className="text-sm font-semibold text-foreground">{diskUsage.human}</span>
-              </div>
-              {diskUsage.root && (
-                <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={diskUsage.root}>
-                  {diskUsage.root}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Breadcrumb + actions */}
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-1 overflow-x-auto text-sm text-muted-foreground">
-          <button onClick={() => navigateTo('.')} className="hover:text-foreground" title="Home">
-            <Home size={14} />
+          <button onClick={() => navigateTo('.')} className="rounded-md p-1.5 hover:bg-accent hover:text-foreground" title="Home" aria-label="Home">
+            <Home size={16} />
           </button>
           {breadcrumbs.slice(1).map((part, i) => {
             const path = breadcrumbs.slice(1, i + 2).join('/');
             return (
               <span key={i} className="flex items-center gap-1">
-                <ChevronRight size={12} />
+                <ChevronRight size={14} />
                 <button
                   onClick={() => navigateTo(path)}
-                  className="hover:text-foreground whitespace-nowrap"
+                  aria-current={path === currentPath ? 'page' : undefined}
+                  className="whitespace-nowrap hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
                 >
                   {part}
                 </button>
@@ -532,8 +522,8 @@ export default function FileManager() {
             );
           })}
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:shrink-0">
-          <div className="relative min-w-48 sm:w-56">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <div className="relative w-full sm:w-56">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               value={fileFilter}
@@ -542,54 +532,58 @@ export default function FileManager() {
                 setPage(0);
               }}
               placeholder="Filter files"
-              className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground outline-none focus:border-blue-500"
+              aria-label="Filter files"
+              className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-3 text-sm text-foreground outline-none focus:border-blue-500"
             />
           </div>
           {currentPath !== '.' && (
             <button
               onClick={navigateUp}
-              className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+              className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
             >
-              <ArrowLeft size={12} /> Up
+              <ArrowLeft size={16} /> Up
             </button>
           )}
           <button
             onClick={() => setShowNewFolder(true)}
-            className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
           >
-            <Plus size={12} /> New Folder
+            <Plus size={16} /> New Folder
           </button>
-          <label className="flex cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
-            <Upload size={12} />
+          <label className="relative flex cursor-pointer items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background hover:bg-blue-700">
+            <Upload size={16} />
             {uploading ? 'Uploading...' : 'Upload'}
-            <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
+            <input type="file" className="sr-only" onChange={handleUpload} disabled={uploading} />
           </label>
         </div>
       </div>
 
       {/* New folder inline form */}
       {showNewFolder && (
-        <div className="flex items-center gap-3 rounded-lg border border-blue-500/30 bg-blue-500/5 px-4 py-3">
-          <Folder size={16} className="text-blue-400" />
+        <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+          <Folder size={16} className="shrink-0 text-muted-foreground" />
           <input
             type="text"
             placeholder="Folder name..."
+            aria-label="Folder name"
             value={newFolderName}
             onChange={e => setNewFolderName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleCreateDir()}
-            className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-blue-500"
+            className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-blue-500"
             autoFocus
           />
           <button
             onClick={handleCreateDir}
             disabled={creatingDir || !newFolderName.trim()}
-            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {creatingDir ? 'Creating...' : 'Create'}
           </button>
           <button
             onClick={() => { setShowNewFolder(false); setNewFolderName(''); }}
-            className="text-muted-foreground hover:text-foreground"
+            title="Cancel"
+            aria-label="Cancel"
+            className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X size={16} />
           </button>
@@ -598,11 +592,11 @@ export default function FileManager() {
 
       {/* File editor */}
       {editingFile && (
-        <div className="rounded-lg border border-border bg-card shadow-md">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <div className="flex items-center gap-2">
-              <File size={16} className="text-blue-400" />
-              <span className="font-mono text-sm text-foreground">{editingFile}</span>
+        <div className="rounded-lg border border-border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <File size={16} className="shrink-0 text-muted-foreground" />
+              <span className="truncate font-mono text-sm text-foreground" title={editingFile}>{editingFile}</span>
               {editReadOnly && <span className="text-xs text-amber-400">(read-only)</span>}
               {editDirty && <span className="text-xs text-amber-400">(modified)</span>}
               {saveState === 'saved' && !editDirty && <span className="text-xs text-emerald-400">Saved</span>}
@@ -614,9 +608,9 @@ export default function FileManager() {
                 disabled={saving || !editDirty}
                 title="Save file"
                 aria-label="Save file"
-                className="flex min-w-20 items-center justify-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="flex min-w-20 items-center justify-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >
-                {saving ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
                 {saving ? 'Saving' : 'Save'}
               </button>
               <button
@@ -626,7 +620,9 @@ export default function FileManager() {
                   setEditDirty(false);
                   setSaveState('idle');
                 }}
-                className="text-muted-foreground hover:text-foreground"
+                title="Close"
+                aria-label="Close"
+                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <X size={16} />
               </button>
@@ -637,13 +633,14 @@ export default function FileManager() {
           )}
           <textarea
             value={editContent}
+            aria-label="File content"
             readOnly={!!editReadOnly}
             onChange={e => {
               setEditContent(e.target.value);
               setEditDirty(true);
               setSaveState('idle');
             }}
-            className="h-96 w-full resize-y bg-background p-4 font-mono text-sm leading-6 text-foreground outline-none focus:ring-1 focus:ring-blue-500/40"
+            className="h-[60vh] w-full resize-y bg-background p-4 font-mono text-sm leading-6 text-foreground outline-none focus:ring-1 focus:ring-blue-500/40"
             spellCheck={false}
           />
         </div>
@@ -665,40 +662,40 @@ export default function FileManager() {
           <p className="text-sm text-muted-foreground mt-1">Upload a file or create a folder to get started.</p>
         </div>
       ) : !editingFile && (
-        <div className="overflow-hidden rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border bg-card/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Size</th>
-                <th className="px-4 py-3">Modified</th>
-                <th className="px-4 py-3">Permissions</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Size</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Modified</th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">Permissions</th>
+                <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {files.map(entry => (
-                <tr key={entry.path} className="bg-background hover:bg-card/50">
+                <tr key={entry.path} className="hover:bg-accent/40">
                   <td className="px-4 py-3">
                     <button
                       onClick={() => handleOpenFile(entry)}
-                      className="flex items-center gap-2 text-foreground hover:text-blue-400"
+                      className="flex items-center gap-2 text-left text-foreground hover:text-blue-400"
                     >
                       {entry.is_dir ? (
-                        <Folder size={16} className="text-amber-400" />
+                        <Folder size={16} className="shrink-0 text-blue-400" />
                       ) : (
-                        <File size={16} className="text-muted-foreground" />
+                        <File size={16} className="shrink-0 text-muted-foreground" />
                       )}
-                      <span className="font-mono text-sm">{entry.name}</span>
+                      <span className="break-all font-mono text-sm">{entry.name}</span>
                     </button>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs">
+                  <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                     {entry.is_dir ? '--' : formatSize(entry.size)}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs whitespace-nowrap">
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-muted-foreground md:table-cell">
                     {formatDate(entry.mod_time)}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                  <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground lg:table-cell">
                     {entry.mode}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -708,13 +705,13 @@ export default function FileManager() {
                         <button
                           onClick={() => handleDelete(entry.path)}
                           disabled={deleting}
-                          className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
+                          className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
                         >
                           {deleting ? '...' : 'Yes'}
                         </button>
                         <button
                           onClick={() => setConfirmDelete(null)}
-                          className="rounded bg-accent px-2 py-1 text-xs text-card-foreground"
+                          className="rounded-md border border-border px-3 py-1.5 text-xs text-card-foreground hover:bg-accent"
                         >
                           No
                         </button>
@@ -722,9 +719,9 @@ export default function FileManager() {
                     ) : (
                       <button
                         onClick={() => setConfirmDelete(entry.path)}
-                        className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25"
+                        className="ml-auto flex items-center gap-2 rounded-md p-2 text-sm text-red-400 hover:bg-red-500/10"
                       >
-                        <Trash2 size={13} /> Delete
+                        <Trash2 size={16} /> <span className="sr-only sm:not-sr-only">Delete</span>
                       </button>
                     )}
                   </td>
@@ -732,7 +729,7 @@ export default function FileManager() {
               ))}
             </tbody>
           </table>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card/50 px-4 py-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
             <span>
               {total === 0 ? '0 files' : `${rangeStart}–${rangeEnd} of ${total}`}
             </span>
@@ -742,7 +739,7 @@ export default function FileManager() {
                   type="button"
                   onClick={() => setPage(current => Math.max(0, current - 1))}
                   disabled={page === 0 || loading}
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-card-foreground hover:bg-accent disabled:opacity-50"
+                  className="rounded-md border border-border bg-card px-3 py-1.5 text-card-foreground hover:bg-accent disabled:opacity-50"
                 >
                   Previous
                 </button>
@@ -751,7 +748,7 @@ export default function FileManager() {
                   type="button"
                   onClick={() => setPage(current => Math.min(pageCount - 1, current + 1))}
                   disabled={page >= pageCount - 1 || loading}
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-card-foreground hover:bg-accent disabled:opacity-50"
+                  className="rounded-md border border-border bg-card px-3 py-1.5 text-card-foreground hover:bg-accent disabled:opacity-50"
                 >
                   Next
                 </button>

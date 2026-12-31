@@ -107,9 +107,9 @@ export default function IPManagement() {
         </div>
         <button
           onClick={() => void loadAll()}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -134,12 +134,12 @@ export default function IPManagement() {
 
       {/* Public IP */}
       {publicIP && (
-        <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-5 shadow-md">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex items-center gap-3">
-            <Globe size={24} className="text-blue-400" />
+            <Globe size={20} className="shrink-0 text-muted-foreground" />
             <div>
-              <p className="text-xs font-medium uppercase text-blue-400">Public IP Address</p>
-              <p className="text-xl font-bold sm:text-2xl font-mono text-blue-300">{publicIP}</p>
+              <p className="text-sm text-muted-foreground">Public IP Address</p>
+              <p className="break-all font-mono text-xl font-semibold text-foreground">{publicIP}</p>
             </div>
           </div>
         </div>
@@ -147,10 +147,10 @@ export default function IPManagement() {
 
       {/* Server IPs Table */}
       <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="mb-3 text-base font-semibold text-foreground">
           Server IP Addresses
         </h2>
-        <div className="rounded-lg border border-border bg-card shadow-md">
+        <div className="rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -178,11 +178,7 @@ export default function IPManagement() {
                         <span className="font-mono font-semibold text-foreground">{ip.ip}</span>
                       </td>
                       <td className="px-5 py-3">
-                        <span className={`rounded px-2 py-0.5 text-xs font-medium ${
-                          ip.version === 4
-                            ? 'bg-blue-500/15 text-blue-400'
-                            : 'bg-purple-500/15 text-purple-400'
-                        }`}>
+                        <span className="rounded bg-accent px-2 py-0.5 text-xs text-card-foreground">
                           IPv{ip.version}
                         </span>
                       </td>
@@ -191,7 +187,7 @@ export default function IPManagement() {
                       </td>
                       <td className="px-5 py-3">
                         {ip.primary ? (
-                          <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400">
+                          <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-foreground">
                             Primary
                           </span>
                         ) : (
@@ -225,17 +221,17 @@ export default function IPManagement() {
 
       {/* Domain IP Assignments */}
       <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="mb-3 text-base font-semibold text-foreground">
           Domain IP Assignments
         </h2>
-        <div className="rounded-lg border border-border bg-card shadow-md">
+        <div className="rounded-lg border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="px-5 py-3 font-medium">Domain</th>
-                  <th className="px-5 py-3 font-medium">Type</th>
-                  <th className="px-5 py-3 font-medium">Current IP</th>
+                  <th className="hidden px-5 py-3 font-medium sm:table-cell">Type</th>
+                  <th className="hidden px-5 py-3 font-medium sm:table-cell">Current IP</th>
                   <th className="px-5 py-3 font-medium">Assign IP</th>
                 </tr>
               </thead>
@@ -252,12 +248,12 @@ export default function IPManagement() {
                     <td className="px-5 py-3">
                       <span className="font-semibold text-foreground">{d.host}</span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="hidden px-5 py-3 sm:table-cell">
                       <span className="rounded bg-accent px-2 py-0.5 text-xs text-card-foreground">
                         {d.type}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="hidden px-5 py-3 sm:table-cell">
                       <span className="font-mono text-xs text-muted-foreground">
                         {d.ip || 'Default'}
                       </span>
@@ -265,10 +261,11 @@ export default function IPManagement() {
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2">
                         <select
+                          aria-label={`IP for ${d.host}`}
                           value={d.ip || ''}
                           onChange={e => void handleIPChange(d.host, e.target.value, d.ip || '')}
                           disabled={saving[d.host] || ips.length === 0}
-                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
                         >
                           <option value="">Default</option>
                           {d.ip && !ips.some(ip => ip.ip === d.ip) && (
@@ -294,7 +291,7 @@ export default function IPManagement() {
       </div>
 
       {/* Info */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-3 flex items-center gap-2">
           <Server size={16} className="text-muted-foreground" />
           <h3 className="text-sm font-semibold text-card-foreground">About IP Assignment</h3>
