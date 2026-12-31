@@ -217,6 +217,7 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 	}
 
 	// --- X-Accel-Redirect / X-Sendfile: serve file instead of PHP body ---
+	named := headers.Get("X-Accel-Redirect") + headers.Get("X-Sendfile")
 	if served := h.tryServeFile(ctx, domain, headers); served {
 		return
 	}
@@ -230,6 +231,18 @@ func (h *Handler) ServeWith(ctx *router.RequestContext, domain *config.Domain, f
 			"script", scriptFilename,
 			"error", err,
 		)
+	}
+
+	// The script left the answer to a file that cannot be served: not an empty
+	// success (F73857).
+	if named != "" && len(bodyBytes) == 0 && statusCode == 200 {
+		h.logger.Warn("file named by PHP cannot be served",
+			"host", domain.Host,
+			"script", scriptFilename,
+			"file", named,
+		)
+		ctx.Response.Error(404, "404 Not Found")
+		return
 	}
 
 	// --- Forward response to client ---
