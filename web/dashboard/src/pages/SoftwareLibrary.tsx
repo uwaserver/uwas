@@ -29,7 +29,7 @@ import {
   type SoftwareInstance,
   type SoftwareTemplate,
 } from '@/lib/api';
-import { Activity, Box, CheckCircle, DatabaseBackup, Download, FileText, Gauge, Globe, HardDrive, Link, Play, RefreshCw, Square, Trash2, Unlink, X, Zap } from 'lucide-react';
+import { Activity, Box, CheckCircle, DatabaseBackup, Download, FileText, Gauge, Globe, HardDrive, Link, Play, RefreshCw, Square, Trash2, Unlink, X } from 'lucide-react';
 import { useLoadEffect } from '@/hooks/useLoadEffect';
 
 const secretKeys: Record<string, string[]> = {
@@ -480,39 +480,39 @@ export default function SoftwareLibrary() {
         </div>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-md border border-border bg-card p-4">
-          <div className="text-[10px] uppercase text-muted-foreground">Containers</div>
+          <div className="text-sm text-muted-foreground">Containers</div>
           <div className="mt-1 text-xl font-semibold">{summary?.container_count ?? 0}</div>
         </div>
         <div className="rounded-md border border-border bg-card p-4">
-          <div className="text-[10px] uppercase text-muted-foreground">Total CPU</div>
+          <div className="text-sm text-muted-foreground">Total CPU</div>
           <div className="mt-1 text-xl font-semibold">{(summary?.total_cpu_percent ?? 0).toFixed(2)}%</div>
         </div>
         <div className="rounded-md border border-border bg-card p-4">
-          <div className="text-[10px] uppercase text-muted-foreground">Total Memory</div>
+          <div className="text-sm text-muted-foreground">Total Memory</div>
           <div className="mt-1 text-xl font-semibold">{formatBytes(summary?.total_memory ?? 0)}</div>
         </div>
         <div className="rounded-md border border-border bg-card p-4">
-          <div className="text-[10px] uppercase text-muted-foreground">Volumes</div>
+          <div className="text-sm text-muted-foreground">Volumes</div>
           <div className="mt-1 text-xl font-semibold">{summary?.volume_count ?? 0}</div>
         </div>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Installed</h2>
+        <h2 className="text-base font-semibold text-foreground">Installed</h2>
         {instances.length === 0 ? (
           <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">No compose software installed yet.</div>
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
             {instances.map(inst => (
-              <div key={inst.name} className="rounded-md border border-border bg-card p-4">
+              <div key={inst.name} className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <Box size={16} className="text-blue-400" />
                       <span className="font-medium text-foreground">{inst.name}</span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{inst.template}</span>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{inst.template}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{inst.project}</p>
                     {inst.has_web && (
@@ -521,17 +521,22 @@ export default function SoftwareLibrary() {
                       </p>
                     )}
                   </div>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${statusBadgeClass(inst.status)}`}>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${statusBadgeClass(inst.status)}`}>
                     <Activity size={10} /> {statusLabel(inst.status)}
                   </span>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-auto pt-4">
+                <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                  {inst.status !== 'running' && (
                   <button onClick={() => action(inst, 'start')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs text-green-400 disabled:opacity-50">
                     <Play size={12} /> Start
                   </button>
+                  )}
+                  {inst.status !== 'stopped' && (
                   <button onClick={() => action(inst, 'stop')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
                     <Square size={12} /> Stop
                   </button>
+                  )}
                   <button onClick={() => action(inst, 'restart')} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">
                     <RefreshCw size={12} /> Restart
                   </button>
@@ -559,12 +564,15 @@ export default function SoftwareLibrary() {
                       )}
                     </>
                   )}
-                  <button onClick={() => remove(inst)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1 text-xs text-red-300 hover:bg-red-500/15 disabled:opacity-50">
-                    <Trash2 size={12} /> Remove
-                  </button>
-                  <button onClick={() => remove(inst, true)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2 py-1 text-xs text-red-200 hover:bg-red-500/20 disabled:opacity-50">
-                    <HardDrive size={12} /> Remove Volumes
-                  </button>
+                  <span className="ml-auto flex flex-wrap gap-1">
+                    <button onClick={() => remove(inst)} disabled={!!busy} title="Remove the containers and keep the data" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
+                      <Trash2 size={12} /> Remove
+                    </button>
+                    <button onClick={() => remove(inst, true)} disabled={!!busy} title="Remove the containers and their data; UWAS makes a volume backup first" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-400 hover:bg-red-500/15 disabled:opacity-50">
+                      <HardDrive size={12} /> Remove Volumes
+                    </button>
+                  </span>
+                </div>
                 </div>
               </div>
             ))}
@@ -573,33 +581,28 @@ export default function SoftwareLibrary() {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Library</h2>
-        {Object.entries(grouped).map(([category, items]) => (
-          <div key={category}>
-            <h3 className="mb-2 text-sm font-medium text-foreground">{category}</h3>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {items.map(tpl => (
-                <button key={tpl.id} onClick={() => openInstall(tpl)} className="rounded-md border border-border bg-card p-4 text-left hover:border-blue-500/40 hover:bg-accent/50">
-                  <div className="flex items-center gap-2">
-                    {tpl.has_web ? <Globe size={16} className="text-blue-400" /> : <Zap size={16} className="text-amber-400" />}
-                    <span className="font-medium text-foreground">{tpl.name}</span>
-                    {tpl.internal && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">internal</span>}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">{tpl.description}</p>
-                  {tpl.has_web && <p className="mt-2 text-[10px] text-blue-300">Web service: {tpl.web_service}:{tpl.web_port}</p>}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+        <h2 className="text-base font-semibold text-foreground">Library</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Object.values(grouped).flat().map(tpl => (
+            <button key={tpl.id} onClick={() => openInstall(tpl)} className="flex flex-col rounded-lg border border-border bg-card p-4 text-left hover:border-blue-500 hover:bg-accent/50">
+              <span className="flex w-full items-center gap-2">
+                {tpl.has_web ? <Globe size={16} className="text-blue-400" /> : <Box size={16} className="text-muted-foreground" />}
+                <span className="font-medium text-foreground">{tpl.name}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{tpl.category}</span>
+              </span>
+              <span className="mt-2 text-xs text-muted-foreground">{tpl.description}</span>
+              {tpl.internal && <span className="mt-2 text-xs text-muted-foreground">Internal only, no web page</span>}
+            </button>
+          ))}
+        </div>
       </section>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-label={`Install ${selected.name}`} className="max-h-full w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-medium">Install {selected.name}</h2>
+                <h2 className="text-lg font-semibold tracking-tight">Install {selected.name}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">{selected.description}</p>
               </div>
               <button onClick={() => setSelected(null)} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close install dialog">
@@ -628,7 +631,7 @@ export default function SoftwareLibrary() {
                         <button
                           type="button"
                           onClick={() => setForm(f => ({ ...f, host_port: String(portCheck.suggested_port) }))}
-                          className="ml-2 rounded border border-current px-2 py-0.5 text-[11px] hover:bg-red-500/10"
+                          className="ml-2 rounded border border-current px-2 py-0.5 text-xs hover:bg-red-500/10"
                         >
                           Use {portCheck.suggested_port}
                         </button>
@@ -670,11 +673,11 @@ export default function SoftwareLibrary() {
       )}
 
       {domainFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg border border-border bg-card p-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-label="Connect Domain" className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-medium">Connect Domain</h2>
+                <h2 className="text-lg font-semibold tracking-tight">Connect Domain</h2>
                 <p className="mt-1 text-xs text-muted-foreground">{domainFor.name}{' -> '}127.0.0.1:{domainFor.host_port}</p>
               </div>
               <button onClick={() => setDomainFor(null)} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close domain dialog">
@@ -703,22 +706,22 @@ export default function SoftwareLibrary() {
       )}
 
       {logsFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[80vh] w-full max-w-4xl flex-col rounded-lg border border-border bg-card">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-label={`${logsFor} logs`} className="flex max-h-[80vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border p-4">
               <h2 className="font-medium">{logsFor} logs</h2>
               <button onClick={() => setLogsFor('')} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close logs dialog">
                 <X size={16} />
               </button>
             </div>
-            <pre className="flex-1 overflow-auto bg-background p-4 text-[11px] font-mono whitespace-pre-wrap">{logs}</pre>
+            <pre className="flex-1 overflow-auto bg-background p-4 text-xs font-mono whitespace-pre-wrap">{logs}</pre>
           </div>
         </div>
       )}
 
       {monitorFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[86vh] w-full max-w-5xl flex-col rounded-lg border border-border bg-card">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6">
+          <div role="dialog" aria-modal="true" aria-label={`${monitorFor} monitor`} className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border p-4">
               <h2 className="font-medium">{monitorFor} monitor</h2>
               <button onClick={() => setMonitorFor('')} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close monitor dialog">
@@ -732,24 +735,24 @@ export default function SoftwareLibrary() {
                 <>
                   <div className="grid gap-3 sm:grid-cols-4">
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-[10px] uppercase text-muted-foreground">CPU</div>
+                      <div className="text-sm text-muted-foreground">CPU</div>
                       <div className="mt-1 text-lg font-semibold">{monitor.total_cpu_percent.toFixed(2)}%</div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-[10px] uppercase text-muted-foreground">Memory</div>
+                      <div className="text-sm text-muted-foreground">Memory</div>
                       <div className="mt-1 text-lg font-semibold">{formatBytes(monitor.total_memory)}</div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-[10px] uppercase text-muted-foreground">Network In</div>
+                      <div className="text-sm text-muted-foreground">Network In</div>
                       <div className="mt-1 text-lg font-semibold">{formatBytes(monitor.total_network_input)}</div>
                     </div>
                     <div className="rounded-md border border-border p-3">
-                      <div className="text-[10px] uppercase text-muted-foreground">Network Out</div>
+                      <div className="text-sm text-muted-foreground">Network Out</div>
                       <div className="mt-1 text-lg font-semibold">{formatBytes(monitor.total_network_output)}</div>
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Containers</h3>
+                    <h3 className="text-sm font-semibold text-card-foreground">Containers</h3>
                     {monitor.containers.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No running containers reported.</div>
                     ) : monitor.containers.map(c => (
@@ -768,7 +771,7 @@ export default function SoftwareLibrary() {
                     ))}
                   </div>
                   <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Processes</h3>
+                    <h3 className="text-sm font-semibold text-card-foreground">Processes</h3>
                     {processesError ? (
                       <div className="whitespace-pre-wrap rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{processesError}</div>
                     ) : processes.length === 0 ? (
@@ -776,7 +779,7 @@ export default function SoftwareLibrary() {
                     ) : (
                       <div className="overflow-x-auto rounded-md border border-border">
                         <table className="min-w-full text-left text-xs">
-                          <thead className="bg-muted/60 text-[10px] uppercase text-muted-foreground">
+                          <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                             <tr>
                               <th className="px-3 py-2 font-medium">Service</th>
                               <th className="px-3 py-2 font-medium">PID</th>
@@ -805,7 +808,7 @@ export default function SoftwareLibrary() {
                     )}
                   </div>
                   <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Persistent Volumes</h3>
+                    <h3 className="text-sm font-semibold text-card-foreground">Persistent Volumes</h3>
                     {monitor.volumes.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No named volumes in this compose template.</div>
                     ) : monitor.volumes.map(v => (
@@ -813,14 +816,14 @@ export default function SoftwareLibrary() {
                         <div className="flex items-center gap-2">
                           <HardDrive size={14} className="text-blue-400" />
                           <span className="font-medium">{v.name}</span>
-                          {v.driver && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{v.driver}</span>}
+                          {v.driver && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{v.driver}</span>}
                         </div>
                         {v.mountpoint && <div className="mt-1 break-all text-xs text-muted-foreground">{v.mountpoint}</div>}
                       </div>
                     ))}
                   </div>
                   <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Backups</h3>
+                    <h3 className="text-sm font-semibold text-card-foreground">Backups</h3>
                     {backups.length === 0 ? (
                       <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">No volume backups yet.</div>
                     ) : backups.map(b => (
