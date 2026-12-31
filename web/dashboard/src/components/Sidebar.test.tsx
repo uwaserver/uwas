@@ -76,7 +76,7 @@ describe('Sidebar', () => {
   it('renders all navigation group headings', async () => {
     await renderSidebar();
 
-    const groups = ['Dashboard', 'Sites', 'Server', 'Performance', 'Security', 'System'];
+    const groups = ['Dashboard', 'Sites', 'Apps & Data', 'Server', 'Performance', 'Security', 'System'];
     for (const group of groups) {
       expect(screen.getByText(group)).toBeInTheDocument();
     }
@@ -91,7 +91,7 @@ describe('Sidebar', () => {
     expect(screen.getByText('DNS')).toBeInTheDocument();
     expect(screen.getByText('Certificates')).toBeInTheDocument();
 
-    expandGroup('Server');
+    expandGroup('Apps & Data');
     expect(screen.getByText('PHP')).toBeInTheDocument();
     expect(screen.getByText('Applications')).toBeInTheDocument();
     expect(screen.getByText('Database')).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe('Sidebar', () => {
     });
 
     await waitFor(() => {
-      expandGroup('Server');
+      expandGroup('Apps & Data');
     });
 
     const appsLink = screen.getByText('Applications').closest('a');

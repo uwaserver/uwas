@@ -207,9 +207,9 @@ export default function Packages() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Packages</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Packages</h1>
           <p className="mt-1 text-sm text-muted-foreground">{installed} installed, {available} available</p>
         </div>
         <button onClick={load} disabled={loading} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50">
@@ -243,7 +243,7 @@ export default function Packages() {
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">{pkg.description}</p>
-                {pkg.used_by && <p className="mt-0.5 text-[10px] text-blue-400/60">Used by: {pkg.used_by}</p>}
+                {pkg.used_by && <p className="mt-0.5 text-[10px] text-blue-400">Used by: {pkg.used_by}</p>}
                 {pkg.version && <p className="mt-0.5 font-mono text-[10px] text-muted-foreground truncate">{pkg.version}</p>}
 
                 <div className="mt-3 flex gap-2">

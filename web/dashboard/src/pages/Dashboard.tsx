@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { HealthStatus } from '@/components/HealthStatus';
 import { Link as RouterLink, useNavigate } from 'react-router';
 import {
   Activity, Zap, HardDrive, Clock, CheckCircle, AlertTriangle,
-  Gauge, AlertCircle, Shield, Globe, Lock, Cpu, ShieldAlert,
+  Shield, Globe, Lock, Cpu, ShieldAlert,
   MemoryStick, Server,
 } from 'lucide-react';
 import {
@@ -19,6 +19,48 @@ import {
 } from '@/lib/api';
 import Card from '@/components/Card';
 import { usePolling } from '@/hooks/usePolling';
+
+const axisProps = {
+  stroke: 'var(--color-border)',
+  tick: { fill: 'var(--color-muted-foreground)', fontSize: 11 },
+  tickLine: false,
+  axisLine: false,
+};
+const tooltipProps = {
+  contentStyle: {
+    backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)',
+    borderRadius: '0.375rem', color: 'var(--color-foreground)', fontSize: '0.8125rem',
+  },
+  itemStyle: { color: 'var(--color-foreground)' },
+  labelStyle: { color: 'var(--color-muted-foreground)' },
+};
+
+const ms = (v: number | undefined) => (v != null ? `${v.toFixed(1)}ms` : '--');
+const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+/** A resource with how full it is. The colour changes where the stats bar's does. */
+function Meter({ icon, label, value, sub, used, total }: {
+  icon: ReactNode; label: string; value: string; sub?: string; used?: number; total?: number;
+}) {
+  const pct = used != null && total ? Math.round((used / total) * 100) : null;
+  return (
+    <div className="min-w-0 rounded-lg border border-border bg-card p-4">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <p className="flex-1 text-sm">{label}</p>
+        {pct !== null && <span className="text-sm font-medium tabular-nums text-foreground">{pct}%</span>}
+        <span className="shrink-0">{icon}</span>
+      </div>
+      <p className="mt-2 text-xl font-semibold tracking-tight text-foreground">{value}</p>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-accent">
+        <div
+          className={`h-full rounded-full transition-[width] duration-500 ${pct !== null && pct > 80 ? 'bg-red-500' : pct !== null && pct > 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+          style={{ width: `${Math.min(pct ?? 0, 100)}%` }}
+        />
+      </div>
+      {sub && <p className="mt-2 text-xs text-muted-foreground">{sub}</p>}
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -68,12 +110,26 @@ export default function Dashboard() {
   const pendingCerts = certs.filter(c => c.status === 'pending').length;
   const phpRunning = php.filter(p => p.running).length;
 
+  const load = sysInfo?.load_1m ? parseFloat(sysInfo.load_1m) : undefined;
+  const ramUsed = sysInfo?.ram_total_bytes && sysInfo.ram_available_bytes != null
+    ? sysInfo.ram_total_bytes - sysInfo.ram_available_bytes : undefined;
+  const diskUsed = sysInfo?.disk_total_bytes && sysInfo.disk_free_bytes != null // 0 is a full disk
+    ? sysInfo.disk_total_bytes - sysInfo.disk_free_bytes : undefined;
+
+  // The counters only ever grow, so their own curve says nothing about the
+  // traffic. A restart sets them back to 0: count from there.
+  const traffic = history.slice(1).map((h, i) => ({
+    time: h.time,
+    requests: h.requests >= history[i].requests ? h.requests - history[i].requests : h.requests,
+    cacheHits: h.cacheHits >= history[i].cacheHits ? h.cacheHits - history[i].cacheHits : h.cacheHits,
+  }));
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Dashboard</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Dashboard</h1>
           <p className="text-sm text-muted-foreground">UWAS server overview</p>
         </div>
         {health && (
@@ -82,13 +138,13 @@ export default function Dashboard() {
           }`}>
             {health.status === 'ok' ? <CheckCircle size={14} /> : <AlertTriangle size={14} />}
             {health.status === 'ok' ? 'Healthy' : health.status}
-            {health.uptime && <span className="text-xs opacity-70">({health.uptime})</span>}
+            {health.uptime && <span className="text-xs font-normal">({health.uptime})</span>}
           </div>
         )}
       </div>
 
       {/* Quick stats row */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Card icon={<Globe size={18} />} label="Domains" value={domainsError && domains.length === 0 ? '--' : String(domains.length)} />
         <Card icon={<Activity size={18} />} label="Requests" value={stats?.requests_total.toLocaleString() ?? '--'} />
         <Card icon={<Zap size={18} />} label="Cache Hit" value={`${hitRate}%`} />
@@ -147,42 +203,93 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* System Resources */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card
-          icon={<Cpu size={18} />}
-          label="Server"
-          value={sysInfo?.os_name || (sysInfo ? `${sysInfo.cpus} cores` : '--')}
-          sub={
-            sysInfo?.load_1m
-              ? `${sysInfo.cpus} cores · load ${sysInfo.load_1m} / ${sysInfo.load_5m} / ${sysInfo.load_15m} (1m / 5m / 15m)`
-              : sysInfo?.os_name && sysInfo.cpus
-                ? `${sysInfo.cpus} cores`
-                : undefined
-          }
-        />
-        <Card icon={<MemoryStick size={18} />} label="RAM" value={sysInfo?.ram_total_human || '--'} sub={sysInfo?.ram_available_human ? `${sysInfo.ram_available_human} available` : undefined} />
-        <Card icon={<HardDrive size={18} />} label="Disk" value={sysInfo?.disk_total_human || '--'} sub={sysInfo?.disk_free_human ? `${sysInfo.disk_free_human} free` : undefined} />
-        <Card icon={<Server size={18} />} label="UWAS" value={sysInfo?.version || '--'} sub={sysInfo ? `${sysInfo.uptime} uptime${sysInfo.container && sysInfo.container !== 'none' ? ` · ${sysInfo.container}${sysInfo.non_root ? ' · non-root' : ''}` : ''}` : undefined} />
+      {/* Traffic: two measures with different units, so two plots (one y axis each) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="min-w-0 rounded-lg border border-border bg-card p-5 lg:col-span-2">
+          <h2 className="text-sm font-semibold text-card-foreground">Requests Over Time</h2>
+          <p className="mb-4 text-xs text-muted-foreground">New since the previous update</p>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={traffic} margin={{ top: 4, right: 8, bottom: 0, left: -16 }}>
+                <CartesianGrid vertical={false} stroke="var(--color-border)" />
+                <XAxis dataKey="time" {...axisProps} minTickGap={48} />
+                <YAxis {...axisProps} allowDecimals={false} />
+                <Tooltip {...tooltipProps} />
+                <Legend iconType="plainline" formatter={v => <span className="text-xs text-muted-foreground">{v}</span>} />
+                <Line type="linear" dataKey="requests" name="Requests" stroke="var(--color-chart-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Line type="linear" dataKey="cacheHits" name="Cache Hits" stroke="var(--color-chart-2)" strokeWidth={2} dot={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-5">
+          <h2 className="text-sm font-semibold text-card-foreground">Response Time</h2>
+          <p className="mb-4 text-xs text-muted-foreground">p95 in milliseconds</p>
+          <div className="h-24">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={history} margin={{ top: 4, right: 8, bottom: 8, left: -16 }}>
+                <CartesianGrid vertical={false} stroke="var(--color-border)" />
+                <XAxis dataKey="time" hide />
+                <YAxis {...axisProps} tickCount={3} />
+                <Tooltip {...tooltipProps} />
+                <Line type="linear" dataKey="p95" name="p95 (ms)" stroke="var(--color-chart-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <dl className="mt-auto space-y-1.5 pt-4 text-sm">
+            {([
+              ['p50', ms(stats?.latency_p50_ms)],
+              ['p95', ms(stats?.latency_p95_ms)],
+              ['p99', ms(stats?.latency_p99_ms)],
+              ['Max', ms(stats?.latency_max_ms)],
+              ['Slow', stats?.slow_requests?.toLocaleString() ?? '--'],
+            ] as const).map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground" title={name === 'Slow' ? 'Slow requests' : undefined}>{name}</dt>
+                <dd className="font-medium tabular-nums text-card-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+
+      {/* Server resources */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Meter icon={<Cpu size={16} />} label="CPU Load" used={load} total={sysInfo?.cpus}
+          value={sysInfo?.load_1m ?? '--'}
+          sub={sysInfo ? `${sysInfo.cpus} cores${sysInfo.load_1m ? ` · ${sysInfo.load_5m} / ${sysInfo.load_15m} (5m / 15m)` : ''}` : undefined} />
+        <Meter icon={<MemoryStick size={16} />} label="RAM" used={ramUsed} total={sysInfo?.ram_total_bytes}
+          value={ramUsed != null ? `${gb(ramUsed)} used` : sysInfo?.ram_total_human || '--'}
+          sub={sysInfo?.ram_available_human ? `${sysInfo.ram_available_human} available of ${sysInfo.ram_total_human}` : undefined} />
+        <Meter icon={<HardDrive size={16} />} label="Disk" used={diskUsed} total={sysInfo?.disk_total_bytes}
+          value={diskUsed != null ? `${gb(diskUsed)} used` : sysInfo?.disk_total_human || '--'}
+          sub={sysInfo?.disk_free_human ? `${sysInfo.disk_free_human} free of ${sysInfo.disk_total_human}` : undefined} />
+        <Card icon={<Server size={16} />} label="UWAS" value={sysInfo?.version || '--'}
+          sub={sysInfo ? [
+            sysInfo.os_name,
+            sysInfo.container && sysInfo.container !== 'none' ? sysInfo.container : '',
+            sysInfo.container && sysInfo.container !== 'none' && sysInfo.non_root ? 'non-root' : '',
+          ].filter(Boolean).join(' · ') : undefined} />
       </div>
 
       {/* Status panels */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {/* SSL Status */}
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
             <Lock size={15} className="text-emerald-400" /> SSL Certificates
           </div>
           <div className="space-y-2">
-            <div className="flex justify-between text-xs">
+            <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Active</span>
               <span className="text-emerald-400 font-medium">{activeCerts}</span>
             </div>
-            <div className="flex justify-between text-xs">
+            <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Pending</span>
               <span className="text-blue-400 font-medium">{pendingCerts}</span>
             </div>
-            <div className="flex justify-between text-xs">
+            <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Total hostnames</span>
               <span className="text-card-foreground font-medium">{certs.length}</span>
             </div>
@@ -190,46 +297,46 @@ export default function Dashboard() {
         </div>
 
         {/* PHP Status */}
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
             <Cpu size={15} className="text-purple-400" /> PHP Engines
           </div>
           <div className="space-y-2">
-            <div className="flex justify-between text-xs">
+            <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Detected</span>
               <span className="text-card-foreground font-medium">{php.length}</span>
             </div>
-            <div className="flex justify-between text-xs">
+            <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Running</span>
               <span className="text-emerald-400 font-medium">{phpRunning}</span>
             </div>
             {php.length > 0 && (
-              <p className="text-[10px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {php.map(p => `${p.version} (${p.sapi === 'cgi-fcgi' ? 'CGI' : 'FPM'})`).join(', ')}
               </p>
             )}
             {php.length === 0 && (
-              <p className="text-[10px] text-amber-400 mt-1">No PHP detected — install from PHP page</p>
+              <p className="text-xs text-amber-400 mt-1">No PHP detected — install from PHP page</p>
             )}
           </div>
         </div>
 
         {/* Security */}
-        <div className="rounded-lg border border-border bg-card p-4">
+        <div className="rounded-lg border border-border bg-card p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-card-foreground mb-3">
             <ShieldAlert size={15} className="text-red-400" /> Security
           </div>
           {security ? (
             <div className="space-y-2">
-              <div className="flex justify-between text-xs">
+              <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">WAF blocks</span>
                 <span className="text-red-400 font-medium">{security.waf_blocked}</span>
               </div>
-              <div className="flex justify-between text-xs">
+              <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Bot blocks</span>
                 <span className="text-orange-400 font-medium">{security.bot_blocked}</span>
               </div>
-              <div className="flex justify-between text-xs">
+              <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Rate limited</span>
                 <span className="text-amber-400 font-medium">{security.rate_blocked}</span>
               </div>
@@ -240,64 +347,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Latency cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Card icon={<Gauge size={16} />} label="p50" value={stats?.latency_p50_ms != null ? `${stats.latency_p50_ms.toFixed(1)}ms` : '--'} />
-        <Card icon={<Gauge size={16} />} label="p95" value={stats?.latency_p95_ms != null ? `${stats.latency_p95_ms.toFixed(1)}ms` : '--'} />
-        <Card icon={<Gauge size={16} />} label="p99" value={stats?.latency_p99_ms != null ? `${stats.latency_p99_ms.toFixed(1)}ms` : '--'} />
-        <Card icon={<Gauge size={16} />} label="Max" value={stats?.latency_max_ms != null ? `${stats.latency_max_ms.toFixed(1)}ms` : '--'} />
-        <Card icon={<AlertCircle size={16} />} label="Slow" value={stats?.slow_requests?.toLocaleString() ?? '--'} />
-      </div>
-
-      {/* Chart */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-        <h2 className="mb-4 text-sm font-semibold text-card-foreground">Requests Over Time</h2>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={history}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-              <XAxis dataKey="time" stroke="#64748b" fontSize={12} />
-              <YAxis stroke="#64748b" fontSize={12} />
-              <YAxis yAxisId="right" orientation="right" stroke="#f59e0b" fontSize={12} />
-              <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '0.375rem', color: '#e2e8f0', fontSize: '0.875rem' }} />
-              <Legend />
-              <Line type="monotone" dataKey="requests" name="Requests" stroke="#2563eb" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="cacheHits" name="Cache Hits" stroke="#10b981" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="p95" name="p95 Latency (ms)" stroke="#f59e0b" strokeWidth={2} dot={false} yAxisId="right" />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Resource gauges. Color classes are written out literally so the
-          Tailwind v4 JIT keeps them in the production bundle. Don't switch
-          to template-string interpolation — the JIT can't see those. */}
-      {sysInfo && (
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'CPU Load', value: sysInfo.load_1m ? parseFloat(sysInfo.load_1m) : 0, max: sysInfo.cpus || 1, unit: '', text: 'text-blue-400', track: 'bg-blue-500/10', bar: 'bg-blue-500' },
-            { label: 'RAM Used', value: (sysInfo.ram_total_bytes && sysInfo.ram_available_bytes) ? (sysInfo.ram_total_bytes - sysInfo.ram_available_bytes) / (1024 ** 3) : 0, max: sysInfo.ram_total_bytes ? sysInfo.ram_total_bytes / (1024 ** 3) : 1, unit: 'GB', text: 'text-purple-400', track: 'bg-purple-500/10', bar: 'bg-purple-500' },
-            { label: 'Disk Used', value: (sysInfo.disk_total_bytes && sysInfo.disk_free_bytes) ? (sysInfo.disk_total_bytes - sysInfo.disk_free_bytes) / (1024 ** 3) : 0, max: sysInfo.disk_total_bytes ? sysInfo.disk_total_bytes / (1024 ** 3) : 1, unit: 'GB', text: 'text-emerald-400', track: 'bg-emerald-500/10', bar: 'bg-emerald-500' },
-          ].map(g => {
-            const pct = g.max > 0 ? Math.min((g.value / g.max) * 100, 100) : 0;
-            return (
-              <div key={g.label} className="rounded-lg border border-border bg-card p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-muted-foreground">{g.label}</span>
-                  <span className={`text-xs font-semibold ${g.text}`}>{g.value.toFixed(1)}{g.unit} / {g.max.toFixed?.(1) ?? g.max}{g.unit}</span>
-                </div>
-                <div className={`h-2 rounded-full ${g.track} overflow-hidden`}>
-                  <div className={`h-full rounded-full ${g.bar} transition-all duration-500`} style={{ width: `${pct}%` }} />
-                </div>
-                <div className="flex justify-end mt-1"><span className="text-[9px] text-muted-foreground">{pct.toFixed(0)}%</span></div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {/* Domains table */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
           <h2 className="text-sm font-semibold text-card-foreground">Domains ({domains.length})</h2>
         </div>
@@ -320,7 +371,7 @@ export default function Dashboard() {
                   className="cursor-pointer border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                   title={`Open ${d.host}`}
                 >
-                  <td className="px-5 py-3 font-mono text-xs text-blue-400 hover:underline">{d.host}</td>
+                  <td className="px-5 py-3 font-medium text-blue-400 hover:underline">{d.host}</td>
                   <td className="px-5 py-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       d.type === 'php' ? 'bg-purple-500/15 text-purple-400' :
@@ -333,7 +384,7 @@ export default function Dashboard() {
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                       d.ssl === 'auto' ? 'bg-emerald-500/15 text-emerald-400' :
                       d.ssl === 'manual' ? 'bg-amber-500/15 text-amber-400' :
-                      'bg-red-500/15 text-red-400'
+                      'bg-slate-500/15 text-muted-foreground'
                     }`}>{d.ssl}</span>
                   </td>
                   <td className="px-5 py-3">

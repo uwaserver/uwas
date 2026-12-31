@@ -221,9 +221,9 @@ export default function WordPress() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">WordPress</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">WordPress</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage WordPress installations across your domains</p>
         </div>
         <button onClick={loadSites} disabled={loadingSites} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50">
@@ -517,7 +517,7 @@ export default function WordPress() {
                                   setSecurity(s);
                                 })}
                                 disabled={!!actionLoading}
-                                className={`relative h-6 w-11 rounded-full transition ${item.on ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                                className={`relative h-6 w-11 rounded-full transition ${item.on ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${item.on ? 'left-[22px]' : 'left-0.5'}`} />
                               </button>
                             </div>

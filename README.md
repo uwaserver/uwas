@@ -657,7 +657,9 @@ UWAS includes a 42-page React 19 dashboard at `/_uwas/dashboard/` with dark/ligh
 
 **Sites:** Dashboard, Domains, Domain Detail, Topology, Certificates, DNS Zone Editor, Cloudflare, WordPress, Clone/Staging, Migration, File Manager
 
-**Server:** PHP, PHP Config, Applications, Software Library, Database, DB Explorer, SFTP Users, Cron Jobs, Services, Packages, IP Management, Email Guide
+**Apps & Data:** PHP, PHP Config, Applications, Software Library, Database, DB Explorer
+
+**Server:** SFTP Users, Cron Jobs, Services, Packages, IP Management, Email Guide
 
 **Performance:** Cache, Metrics, Analytics, Logs
 

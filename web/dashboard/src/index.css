@@ -1,22 +1,81 @@
 @import "tailwindcss";
 
+/* dark: follows the theme chosen in the panel, not the one of the system. */
+@custom-variant dark (&:where(:root:not(.light) *));
+
+/* Fonts are bundled: the panel must work without internet access. Only the
+   Latin subsets, which cover the panel's own text and Turkish; other scripts
+   fall back to the system font. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20, U+A0, U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B, U+27E-284, U+286-290, U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-301, U+303-304, U+306-309, U+30C, U+30F, U+31B, U+323, U+326, U+328, U+1D00, U+1D0D, U+1D1B, U+1D43, U+1D47-1D49, U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D62-1D65, U+1D9C, U+1DA0, U+1DBB, U+1DBF, U+1E00-1E9B, U+1E9D-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20AF, U+20B1-20B5, U+20B8-20BA, U+20BC-20BF, U+2113, U+2C7C, U+2C7F, U+A7FF;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+1D5-1D8, U+1DB-1DC, U+1DE-1DF, U+1FA-1FB, U+22A-22D, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1E08-1E09, U+1E2E-1E2F, U+1E4C-1E4F, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+202F, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+D, U+20, U+A0, U+100-130, U+134-151, U+154-17F, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E6-1E7, U+1EA-1EB, U+1F4-1F5, U+1FC-1FF, U+218-21B, U+232-233, U+237, U+259, U+2B9-2BA, U+2BC, U+2C7, U+2C9, U+2DD, U+2F3, U+2F7, U+300-301, U+303-304, U+306-30C, U+31B, U+323, U+326-328, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20AB, U+20AE, U+20BD, U+20BF, U+2113;
+}
+@font-face {
+  font-family: 'JetBrains Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-309, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+
+/* Palette from docs/WEBUI.md: warm charcoal, never pure black. */
 @theme {
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+  /* No ligatures: != and -> in logs and code must show the typed characters. */
+  --font-mono--font-feature-settings: "liga" 0, "calt" 0;
   --color-primary: #2563eb;
   --color-primary-foreground: #ffffff;
-  --color-background: #0f172a;
-  --color-foreground: #e2e8f0;
-  --color-card: #1e293b;
-  --color-card-foreground: #e2e8f0;
-  --color-border: #334155;
-  --color-muted: #1e293b;
-  --color-muted-foreground: #94a3b8;
-  --color-accent: #334155;
-  --color-sidebar: #131c31;
-  --color-sidebar-foreground: #a9b6ca;
-  --color-accent-foreground: #e2e8f0;
+  --color-background: #131316;
+  --color-foreground: #ededf0;
+  --color-card: #1a1a1f;
+  --color-card-foreground: #ededf0;
+  --color-border: #32323c;
+  --color-muted: #222228;
+  --color-muted-foreground: #a0a0ab;
+  --color-accent: #2a2a32;
+  --color-accent-hover: #3a3a45;
+  --color-sidebar: #1a1a1f;
+  --color-sidebar-foreground: #a8a8b3;
+  --color-accent-foreground: #ededf0;
   --color-destructive: #ef4444;
   --color-success: #10b981;
   --color-warning: #f59e0b;
+  --color-chart-1: #4f6df5;
+  --color-chart-2: #059669;
+  /* Button colours one step darker than Tailwind's, so that white text on them
+     is readable (4.5:1); the -700 shades are their hover state. */
+  --color-emerald-600: #047857;
+  --color-emerald-700: #065f46;
+  --color-green-600: #15803d;
+  --color-green-700: #166534;
+  --color-amber-600: #b45309;
+  --color-amber-700: #92400e;
+  --color-orange-600: #c2410c;
+  --color-orange-700: #9a3412;
+  --color-yellow-600: #a16207;
+  --color-yellow-700: #854d0e;
   --radius-lg: 0.5rem;
   --radius-md: 0.375rem;
   --radius-sm: 0.25rem;
@@ -33,23 +92,90 @@
 
 /* Light theme overrides */
 .light {
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
+  --color-background: #f8f8fa;
+  --color-foreground: #1a1a22;
   --color-card: #ffffff;
-  --color-card-foreground: #0f172a;
-  --color-border: #e2e8f0;
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
-  --color-accent: #e2e8f0;
-  --color-sidebar: #f1f5f9;
-  --color-sidebar-foreground: #475569;
-  --color-accent-foreground: #0f172a;
+  --color-card-foreground: #1a1a22;
+  --color-border: #d4d4dc;
+  --color-muted: #e8e8ee;
+  --color-muted-foreground: #55556a;
+  --color-accent: #e8e8ee;
+  --color-accent-hover: #d4d4dc;
+  --color-accent-foreground: #1a1a22;
+  --color-sidebar: #f0f0f4;
+  --color-sidebar-foreground: #55556a;
+  --color-chart-1: #2563eb;
+}
+
+/* The pages colour their text with the light shades (text-red-400 ...), which
+   were chosen for the dark theme and are hardly readable on white. On light
+   surfaces these shades are the dark ones. */
+.light {
+  --color-red-200: #b91c1c;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #065f46;
+  --color-emerald-400: #065f46;
+  --color-green-200: #166534;
+  --color-green-300: #166534;
+  --color-green-400: #166534;
+  --color-blue-200: #1d4ed8;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #1d4ed8;
+  --color-amber-200: #92400e;
+  --color-amber-300: #92400e;
+  --color-amber-400: #92400e;
+  --color-yellow-200: #854d0e;
+  --color-yellow-300: #854d0e;
+  --color-yellow-400: #854d0e;
+  --color-orange-200: #9a3412;
+  --color-orange-300: #9a3412;
+  --color-orange-400: #9a3412;
+  --color-purple-200: #7e22ce;
+  --color-purple-300: #7e22ce;
+  --color-purple-400: #7e22ce;
+  --color-violet-200: #6d28d9;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #6d28d9;
+  --color-indigo-200: #4338ca;
+  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4338ca;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #155e75;
+  --color-cyan-400: #155e75;
+  --color-teal-200: #115e59;
+  --color-teal-300: #115e59;
+  --color-teal-400: #115e59;
+  --color-pink-200: #9d174d;
+  --color-pink-300: #9d174d;
+  --color-pink-400: #9d174d;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #9f1239;
+  --color-rose-400: #9f1239;
+}
+
+/* Blocks that stay dark in both themes, such as the terminal. */
+.dark-surface {
+  --color-foreground: #ededf0;
+  --color-card-foreground: #ededf0;
+  --color-muted-foreground: #a0a0ab;
+  --color-border: #32323c;
+  --color-red-300: #ffa2a2;
+  --color-red-400: #ff6467;
+  --color-emerald-300: #5ee9b5;
+  --color-emerald-400: #00d492;
+  --color-green-400: #05df72;
+  --color-amber-300: #ffd230;
+  --color-amber-400: #ffb900;
+  --color-blue-300: #8ec5ff;
+  --color-blue-400: #51a2ff;
 }
 
 body {
   background-color: var(--color-background);
   color: var(--color-foreground);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -71,7 +197,8 @@ body {
 
 /* Touch-friendly buttons on mobile */
 @media (max-width: 640px) {
-  button, select, input {
+  /* Not the switches (w-9, w-11), which it stretched, nor checkboxes. */
+  button:not(.w-9, .w-11), select, input:not([type='checkbox'], [type='radio']) {
     min-height: 2.5rem;
   }
 }

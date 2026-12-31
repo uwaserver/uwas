@@ -14,11 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Dashboard: redesigned left menu, with the same groups and pages. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
+- Dashboard: redesigned left menu. PHP, applications and databases have their own group, Apps & Data; the other pages stay in their groups. It has a tighter layout, a separate icon for each page, the brand colour from the settings and readable contrast in both themes. Opened groups are remembered, and the group of the current page opens however the page was reached.
+- Dashboard: new colours for the dark and the light theme (charcoal and off-white instead of blue-grey), and the Inter and JetBrains Mono fonts, which are part of the panel and need no internet access.
+- Dashboard: the overview page is shorter. The request chart shows new requests between two updates instead of the ever-growing total, response times have their own chart, and CPU, RAM and disk each have one card with their usage.
 
 ### Fixed
 
 - Dashboard: on phones the statistics bar no longer covers the menu button or wraps its text, and page titles no longer touch that bar.
+- Dashboard: coloured text, status badges and switches are readable in the light theme, where they were nearly invisible on white, and white text on green and orange buttons is readable in both.
+- Dashboard: the note about a feature that is not enabled follows the theme of the panel instead of the one of the operating system.
+- Dashboard: switches are no longer stretched on phones, and Settings, Logs, Config Editor and the pages of a domain fit the width of the screen.
 - Dashboard: the closed menu on phones can no longer be reached with the keyboard.
 
 ## [0.11.52] - 2026-12-31

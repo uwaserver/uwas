@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Activity, AppWindow, Archive, ArrowRightLeft, Box, BrickWall, ChartColumn, ClipboardList, Clock, Cloud, Copy,
-  Database, EthernetPort, FileCode, FileCog, FolderOpen, Gauge, Globe, Info, LayoutDashboard, LibraryBig,
+  Database, EthernetPort, FileCode, FileCog, FolderOpen, Gauge, Globe, Info, Layers, LayoutDashboard, LibraryBig,
   Lock, Mail, MonitorCog, Network, Newspaper, Package, RefreshCw, ScrollText, Server, Settings, Shield,
   ShieldCheck, ShieldQuestionMark, SlidersHorizontal, Stethoscope, Table2, Terminal, TrendingUp, UserCog,
   Users, WandSparkles, Waypoints, Webhook, Zap,
@@ -51,8 +51,8 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Server',
-    icon: Server,
+    label: 'Apps & Data',
+    icon: Layers,
     items: [
       { to: '/php', label: 'PHP', icon: FileCode, keywords: 'fpm versions extensions install' },
       { to: '/php-config', label: 'PHP Config', icon: SlidersHorizontal, keywords: 'php.ini memory limit upload size' },
@@ -60,6 +60,12 @@ export const navGroups: NavGroup[] = [
       { to: '/software', label: 'Software Library', icon: LibraryBig, keywords: 'install docker containers catalog' },
       { to: '/database', label: 'Database', icon: Database, keywords: 'mysql mariadb users export import' },
       { to: '/db-explorer', label: 'DB Explorer', icon: Table2, keywords: 'sql query tables rows' },
+    ],
+  },
+  {
+    label: 'Server',
+    icon: Server,
+    items: [
       { to: '/users', label: 'SFTP Users', icon: Users, keywords: 'ftp accounts ssh keys' },
       { to: '/cron', label: 'Cron Jobs', icon: Clock, featureKey: 'cron_monitor', keywords: 'schedule tasks timer' },
       { to: '/services', label: 'Services', icon: Activity, keywords: 'systemd restart start stop' },

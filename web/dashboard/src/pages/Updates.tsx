@@ -88,9 +88,9 @@ export default function Updates() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Updates</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Updates</h1>
           <p className="text-sm text-muted-foreground">Check for and install UWAS updates</p>
         </div>
       </div>

@@ -258,7 +258,7 @@ export default function DBExplorer() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2 text-foreground">
             <Database className="h-6 w-6" />
@@ -498,14 +498,14 @@ export default function DBExplorer() {
                         <td className="px-3 py-2 text-muted-foreground">{col.type}</td>
                         <td className="px-3 py-2">
                           <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                            col.nullable === 'YES' ? 'bg-secondary text-secondary-foreground' : 'bg-primary text-primary-foreground'
+                            col.nullable === 'YES' ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground'
                           }`}>
                             {col.nullable}
                           </span>
                         </td>
                         <td className="px-3 py-2">
                           {col.key && (
-                            <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium text-yellow-600 border-yellow-200">
+                            <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium text-amber-400 border-amber-500/30">
                               {col.key}
                             </span>
                           )}

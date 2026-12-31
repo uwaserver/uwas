@@ -907,14 +907,14 @@ export default function Domains() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Domains</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Domains</h1>
           <p className="text-sm text-muted-foreground">
             {loading ? 'Loading...' : `${domains.length} domain${domains.length !== 1 ? 's' : ''} configured`}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button onClick={async () => {
             const input = await promptText({
               title: 'Bulk import domains',
@@ -1201,7 +1201,7 @@ export default function Domains() {
                     type="button"
                     onClick={() => patchField('forceSSL', !form.forceSSL)}
                     disabled={form.ssl === 'off'}
-                    className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-emerald-500' : 'bg-slate-600'}`}
+                    className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed ${form.forceSSL && form.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
                     aria-pressed={form.forceSSL && form.ssl !== 'off'}
                     title={form.ssl === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
                   >
@@ -1280,7 +1280,7 @@ export default function Domains() {
                               placeholder="127.0.0.1:9000" className={inputCls} />
                             {phpInstalls.length > 0 && (
                               <button type="button" onClick={() => { setPhpCustomInput(false); patchField('phpFpmAddress', phpInstalls[0]?.listen_addr ?? ''); }}
-                                className="shrink-0 rounded-md bg-accent px-3 py-2 text-xs font-medium text-card-foreground transition hover:bg-[#475569]">
+                                className="shrink-0 rounded-md bg-accent px-3 py-2 text-xs font-medium text-card-foreground transition hover:bg-accent-hover">
                                 List
                               </button>
                             )}
@@ -1553,7 +1553,7 @@ export default function Domains() {
                 {/* Submit */}
                 <div className="flex justify-end gap-3 pt-2">
                   <button type="button" onClick={() => { setShowAdd(false); setEditingHost(null); setPhpCustomInput(false); }}
-                    className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-[#475569]">
+                    className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent-hover">
                     Cancel
                   </button>
                   <button type="submit" disabled={submitting || !form.host.trim() || (form.type === 'php' && phpInstalls.filter(p => p.sapi !== 'cli').length === 0)}
@@ -1625,7 +1625,7 @@ export default function Domains() {
               {dialogError}
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowRedirect(false)}
-                  className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-[#475569]">
+                  className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-card-foreground transition hover:bg-accent-hover">
                   Cancel
                 </button>
                 <button type="submit" disabled={submitting || !redirectForm.baseHost.trim() || !redirectForm.targetHost}
@@ -1701,7 +1701,7 @@ function DomainRow({
   onCleanupChange,
 }: DomainRowProps) {
   const isHealthy = health?.status === 'up';
-  const responseMs = health?.ms ?? 0;
+  const mainHost = d.main_host || (d.canonical_host === 'www' ? `www.${d.host}` : d.host);
 
   return (
     <>
@@ -1723,31 +1723,23 @@ function DomainRow({
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-500 shrink-0" title="Health unknown" />
             )}
             <div className="min-w-0">
-              <span className="block font-mono text-xs">{d.host}</span>
-              {d.type !== 'redirect' && (
-                <span className="block truncate text-[9px] text-muted-foreground">
-                  Main: <span className="font-mono">{d.main_host || (d.canonical_host === 'www' ? `www.${d.host}` : d.host)}</span>
+              <span className="block font-medium">{d.host}</span>
+              {d.type !== 'redirect' && mainHost !== d.host && (
+                <span className="block truncate text-xs text-muted-foreground">
+                  Main: <span className="font-mono">{mainHost}</span>
                 </span>
               )}
             </div>
-            {health && !isHealthy && (
-              <span className={`rounded px-1.5 py-0.5 text-[9px] font-medium ${
-                healthWord(health) === 'Error' ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400'
-              }`}>{healthWord(health)}</span>
-            )}
-            {health && isHealthy && (
-              <span className="text-[9px] text-muted-foreground">{responseMs}ms</span>
-            )}
             <RouterLink to={`/domains/${encodeURIComponent(d.host)}`} onClick={e => e.stopPropagation()}
-              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-blue-400 hover:bg-blue-500/10 flex items-center gap-0.5"
+              className="rounded px-1.5 py-0.5 text-xs font-medium text-blue-400 hover:bg-blue-500/10 flex items-center gap-0.5"
               title="Manage domain">
-              Manage <ExternalLink size={9} />
+              Manage <ExternalLink size={11} />
             </RouterLink>
           </div>
         </td>
         <td className="px-5 py-3"><TypeBadge type={d.type} /></td>
         <td className="px-5 py-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <SslBadge ssl={d.ssl} />
             {d.cloudflare_only && (
               <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-400" title="Only Cloudflare IP ranges can reach this origin">
@@ -1757,13 +1749,13 @@ function DomainRow({
             <button
               onClick={e => { e.stopPropagation(); onToggleForceSSL(d); }}
               disabled={d.ssl === 'off' || forceUpdating}
-              className={`relative h-5 w-9 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${d.force_ssl && d.ssl !== 'off' ? 'bg-emerald-500' : 'bg-slate-600'}`}
+              className={`relative h-5 w-9 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${d.force_ssl && d.ssl !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
               title={d.ssl === 'off' ? 'Enable SSL mode first' : 'Force SSL'}
               aria-pressed={d.force_ssl && d.ssl !== 'off'}
             >
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${d.force_ssl && d.ssl !== 'off' ? 'left-[18px]' : 'left-0.5'}`} />
             </button>
-            <span className={`text-[10px] ${d.force_ssl && d.ssl !== 'off' ? 'text-emerald-400' : 'text-muted-foreground'}`}>Force</span>
+            <span className={`text-xs ${d.force_ssl && d.ssl !== 'off' ? 'text-emerald-400' : 'text-muted-foreground'}`}>Force</span>
           </div>
         </td>
         <td className="px-5 py-3 font-mono text-xs text-muted-foreground">{d.ip || 'shared'}</td>
@@ -1786,7 +1778,7 @@ function DomainRow({
               </label>
               <div className="flex items-center gap-2">
                 <button onClick={() => onDelete(d.host)} className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white transition hover:bg-red-700">Delete</button>
-                <button onClick={() => onConfirmDelete(null)} className="rounded bg-accent px-2 py-1 text-xs font-medium text-card-foreground transition hover:bg-[#475569]">Cancel</button>
+                <button onClick={() => onConfirmDelete(null)} className="rounded bg-accent px-2 py-1 text-xs font-medium text-card-foreground transition hover:bg-accent-hover">Cancel</button>
               </div>
             </div>
           ) : (

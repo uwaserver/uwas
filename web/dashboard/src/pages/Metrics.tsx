@@ -98,9 +98,9 @@ export default function Metrics() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Metrics</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Metrics</h1>
           <p className="text-sm text-muted-foreground">
             Prometheus-format server metrics
           </p>

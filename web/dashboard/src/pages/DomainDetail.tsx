@@ -427,7 +427,7 @@ export default function DomainDetail() {
   if (!detail) return (
     <div className="space-y-4 py-12 text-center text-muted-foreground">
       <p className="text-sm">Domain "{host}" not found.</p>
-      <Link to="/domains" className="inline-block rounded-md bg-accent px-4 py-2 text-xs text-card-foreground hover:bg-[#475569]">Back to Domains</Link>
+      <Link to="/domains" className="inline-block rounded-md bg-accent px-4 py-2 text-xs text-card-foreground hover:bg-accent-hover">Back to Domains</Link>
     </div>
   );
 
@@ -453,17 +453,17 @@ export default function DomainDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-4">
           <Link to="/domains" className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft size={18} /></Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-xl font-bold sm:text-2xl text-foreground">{host}</h1>
+          <div className="min-w-0 break-words">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-foreground">{host}</h1>
               <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700">
                 Visit <ExternalLink size={10} />
               </a>
             </div>
-            <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium">{detail.type}</span>
               <span>{detail.ssl?.mode === 'auto' ? 'Auto SSL' : detail.ssl?.mode}</span>
               {detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' && (
@@ -486,7 +486,7 @@ export default function DomainDetail() {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
           </div>
-          <div className="flex-1 flex items-center gap-2 rounded-md bg-card px-3 py-1.5 text-xs text-muted-foreground font-mono">
+          <div className="min-w-0 flex-1 flex items-center gap-2 truncate rounded-md bg-card px-3 py-1.5 text-xs text-muted-foreground font-mono">
             {!sslOff && <Lock size={10} className="text-emerald-400" />}{siteUrl}
           </div>
           <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
@@ -514,7 +514,7 @@ export default function DomainDetail() {
       {msg && <div className={`rounded-md px-4 py-2.5 text-sm ${msg.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>{msg.text}</div>}
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex gap-1 overflow-x-auto border-b border-border *:shrink-0">
         {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium transition border-b-2 ${tab === t.id
@@ -625,7 +625,7 @@ export default function DomainDetail() {
             <button
               onClick={() => setForceSSL(!(detail.ssl?.force_ssl ?? false))}
               disabled={saving || (detail.ssl?.mode ?? 'off') === 'off'}
-              className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-emerald-500' : 'bg-slate-600'}`}
+              className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${detail.ssl?.force_ssl && detail.ssl?.mode !== 'off' ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
               aria-pressed={detail.ssl?.force_ssl && detail.ssl?.mode !== 'off'}
               title={(detail.ssl?.mode ?? 'off') === 'off' ? 'Enable SSL mode first' : 'Force HTTP to HTTPS'}
             >
@@ -641,7 +641,7 @@ export default function DomainDetail() {
               <button
                 onClick={() => setCloudflareOriginOnly(!cloudflareOnly)}
                 disabled={saving}
-                className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-orange-500' : 'bg-slate-600'}`}
+                className={`relative h-6 w-11 rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${cloudflareOnly ? 'bg-orange-500' : 'bg-muted-foreground/50'}`}
                 aria-pressed={cloudflareOnly}
                 title="Require Cloudflare origin IPs"
               >
@@ -722,7 +722,7 @@ export default function DomainDetail() {
                 <p className="text-[10px] text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
               </div>
               <button onClick={() => setWafEnabled(!wafEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -733,7 +733,7 @@ export default function DomainDetail() {
                 <p className="text-[10px] text-muted-foreground">Block direct linking to images/files</p>
               </div>
               <button onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>
             </div>
@@ -748,7 +748,7 @@ export default function DomainDetail() {
               </div>
               <button
                 onClick={() => setBasicAuthEnabled(!basicAuthEnabled)}
-                className={`relative h-6 w-11 rounded-full transition ${basicAuthEnabled ? 'bg-emerald-500' : 'bg-slate-600'}`}
+                className={`relative h-6 w-11 rounded-full transition ${basicAuthEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${basicAuthEnabled ? 'left-[22px]' : 'left-0.5'}`} />
               </button>

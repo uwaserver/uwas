@@ -418,14 +418,14 @@ export default function FileManager() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">File Manager</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">File Manager</h1>
           <p className="mt-1 text-sm text-muted-foreground">Browse and edit domain or application files.</p>
         </div>
         <button
           onClick={loadFiles}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <RefreshCw size={12} /> Refresh
         </button>
@@ -548,14 +548,14 @@ export default function FileManager() {
           {currentPath !== '.' && (
             <button
               onClick={navigateUp}
-              className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+              className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
             >
               <ArrowLeft size={12} /> Up
             </button>
           )}
           <button
             onClick={() => setShowNewFolder(true)}
-            className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+            className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
           >
             <Plus size={12} /> New Folder
           </button>

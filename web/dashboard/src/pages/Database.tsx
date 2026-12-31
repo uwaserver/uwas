@@ -573,14 +573,14 @@ export default function Database() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Database</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Database</h1>
           <p className="text-sm text-muted-foreground">MySQL / MariaDB management</p>
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <RefreshCw size={12} /> Refresh
         </button>
@@ -1509,7 +1509,7 @@ function SQLExplorer({ databases }: { databases: { name: string }[] }) {
             )}
 
             {/* SQL editor */}
-            <div className="rounded-lg border border-border bg-[#0d1117] overflow-hidden">
+            <div className="rounded-lg border border-border dark-surface bg-[#0d1117] overflow-hidden">
               <textarea value={sql} onChange={e => setSQL(e.target.value)}
                 onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); executeQuery(); } }}
                 rows={4} placeholder="SELECT * FROM users WHERE id > 10"

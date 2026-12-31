@@ -107,7 +107,7 @@ export default function PinModal({ open, title, message, onConfirm, onCancel }: 
         <p id="pin-modal-desc" className="text-xs text-muted-foreground mb-4">
           {message || 'Enter your pin code to confirm this destructive operation.'}
         </p>
-        <p className="-mt-2 mb-4 text-[11px] text-muted-foreground/80">
+        <p className="-mt-2 mb-4 text-[11px] text-muted-foreground">
           The admin PIN is set under Settings → Admin (pin_code in the config file).
         </p>
 

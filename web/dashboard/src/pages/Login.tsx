@@ -146,7 +146,7 @@ export default function Login() {
               {(branding.name || 'UWAS')[0]}
             </div>
           )}
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">{branding.name || 'UWAS Dashboard'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">{branding.name || 'UWAS Dashboard'}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {step === 'totp' ? 'Enter your 2FA code' : step === 'recovery' ? 'Enter a recovery code' : 'Sign in to manage your server'}
           </p>

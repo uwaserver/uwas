@@ -147,7 +147,7 @@ export default function AutoBlockPanel() {
           )}
           <button
             onClick={load}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
           >
             <RefreshCw size={12} /> Refresh
           </button>
@@ -261,7 +261,7 @@ export default function AutoBlockPanel() {
                     <td className="px-5 py-2.5 text-right">
                       <button
                         onClick={() => handleRemove(b)}
-                        className="rounded-md bg-accent px-2.5 py-1 text-xs text-card-foreground hover:bg-[#475569]"
+                        className="rounded-md bg-accent px-2.5 py-1 text-xs text-card-foreground hover:bg-accent-hover"
                       >
                         Unblock
                       </button>

@@ -582,9 +582,9 @@ export default function PHP() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">PHP Manager</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">PHP Manager</h1>
           <p className="text-sm text-muted-foreground">
             {installs.filter(i => i.sapi !== 'cli').length} PHP engine{installs.filter(i => i.sapi !== 'cli').length !== 1 ? 's' : ''} detected
             {instances.length > 0 && <> &middot; {instances.length} assigned &middot; {runningCount} running</>}
@@ -592,7 +592,7 @@ export default function PHP() {
         </div>
         <button
           onClick={() => void loadAll()}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <RefreshCw size={12} /> Refresh
         </button>
@@ -714,7 +714,7 @@ export default function PHP() {
                   {advisory && (
                     <div role="alert" className="mb-3 rounded bg-red-500/10 px-3 py-2">
                       <p className="text-xs font-medium text-red-400">{isEol ? 'End-of-life' : 'Security update required'}</p>
-                      <p className="text-[10px] text-red-300/70">{advisory}</p>
+                      <p className="text-[10px] text-red-300">{advisory}</p>
                       {!isEol && (
                         <button
                           onClick={() => void handleUpdate(shortVer)}
@@ -748,7 +748,7 @@ export default function PHP() {
                   {domainCount > 0 && (
                     <div className="mb-3 rounded bg-blue-500/10 px-3 py-2">
                       <p className="text-xs text-blue-400 font-medium">{domainCount} domain{domainCount > 1 ? 's' : ''} attached</p>
-                      <p className="text-[10px] text-blue-300/60 truncate">{domains.join(', ')}</p>
+                      <p className="text-[10px] text-blue-300 truncate">{domains.join(', ')}</p>
                     </div>
                   )}
 
@@ -1202,7 +1202,7 @@ function InstanceRow({
             className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs transition ${
               row.configExpanded
                 ? 'bg-blue-500/15 text-blue-400'
-                : 'bg-accent text-muted-foreground hover:bg-[#475569]'
+                : 'bg-accent text-muted-foreground hover:bg-accent-hover'
             }`}
           >
             <Settings size={12} />
@@ -1261,7 +1261,7 @@ function InstanceRow({
                     {inst.dedicated_requested && (
                       <button
                         onClick={() => onChangePool('shared')}
-                        className="rounded-md bg-accent px-2 py-1 text-xs text-muted-foreground hover:bg-[#475569]"
+                        className="rounded-md bg-accent px-2 py-1 text-xs text-muted-foreground hover:bg-accent-hover"
                       >
                         Use the shared pool
                       </button>
@@ -1307,7 +1307,7 @@ function InstanceRow({
                   </button>
                   <button
                     onClick={onResetConfig}
-                    className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+                    className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
                   >
                     <RotateCcw size={12} />
                     Reset to defaults

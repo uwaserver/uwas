@@ -88,7 +88,7 @@ export default function EmailGuide() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold sm:text-2xl text-foreground">Email Configuration</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Email Configuration</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           DNS records needed for email delivery. Add these at your DNS provider.
         </p>
@@ -104,7 +104,7 @@ export default function EmailGuide() {
       {/* Domain selector */}
       {domains.length === 0 ? loadError ? null : (
         <div className="rounded-lg border border-dashed border-border bg-card px-6 py-12 text-center">
-          <Mail size={32} className="mx-auto mb-3 text-muted-foreground/60" />
+          <Mail size={32} className="mx-auto mb-3 text-muted-foreground" />
           <p className="text-sm font-medium text-card-foreground">No domains yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Add a domain on the <RouterLink to="/domains" className="text-blue-400 hover:underline">Domains page</RouterLink> to generate the DNS records you need for email.

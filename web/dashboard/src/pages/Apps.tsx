@@ -1099,7 +1099,7 @@ export default function Apps() {
                           placeholder="auto"
                           className="w-full rounded-md border border-blue-500/30 bg-background px-3 py-2 text-sm font-mono"
                         />
-                        <span className="block text-[11px] text-blue-200/70">
+                        <span className="block text-[11px] text-blue-200">
                           Runs with the app&apos;s environment variables. With NODE_ENV=production among them npm skips devDependencies: use npm install --include=dev (or npm ci --include=dev) when the build needs them.
                         </span>
                       </label>
@@ -1162,12 +1162,12 @@ export default function Apps() {
                       <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] text-emerald-100/90">
                         {deployKeyResult.public_key}
                       </pre>
-                      <p className="mt-2 text-[10px] text-emerald-200/80">
+                      <p className="mt-2 text-[10px] text-emerald-200">
                         Add this public key on GitHub: repo → Settings → Deploy keys (read-only). Use a git@ or ssh:// Git URL.
                       </p>
                     </div>
                   )}
-                  <p className="mt-2 text-[10px] text-blue-200/80">
+                  <p className="mt-2 text-[10px] text-blue-200">
                     {editing?.mode === 'edit'
                       ? 'Generate creates an app-specific ed25519 key. Copy the public key into the private repo as a read-only deploy key, then use git@ / ssh://. Leave the HTTPS token empty to keep a stored credential.'
                       : 'Create the app first, then open Deploy (or Edit) and click Generate for a GitHub deploy key — or paste an absolute SSH private-key path / HTTPS token here.'}

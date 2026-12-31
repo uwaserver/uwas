@@ -27,7 +27,7 @@ export default function FeatureBanner({ feature, status, label }: Props) {
             {title} is not enabled on this server
           </h3>
           {status.reason && (
-            <p className="text-sm text-amber-800 dark:text-amber-300/90 mt-1">
+            <p className="text-sm text-amber-800 dark:text-amber-300 mt-1">
               {status.reason}
             </p>
           )}

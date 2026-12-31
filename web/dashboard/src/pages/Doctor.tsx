@@ -63,9 +63,9 @@ export default function Doctor() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">System Doctor</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">System Doctor</h1>
           <p className="text-sm text-muted-foreground">Diagnose issues and auto-fix problems</p>
         </div>
         <div className="flex items-center gap-2">

@@ -36,7 +36,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
     php: '#a855f7',
     proxy: '#f97316',
     app: '#22c55e',
-    redirect: '#64748b',
+    redirect: 'var(--color-muted-foreground)',
   };
 
   // ---- Internet node (left) ----
@@ -47,7 +47,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
     style: {
-      background: '#334155', color: '#e2e8f0', border: '2px solid #475569',
+      background: 'var(--color-border)', color: 'var(--color-foreground)', border: '2px solid var(--color-border)',
       borderRadius: '50%', width: 90, height: 90, display: 'flex',
       alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px',
     },
@@ -74,8 +74,8 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
     style: { stroke: '#2563eb', strokeWidth: 2 },
     markerEnd: { type: MarkerType.ArrowClosed, color: '#2563eb' },
     label: 'HTTP/S',
-    labelStyle: { fill: '#94a3b8', fontSize: 10 },
-    labelBgStyle: { fill: '#1e293b', fillOpacity: 0.8 },
+    labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 10 },
+    labelBgStyle: { fill: 'var(--color-card)', fillOpacity: 0.8 },
   });
 
   // ---- PHP version nodes (shared, right side) ----
@@ -94,7 +94,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
       style: {
-        background: '#1e293b', color: '#c084fc', border: '2px solid #a855f7',
+        background: 'var(--color-card)', color: 'var(--color-purple-400)', border: '2px solid #a855f7',
         borderRadius: '10px', padding: '10px 20px', fontWeight: 700, fontSize: '13px',
       },
     });
@@ -106,7 +106,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
   domains.forEach((d, i) => {
     const domainId = `domain-${i}`;
     const yPos = startY + i * 80;
-    const color = typeColors[d.type] ?? '#64748b';
+    const color = typeColors[d.type] ?? 'var(--color-muted-foreground)';
     const cert = certs?.[d.host];
     const php = phpMap[d.host];
 
@@ -127,7 +127,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
       style: {
-        background: '#0f172a', color: '#e2e8f0', border: `2px solid ${color}`,
+        background: 'var(--color-background)', color: 'var(--color-foreground)', border: `2px solid ${color}`,
         borderRadius: '8px', padding: '8px 14px', fontSize: '11px',
         whiteSpace: 'pre-line' as const, textAlign: 'center' as const,
         lineHeight: '1.4', cursor: 'pointer',
@@ -153,8 +153,8 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
         style: { stroke: '#a855f7', strokeDasharray: php.running ? undefined : '5 5' },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#a855f7' },
         label: php.running ? `${php.listen_addr}` : 'stopped',
-        labelStyle: { fill: '#94a3b8', fontSize: 9 },
-        labelBgStyle: { fill: '#1e293b', fillOpacity: 0.8 },
+        labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 9 },
+        labelBgStyle: { fill: 'var(--color-card)', fillOpacity: 0.8 },
       });
     }
 
@@ -168,7 +168,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         style: {
-          background: '#1e293b', color: '#f97316', border: '1px dashed #f97316',
+          background: 'var(--color-card)', color: 'var(--color-orange-400)', border: '1px dashed #f97316',
           borderRadius: '6px', padding: '6px 12px', fontSize: '10px',
         },
       });
@@ -192,7 +192,7 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         style: {
-          background: '#1e293b', color: '#22c55e', border: '2px solid #22c55e',
+          background: 'var(--color-card)', color: 'var(--color-green-400)', border: '2px solid #22c55e',
           borderRadius: '10px', padding: '8px 16px', fontSize: '10px',
           whiteSpace: 'pre-line' as const, textAlign: 'center' as const,
         },
@@ -205,8 +205,8 @@ function buildGraph({ domains, certs, phpMap }: TopologyData) {
         style: { stroke: '#22c55e' },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#22c55e' },
         label: 'reverse proxy',
-        labelStyle: { fill: '#94a3b8', fontSize: 9 },
-        labelBgStyle: { fill: '#1e293b', fillOpacity: 0.8 },
+        labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 9 },
+        labelBgStyle: { fill: 'var(--color-card)', fillOpacity: 0.8 },
       });
     }
   });
@@ -269,12 +269,12 @@ export default function Topology() {
     <div className="space-y-6">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Topology</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Topology</h1>
           <p className="text-sm text-muted-foreground">
             Click a domain node to open it. Drag nodes to rearrange.
           </p>
         </div>
-        <button onClick={loadAll} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]">
+        <button onClick={loadAll} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
           <RefreshCw size={12} /> Refresh
         </button>
       </div>
@@ -303,11 +303,11 @@ export default function Topology() {
             }}
             fitView
             proOptions={{ hideAttribution: true }}
-            style={{ background: '#1e293b' }}
+            style={{ background: 'var(--color-card)' }}
           >
-            <Background color="#334155" gap={20} />
+            <Background color="var(--color-border)" gap={20} />
             <Controls
-              style={{ background: '#1e293b', border: '1px solid #334155' }}
+              style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
             />
           </ReactFlow>
         </div>
@@ -319,7 +319,7 @@ export default function Topology() {
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#a855f7]" /> PHP</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f97316]" /> Proxy</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#22c55e]" /> App</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#64748b]" /> Redirect</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground" /> Redirect</span>
         <span>|</span>
         <span>🔒 SSL Active</span>
         <span>⏳ SSL Pending</span>

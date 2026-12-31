@@ -117,16 +117,16 @@ export default function Cache() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Cache</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cache</h1>
           <p className="text-sm text-muted-foreground">
             {cacheStats?.enabled
               ? `${cacheStats.entries} entries, ${formatBytes(cacheStats.used_bytes)} used`
               : cacheStats || !loadError ? 'Cache not enabled' : 'Cache stats unavailable'}
           </p>
         </div>
-        <button onClick={fetchCacheStats} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]">
+        <button onClick={fetchCacheStats} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
           <RefreshCw size={12} /> Refresh
         </button>
       </div>
@@ -161,9 +161,9 @@ export default function Cache() {
           <h3 className="mb-3 text-sm font-semibold text-card-foreground">Cache Hits Over Time</h3>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={chartData}>
-              <XAxis dataKey="time" tick={{ fill: '#64748b', fontSize: 10 }} />
-              <YAxis tick={{ fill: '#64748b', fontSize: 10 }} />
-              <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} labelStyle={{ color: '#94a3b8' }} />
+              <XAxis dataKey="time" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 10 }} />
+              <YAxis tick={{ fill: 'var(--color-muted-foreground)', fontSize: 10 }} />
+              <Tooltip contentStyle={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8 }} labelStyle={{ color: 'var(--color-muted-foreground)' }} />
               <Area type="monotone" dataKey="hits" stroke="#10b981" fill="#10b981" fillOpacity={0.15} />
             </AreaChart>
           </ResponsiveContainer>
@@ -174,7 +174,7 @@ export default function Cache() {
             <ResponsiveContainer width="100%" height={200}>
               <PieChart><Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
                 {pieData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-              </Pie><Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: 8 }} /></PieChart>
+              </Pie><Tooltip contentStyle={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8 }} /></PieChart>
             </ResponsiveContainer>
           ) : (
             <div className="flex h-[200px] items-center justify-center text-sm text-muted-foreground">No cache data yet</div>
@@ -284,7 +284,7 @@ export default function Cache() {
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">Clear all {cacheStats?.entries ?? 0} entries?</span>
               <button onClick={handlePurgeAll} disabled={purging} className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">{purging ? 'Purging...' : 'Yes, Purge All'}</button>
-              <button onClick={() => setConfirmAll(false)} className="rounded-md bg-accent px-4 py-2 text-sm text-card-foreground hover:bg-[#475569]">Cancel</button>
+              <button onClick={() => setConfirmAll(false)} className="rounded-md bg-accent px-4 py-2 text-sm text-card-foreground hover:bg-accent-hover">Cancel</button>
             </div>
           )}
         </div>

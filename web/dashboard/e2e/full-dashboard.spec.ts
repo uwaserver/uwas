@@ -66,7 +66,7 @@ test.describe('Dashboard - All Pages', () => {
 
   // --- PHP Page ---
   test('php page loads', async ({ page }) => {
-    await openNav(page, 'Server', 'PHP', /\/php/);
+    await openNav(page, 'Apps & Data', 'PHP', /\/php/);
     await expect(page.locator('h1')).toContainText('PHP', { timeout: 5000 });
   });
 
@@ -97,7 +97,7 @@ test.describe('Dashboard - All Pages', () => {
 
   // --- Sidebar Navigation ---
   test('sidebar has all 15 navigation links', async ({ page }) => {
-    for (const group of ['Sites', 'Server', 'Performance', 'Security', 'System']) {
+    for (const group of ['Sites', 'Apps & Data', 'Server', 'Performance', 'Security', 'System']) {
       await page.getByRole('button', { name: group }).click();
     }
     const sidebarLinks = [

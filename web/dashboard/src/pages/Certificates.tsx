@@ -248,7 +248,7 @@ function CertGroupCard({
       <div className="flex gap-2 border-t border-border pt-3">
         <button
           onClick={() => onViewDetails(primary?.host || group.domain)}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <Eye size={12} /> View Details
         </button>
@@ -342,9 +342,9 @@ export default function Certificates() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Certificates</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Certificates</h1>
           <p className="text-sm text-muted-foreground">
             SSL/TLS certificate management ({certGroups.length} domains, {certs.length} hostnames)
           </p>
@@ -355,7 +355,7 @@ export default function Certificates() {
             <Upload size={12} /> Upload Certificate
           </button>
           <button onClick={load}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]">
+            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
             <RefreshCw size={12} /> Refresh
           </button>
         </div>

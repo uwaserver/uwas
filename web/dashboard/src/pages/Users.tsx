@@ -96,7 +96,7 @@ function SSHKeyPanel({ domain }: { domain: string }) {
                   </div>
                   <button
                     onClick={() => handleDelete(key)}
-                    className="ml-2 shrink-0 rounded p-1 text-red-400/60 hover:text-red-400 hover:bg-red-500/10"
+                    className="ml-2 shrink-0 rounded p-1 text-red-400 hover:text-red-400 hover:bg-red-500/10"
                     title="Remove key"
                   >
                     <X size={13} />
@@ -234,9 +234,9 @@ export default function Users() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">SFTP Users</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">SFTP Users</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage chroot-jailed SFTP users and SSH keys for domain and application file uploads.
           </p>

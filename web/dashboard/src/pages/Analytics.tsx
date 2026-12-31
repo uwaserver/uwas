@@ -20,7 +20,7 @@ function formatBytes(b: number): string {
 }
 
 const PIE_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6'];
-const tooltipStyle = { backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: 8 };
+const tooltipStyle = { backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8 };
 
 function DomainRow({ d }: { d: DomainAnalytics }) {
   const [open, setOpen] = useState(false);
@@ -90,8 +90,8 @@ function DomainRow({ d }: { d: DomainAnalytics }) {
                 <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Hourly Traffic (24h)</h4>
                 <ResponsiveContainer width="100%" height={140}>
                   <BarChart data={hourlyData}>
-                    <XAxis dataKey="hour" tick={{ fill: '#64748b', fontSize: 9 }} interval={3} />
-                    <YAxis tick={{ fill: '#64748b', fontSize: 9 }} width={30} />
+                    <XAxis dataKey="hour" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 9 }} interval={3} />
+                    <YAxis tick={{ fill: 'var(--color-muted-foreground)', fontSize: 9 }} width={30} />
                     <Tooltip contentStyle={tooltipStyle} />
                     <Bar dataKey="views" fill="#3b82f6" radius={[2, 2, 0, 0]} />
                   </BarChart>
@@ -117,8 +117,8 @@ function DomainRow({ d }: { d: DomainAnalytics }) {
                 {uaData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={140}>
                     <BarChart data={uaData} layout="vertical">
-                      <XAxis type="number" tick={{ fill: '#64748b', fontSize: 9 }} />
-                      <YAxis type="category" dataKey="name" tick={{ fill: '#94a3b8', fontSize: 9 }} width={60} />
+                      <XAxis type="number" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 9 }} />
+                      <YAxis type="category" dataKey="name" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 9 }} width={60} />
                       <Tooltip contentStyle={tooltipStyle} />
                       <Bar dataKey="count" fill="#8b5cf6" radius={[0, 2, 2, 0]} />
                     </BarChart>
@@ -181,12 +181,12 @@ export default function Analytics() {
   return (
     <div className="space-y-6">
       <FeatureBanner feature="bandwidth" status={bwFeature} label="Bandwidth manager" />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Analytics</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Analytics</h1>
           <p className="text-sm text-muted-foreground">Real-time traffic analytics ({domains.length} domains)</p>
         </div>
-        <button onClick={load} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]">
+        <button onClick={load} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
           <RefreshCw size={12} /> Refresh
         </button>
       </div>

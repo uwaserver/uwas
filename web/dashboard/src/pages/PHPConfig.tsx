@@ -266,9 +266,9 @@ export default function PHPConfig() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">PHP Configuration</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">PHP Configuration</h1>
           <p className="mt-1 text-sm text-muted-foreground">Edit php.ini — PHP auto-restarts after saving.</p>
         </div>
         {selectedVer && (

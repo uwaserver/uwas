@@ -72,7 +72,7 @@ function GroupSection({ group, open, current, onToggle, features, onNavigate }: 
   onNavigate: () => void;
 }) {
   const Icon = group.icon;
-  const id = `sidebar-group-${group.label.toLowerCase()}`;
+  const id = `sidebar-group-${group.label.toLowerCase().replace(/[^a-z]+/g, '-')}`;
   return (
     <div>
       <button

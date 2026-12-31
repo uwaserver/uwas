@@ -418,14 +418,14 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Settings</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Settings</h1>
           <p className="text-sm text-muted-foreground">
             Global server configuration
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={applyDefaults}
             disabled={!!loadError} // the empty fields are not known to be empty (F73353)
@@ -977,7 +977,7 @@ function FieldInput({ field, value, onChange, revealed, onToggleReveal, onCopy }
           aria-checked={isOn}
           onClick={() => onChange(isOn ? 'false' : 'true')}
           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-            isOn ? 'bg-blue-600' : 'bg-accent'
+            isOn ? 'bg-blue-600' : 'bg-muted-foreground/50'
           }`}
         >
           <span

@@ -148,14 +148,14 @@ export default function CronJobs() {
     <div className="space-y-6">
       <FeatureBanner feature="cron_monitor" status={monitorFeature} label="Cron execution monitor" />
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Cron Jobs</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Cron Jobs</h1>
           <p className="text-sm text-muted-foreground">Manage scheduled tasks ({jobs.length} jobs)</p>
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <RefreshCw size={12} /> Refresh
         </button>

@@ -205,7 +205,7 @@ export default function Setup() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl text-foreground"><Wand2 size={22} className="text-blue-400" /> Setup Wizard</h1>
           <p className="mt-1 text-sm text-muted-foreground">Install PHP, MariaDB and other components in one go. Already-installed items are skipped.</p>
@@ -252,7 +252,7 @@ export default function Setup() {
                           disabled={disabled}
                           onClick={() => toggle(c.key)}
                           className={`rounded-lg border p-4 text-left shadow-md transition ${
-                            c.installed ? 'border-emerald-500/30 bg-card opacity-70 cursor-default'
+                            c.installed ? 'border-emerald-500/30 bg-emerald-500/5 cursor-default'
                             : isSel ? 'border-blue-500 bg-blue-500/5' : 'border-border bg-card hover:border-blue-500/40'
                           }`}
                         >
@@ -273,7 +273,7 @@ export default function Setup() {
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground">{c.description}</p>
-                          {c.recommended && !c.installed && <p className="mt-1 text-[10px] font-medium text-blue-400/70">Recommended</p>}
+                          {c.recommended && !c.installed && <p className="mt-1 text-[10px] font-medium text-blue-400">Recommended</p>}
                         </button>
                       );
                     })}

@@ -164,9 +164,9 @@ export default function AdminUsers() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Admin Users</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Admin Users</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage dashboard users and API access (admin, reseller, user roles)</p>
         </div>
         <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">

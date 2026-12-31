@@ -98,16 +98,16 @@ export default function IPManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">IP Management</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">IP Management</h1>
           <p className="text-sm text-muted-foreground">
             Server IP addresses, and a note of which one each domain is meant to use
           </p>
         </div>
         <button
           onClick={() => void loadAll()}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]"
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
         >
           <RefreshCw size={12} /> Refresh
         </button>
@@ -138,7 +138,7 @@ export default function IPManagement() {
           <div className="flex items-center gap-3">
             <Globe size={24} className="text-blue-400" />
             <div>
-              <p className="text-xs font-medium uppercase text-blue-400/70">Public IP Address</p>
+              <p className="text-xs font-medium uppercase text-blue-400">Public IP Address</p>
               <p className="text-xl font-bold sm:text-2xl font-mono text-blue-300">{publicIP}</p>
             </div>
           </div>

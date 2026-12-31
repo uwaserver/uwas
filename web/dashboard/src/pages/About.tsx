@@ -14,7 +14,7 @@ export default function About() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold sm:text-2xl text-foreground">About UWAS</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">About UWAS</h1>
         <p className="mt-1 text-sm text-muted-foreground">Unified Web Application Server</p>
       </div>
 

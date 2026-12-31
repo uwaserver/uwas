@@ -306,7 +306,7 @@ export default function DNS() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold sm:text-2xl text-foreground">DNS</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">DNS</h1>
         <p className="text-sm text-muted-foreground">
           Check whether a domain points to this server, and edit zone records when a DNS provider is configured.
         </p>

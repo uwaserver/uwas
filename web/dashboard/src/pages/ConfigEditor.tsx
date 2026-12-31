@@ -169,13 +169,13 @@ export default function ConfigEditor() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-bold sm:text-2xl text-foreground">Config Editor</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Config Editor</h1>
         <p className="text-sm text-muted-foreground">Edit YAML configuration files</p>
       </div>
 
-      <div className="flex gap-4" style={{ minHeight: 'calc(100vh - 220px)' }}>
+      <div className="flex flex-col gap-4 md:flex-row" style={{ minHeight: 'calc(100vh - 220px)' }}>
         {/* File sidebar */}
-        <div className="w-56 shrink-0 rounded-lg border border-border bg-card">
+        <div className="shrink-0 rounded-lg md:w-56 border border-border bg-card">
           <div className="border-b border-border px-4 py-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Config Files
@@ -203,9 +203,9 @@ export default function ConfigEditor() {
         </div>
 
         {/* Editor area */}
-        <div className="flex flex-1 flex-col rounded-lg border border-border bg-card">
+        <div className="flex min-w-0 flex-1 flex-col rounded-lg border border-border bg-card">
           {/* Toolbar */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div className="flex items-center gap-3">
               <span className="text-sm font-medium text-card-foreground">{activeLabel}</span>
               {isDirty && (
@@ -227,7 +227,7 @@ export default function ConfigEditor() {
               <button
                 onClick={handleReload}
                 disabled={loading}
-                className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569] disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover disabled:opacity-50"
               >
                 <RotateCcw size={12} /> Reload
               </button>

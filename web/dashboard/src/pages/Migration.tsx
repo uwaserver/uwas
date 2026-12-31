@@ -90,7 +90,7 @@ export default function Migration() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold sm:text-2xl text-foreground">Site Migration</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Site Migration</h1>
         <p className="mt-1 text-sm text-muted-foreground">Import sites from another server or cPanel backup.</p>
       </div>
 

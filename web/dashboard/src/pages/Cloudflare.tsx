@@ -444,7 +444,7 @@ export default function Cloudflare() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2 text-foreground">
             <Cloud className="h-6 w-6 text-orange-500" />
@@ -576,7 +576,7 @@ export default function Cloudflare() {
                   href="https://dash.cloudflare.com/profile/api-tokens"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-500 hover:underline"
+                  className="text-blue-400 hover:underline"
                 >
                   dash.cloudflare.com
                   <ExternalLink className="h-3 w-3 inline ml-1" />
@@ -813,7 +813,7 @@ export default function Cloudflare() {
                     </div>
 
                     {tunnelLogs?.id === t.id && (
-                      <div className="mt-3 rounded-md border border-border bg-black/90 p-3">
+                      <div className="mt-3 rounded-md border border-border dark-surface bg-black/90 p-3">
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-xs text-gray-400">cloudflared logs (last 64 lines)</span>
                           <div className="flex items-center gap-3">

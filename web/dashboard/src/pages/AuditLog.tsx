@@ -68,12 +68,12 @@ export default function AuditLog() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Audit Log</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Audit Log</h1>
           <p className="text-sm text-muted-foreground">Admin action history ({entries.length} entries)</p>
         </div>
-        <button onClick={load} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-[#475569]">
+        <button onClick={load} className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover">
           <RefreshCw size={12} /> Refresh
         </button>
       </div>

@@ -162,9 +162,9 @@ export default function TerminalPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Terminal</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Terminal</h1>
           <p className="text-sm text-muted-foreground">Browser-based shell access (Linux only)</p>
         </div>
         {!connected ? (
@@ -186,7 +186,7 @@ export default function TerminalPage() {
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-[#0d1117] p-2">
+      <div className="rounded-lg border border-border dark-surface bg-[#0d1117] p-2">
         <div ref={hostRef} data-testid="terminal-host" className="h-[60vh] w-full" />
       </div>
 

@@ -170,9 +170,9 @@ export default function Security() {
   return (
     <div className="space-y-6">
       <FeatureBanner feature="security_stats" status={featureStatus} label="Security stats collector" />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl text-foreground">Security</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Security</h1>
           <p className="mt-1 text-sm text-muted-foreground">WAF, bot protection, rate limiting, and per-domain security settings.</p>
         </div>
         <button onClick={load} className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent">
@@ -328,7 +328,7 @@ export default function Security() {
                           <p className="text-[10px] text-muted-foreground">SQL injection, XSS, shell, RCE detection</p>
                         </div>
                         <button onClick={() => setWafEnabled(!wafEnabled)}
-                          className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                          className={`relative h-6 w-11 rounded-full transition ${wafEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${wafEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
@@ -366,7 +366,7 @@ export default function Security() {
                           <p className="text-[10px] text-muted-foreground">Block direct linking to images/files</p>
                         </div>
                         <button onClick={() => setHotlinkEnabled(!hotlinkEnabled)}
-                          className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                          className={`relative h-6 w-11 rounded-full transition ${hotlinkEnabled ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`}>
                           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${hotlinkEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                         </button>
                       </div>
