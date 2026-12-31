@@ -315,13 +315,11 @@ export default function Firewall() {
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
-
-      <AutoBlockPanel />
 
       {error && (
         <div className="flex items-center gap-2 rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -336,7 +334,7 @@ export default function Firewall() {
 
       {fw?.rollback_pending && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3">
-          <div className="flex items-center gap-2 text-sm text-amber-300">
+          <div className="flex items-center gap-2 text-sm text-amber-400">
             <Power size={16} />
             <span>
               Firewall just enabled. It will <strong>auto-disable in {fw.rollback_seconds ?? 0}s</strong> unless you
@@ -345,14 +343,14 @@ export default function Firewall() {
           </div>
           <button
             onClick={handleConfirmRollback}
-            className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             <CheckCircle size={12} /> I still have access — keep it on
           </button>
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-4">
           {fw?.active ? (
             <div className="flex items-center gap-2">
@@ -362,7 +360,7 @@ export default function Firewall() {
                 <p className="text-xs text-muted-foreground">
                   {filteredRules.length} rules shown
                   {v6Count > 0 && !showV6 ? ` (${v6Count} IPv6 hidden)` : ''}
-                  {autoblockHidden > 0 ? ` (${autoblockHidden} auto-block in panel above)` : ''}
+                  {autoblockHidden > 0 ? ` (${autoblockHidden} auto-block in the panel below)` : ''}
                 </p>
               </div>
             </div>
@@ -376,15 +374,15 @@ export default function Firewall() {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <ShieldOff size={24} className="text-red-400" />
+              <ShieldOff size={24} className="text-amber-400" />
               <div>
-                <p className="text-sm font-semibold text-red-400">Firewall Inactive</p>
+                <p className="text-sm font-semibold text-amber-400">Firewall Inactive</p>
                 <p className="text-xs text-muted-foreground">
                   {fw?.staged
                     ? `${filteredRules.length} rule(s) staged — applied when you enable`
                     : 'No rules are being enforced'}
                   {v6Count > 0 && !showV6 ? ` (${v6Count} IPv6 hidden)` : ''}
-                  {autoblockHidden > 0 ? ` (${autoblockHidden} auto-block in panel above)` : ''}
+                  {autoblockHidden > 0 ? ` (${autoblockHidden} auto-block in the panel below)` : ''}
                 </p>
               </div>
             </div>
@@ -393,10 +391,10 @@ export default function Firewall() {
         <button
           onClick={handleToggle}
           disabled={toggling || !fw}
-          className={`flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium text-white transition disabled:opacity-50 ${
+          className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${
             fw?.active
-              ? 'bg-red-600 hover:bg-red-700'
-              : 'bg-emerald-600 hover:bg-emerald-700'
+              ? 'text-red-400 hover:bg-red-500/15'
+              : 'bg-blue-600 text-white hover:bg-blue-700'
           }`}
         >
           {toggling ? (
@@ -409,28 +407,28 @@ export default function Firewall() {
       </div>
 
       {fw?.active && (fw.missing_web_ports?.length ?? 0) > 0 && (
-        <div className="flex flex-col gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-400 sm:flex-row sm:items-center sm:justify-between">
           <span>
             UWAS serves sites on <span className="font-mono">{fw.missing_web_ports!.join(', ')}</span>, but the firewall has no
             rule allowing {fw.missing_web_ports!.length === 1 ? 'it' : 'them'} from anywhere. Visitors cannot reach those ports.
           </span>
           <button onClick={handleAllowWebPorts} disabled={allowingWeb}
-            className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50">
+            className="shrink-0 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
             {allowingWeb ? 'Allowing...' : `Allow ${fw.missing_web_ports!.join(', ')}`}
           </button>
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Plus size={18} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Add Rule</h2>
+          <Plus size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Add Rule</h2>
         </div>
 
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Port</label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Port</label>
               <input
                 type="text"
                 value={port}
@@ -440,8 +438,8 @@ export default function Firewall() {
               />
             </div>
 
-            <div className="flex-1">
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Source IP / CIDR</label>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Source IP / CIDR</label>
               <input
                 type="text"
                 value={from}
@@ -451,8 +449,8 @@ export default function Firewall() {
               />
             </div>
 
-            <div className="flex-1">
-              <label htmlFor="fw-comment" className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Comment</label>
+            <div>
+              <label htmlFor="fw-comment" className="mb-1.5 block text-xs font-medium text-muted-foreground">Comment</label>
               <input
                 id="fw-comment"
                 type="text"
@@ -464,8 +462,11 @@ export default function Firewall() {
               />
             </div>
 
+          </div>
+
+          <div className="flex flex-wrap items-end gap-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Protocol</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Protocol</label>
               <div className="flex gap-1 rounded-lg bg-background p-1">
                 {(['tcp', 'udp', 'both'] as const).map(p => (
                   <button
@@ -484,7 +485,7 @@ export default function Firewall() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Action</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Action</label>
               <div className="flex gap-1 rounded-lg bg-background p-1">
                 <button
                   onClick={() => setAction('allow')}
@@ -512,25 +513,25 @@ export default function Firewall() {
             <button
               onClick={handleAddRule}
               disabled={adding}
-              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="ml-auto flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {adding ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
               {adding ? 'Adding...' : 'Add Rule'}
             </button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Empty port = any port. Empty source = anywhere. New allows insert above port denies / default deny. Enable adds a single DENY any→any at the bottom (plus UFW default policy).
           </p>
         </div>
       </div>
 
-      <div className="rounded-lg border border-border bg-card shadow-md">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">Firewall Rules ({filteredRules.length})</h2>
+      <div className="rounded-lg border border-border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <h2 className="text-base font-semibold text-foreground">Firewall Rules ({filteredRules.length})</h2>
           {v6Count > 0 && (
             <button
               onClick={() => setShowV6(!showV6)}
-              className="text-xs text-muted-foreground hover:text-foreground"
+              className="rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               {showV6 ? 'Hide' : 'Show'} {v6Count} IPv6 rule{v6Count > 1 ? 's' : ''}
             </button>
@@ -609,7 +610,7 @@ export default function Firewall() {
                         </button>
                         <button
                           onClick={() => setConfirmDelete(rule)}
-                          className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25"
+                          className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                         >
                           <Trash2 size={12} /> Delete
                         </button>
@@ -630,6 +631,8 @@ export default function Firewall() {
           </table>
         </div>
       </div>
+
+      <AutoBlockPanel />
     </div>
   );
 }

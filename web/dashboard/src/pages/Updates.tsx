@@ -113,16 +113,16 @@ export default function Updates() {
 
       {/* Check for updates */}
       {!info && (
-        <div className="rounded-lg border border-border bg-card px-6 py-12 text-center shadow-md">
-          <Download size={48} className="mx-auto mb-4 text-muted-foreground" />
-          <h2 className="text-lg font-semibold text-foreground mb-2">Check for Updates</h2>
+        <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+          <Download size={32} className="mx-auto mb-3 text-muted-foreground opacity-60" />
+          <h2 className="text-base font-semibold text-foreground mb-1">Check for Updates</h2>
           <p className="text-sm text-muted-foreground mb-6">
             Verify if a newer version of UWAS is available.
           </p>
           <button
             onClick={handleCheck}
             disabled={checking}
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {checking ? (
               <RefreshCw size={16} className="animate-spin" />
@@ -137,40 +137,13 @@ export default function Updates() {
       {/* Update info display */}
       {info && (
         <>
-          {/* Version cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="flex items-center gap-2 text-muted-foreground mb-3">
-                <Package size={18} />
-                <span className="text-xs font-medium uppercase">Current Version</span>
-              </div>
-              <p className="text-xl font-bold sm:text-2xl text-foreground font-mono">{info.current_version}</p>
-            </div>
-
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="flex items-center gap-2 text-muted-foreground mb-3">
-                <Tag size={18} />
-                <span className="text-xs font-medium uppercase">Latest Version</span>
-              </div>
-              <p className="text-xl font-bold sm:text-2xl text-foreground font-mono">{info.latest_version}</p>
-            </div>
-
-            <div className="rounded-lg border border-border bg-card p-5 shadow-md">
-              <div className="flex items-center gap-2 text-muted-foreground mb-3">
-                <Calendar size={18} />
-                <span className="text-xs font-medium uppercase">Published</span>
-              </div>
-              <p className="text-lg font-semibold text-foreground">{formatDate(info.published_at)}</p>
-            </div>
-          </div>
-
           {/* Update status + action */}
-          <div className={`rounded-lg border p-5 shadow-md ${
+          <div className={`rounded-lg border p-5 ${
             info.update_available
               ? 'border-blue-500/30 bg-blue-500/5'
               : 'border-emerald-500/30 bg-emerald-500/5'
           }`}>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 {info.update_available ? (
                   <>
@@ -198,7 +171,7 @@ export default function Updates() {
                 <button
                   onClick={handleCheck}
                   disabled={checking}
-                  className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs text-card-foreground hover:bg-accent disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent disabled:opacity-50"
                 >
                   {checking ? <RefreshCw size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                   Re-check
@@ -207,7 +180,7 @@ export default function Updates() {
                   <button
                     onClick={handleUpdate}
                     disabled={updating}
-                    className="flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                   >
                     {updating ? (
                       <RefreshCw size={14} className="animate-spin" />
@@ -231,11 +204,38 @@ export default function Updates() {
             )}
           </div>
 
+          {/* Version cards */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-border bg-card p-5">
+              <div className="flex items-center gap-2 text-muted-foreground mb-2">
+                <Package size={16} />
+                <span className="text-xs font-medium">Current Version</span>
+              </div>
+              <p className="text-xl font-semibold text-foreground font-mono">{info.current_version}</p>
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-5">
+              <div className="flex items-center gap-2 text-muted-foreground mb-2">
+                <Tag size={16} />
+                <span className="text-xs font-medium">Latest Version</span>
+              </div>
+              <p className="text-xl font-semibold text-foreground font-mono">{info.latest_version}</p>
+            </div>
+
+            <div className="rounded-lg border border-border bg-card p-5">
+              <div className="flex items-center gap-2 text-muted-foreground mb-2">
+                <Calendar size={16} />
+                <span className="text-xs font-medium">Published</span>
+              </div>
+              <p className="text-xl font-semibold text-foreground">{formatDate(info.published_at)}</p>
+            </div>
+          </div>
+
           {/* Release notes */}
           {info.release_notes && (
-            <div className="rounded-lg border border-border bg-card shadow-md">
+            <div className="rounded-lg border border-border bg-card">
               <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <h2 className="text-sm font-semibold text-card-foreground">Release Notes</h2>
+                <h2 className="text-base font-semibold text-foreground">Release Notes</h2>
                 {info.release_url && (
                   <a
                     href={info.release_url}
@@ -248,7 +248,7 @@ export default function Updates() {
                 )}
               </div>
               <div className="px-5 py-4">
-                <pre className="whitespace-pre-wrap text-sm text-card-foreground font-mono leading-relaxed">
+                <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-card-foreground">
                   {info.release_notes}
                 </pre>
               </div>

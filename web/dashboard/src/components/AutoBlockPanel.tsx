@@ -119,13 +119,13 @@ export default function AutoBlockPanel() {
   const blocks = data?.blocks ?? [];
 
   return (
-    <div className="rounded-xl border border-border bg-card">
+    <div className="rounded-lg border border-border bg-card">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div className="flex items-center gap-2">
-          <Ban size={18} className="text-red-400" />
+          <Ban size={16} className="shrink-0 text-muted-foreground" />
           <div>
-            <h2 className="text-sm font-semibold text-foreground">Auto-Block</h2>
+            <h2 className="text-base font-semibold text-foreground">Auto-Block</h2>
             <p className="text-xs text-muted-foreground">
               Source IPs blocked at the connection accept path
             </p>
@@ -147,9 +147,9 @@ export default function AutoBlockPanel() {
           )}
           <button
             onClick={load}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+            className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
           >
-            <RefreshCw size={12} /> Refresh
+            <RefreshCw size={14} /> Refresh
           </button>
         </div>
       </div>
@@ -204,7 +204,7 @@ export default function AutoBlockPanel() {
                 onChange={(e) => setIp(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
                 placeholder="203.0.113.10"
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
               />
             </div>
             <div className="w-32">
@@ -215,15 +215,15 @@ export default function AutoBlockPanel() {
                 onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
                 placeholder="default"
                 title={'For example 30m or 24h. Empty: the normal block duration from the settings. "permanent": no end.'}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
               />
             </div>
             <button
               onClick={handleAdd}
               disabled={adding || !ip.trim()}
-              className="flex items-center gap-1.5 rounded-md bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              <Plus size={12} /> {adding ? 'Blocking…' : 'Block IP'}
+              <Plus size={14} /> {adding ? 'Blocking…' : 'Block IP'}
             </button>
           </div>
 
@@ -231,14 +231,14 @@ export default function AutoBlockPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-t border-border text-left text-xs text-muted-foreground">
-                  <th className="px-5 py-2 font-medium">IP</th>
-                  <th className="px-5 py-2 font-medium">Reason</th>
-                  <th className="px-5 py-2 font-medium">Hits</th>
-                  <th className="px-5 py-2 font-medium">Level</th>
-                  <th className="px-5 py-2 font-medium">Expires in</th>
-                  <th className="px-5 py-2 font-medium">Firewall</th>
-                  <th className="px-5 py-2 font-medium"></th>
+                <tr className="border-t border-border text-left text-muted-foreground">
+                  <th className="px-5 py-3 font-medium">IP</th>
+                  <th className="px-5 py-3 font-medium">Reason</th>
+                  <th className="px-5 py-3 font-medium">Hits</th>
+                  <th className="px-5 py-3 font-medium">Level</th>
+                  <th className="px-5 py-3 font-medium">Expires in</th>
+                  <th className="px-5 py-3 font-medium">Firewall</th>
+                  <th className="px-5 py-3 font-medium"></th>
                 </tr>
               </thead>
               <tbody>
@@ -253,7 +253,7 @@ export default function AutoBlockPanel() {
                     </td>
                     <td className="px-5 py-2.5">
                       {b.firewall ? (
-                        <span className="text-emerald-400">kernel</span>
+                        <span className="text-foreground">kernel</span>
                       ) : (
                         <span className="text-muted-foreground">memory</span>
                       )}

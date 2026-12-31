@@ -155,9 +155,9 @@ export default function CronJobs() {
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs text-card-foreground hover:bg-accent-hover"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-card-foreground hover:bg-accent"
         >
-          <RefreshCw size={12} /> Refresh
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
@@ -169,16 +169,16 @@ export default function CronJobs() {
       )}
 
       {/* Add cron job form */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-md">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Plus size={18} className="text-blue-400" />
-          <h2 className="text-sm font-semibold text-card-foreground">Add Cron Job</h2>
+          <Plus size={16} className="text-muted-foreground" />
+          <h2 className="text-base font-semibold text-foreground">Add Cron Job</h2>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* Schedule preset */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Schedule</label>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Schedule</label>
             <select
               value={preset}
               onChange={e => setPreset(e.target.value)}
@@ -193,7 +193,7 @@ export default function CronJobs() {
           {/* Custom schedule input */}
           {preset === '' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Cron Expression</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Cron Expression</label>
               <input
                 type="text"
                 value={customSchedule}
@@ -205,8 +205,8 @@ export default function CronJobs() {
           )}
 
           {/* Command */}
-          <div className={preset === '' ? '' : 'sm:col-span-1'}>
-            <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Command</label>
+          <div className={preset === '' ? '' : 'lg:col-span-2'}>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Command</label>
             <input
               type="text"
               value={command}
@@ -218,7 +218,7 @@ export default function CronJobs() {
 
           {/* Domain */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Domain (optional)</label>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Domain (optional)</label>
             <select
               value={domain}
               onChange={e => setDomain(e.target.value)}
@@ -233,9 +233,9 @@ export default function CronJobs() {
         </div>
 
         {/* Comment + submit */}
-        <div className="mt-4 flex items-end gap-4">
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1.5 block text-xs font-medium uppercase text-muted-foreground">Comment (optional)</label>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Comment (optional)</label>
             <input
               type="text"
               value={comment}
@@ -247,7 +247,7 @@ export default function CronJobs() {
           <button
             onClick={handleAdd}
             disabled={adding || !schedule.trim() || !command.trim()}
-            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {adding ? <RefreshCw size={14} className="animate-spin" /> : <Plus size={14} />}
             {adding ? 'Adding...' : 'Add Job'}
@@ -261,9 +261,9 @@ export default function CronJobs() {
       </div>
 
       {/* Jobs table */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
+      <div className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-card-foreground">Active Jobs ({jobs.length})</h2>
+          <h2 className="text-base font-semibold text-foreground">Active Jobs ({jobs.length})</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -284,14 +284,14 @@ export default function CronJobs() {
                 >
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2">
-                      <Clock size={14} className="text-blue-400 shrink-0" />
-                      <code className="font-mono text-xs text-foreground">{job.schedule}</code>
+                      <Clock size={14} className="text-muted-foreground shrink-0" />
+                      <code className="whitespace-nowrap font-mono text-xs text-foreground">{job.schedule}</code>
                     </div>
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-2 max-w-xs">
                       <Terminal size={14} className="text-muted-foreground shrink-0" />
-                      <span className="font-mono text-xs text-card-foreground truncate">{job.command}</span>
+                      <span className="font-mono text-xs text-card-foreground truncate" title={job.command}>{job.command}</span>
                     </div>
                   </td>
                   <td className="px-5 py-3">
@@ -304,7 +304,7 @@ export default function CronJobs() {
                       <span className="text-xs text-muted-foreground">Global</span>
                     )}
                   </td>
-                  <td className="px-5 py-3 text-xs text-muted-foreground max-w-xs truncate">
+                  <td className="px-5 py-3 text-xs text-muted-foreground max-w-xs truncate" title={job.comment || undefined}>
                     {job.comment || '--'}
                   </td>
                   <td className="px-5 py-3 text-right">
@@ -328,7 +328,7 @@ export default function CronJobs() {
                     ) : (
                       <button
                         onClick={() => setConfirmDelete(job)}
-                        className="flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/25"
+                        className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/15"
                       >
                         <Trash2 size={12} /> Delete
                       </button>
@@ -350,28 +350,29 @@ export default function CronJobs() {
       </div>
 
       {/* Execution Monitor */}
-      <div className="rounded-lg border border-border bg-card shadow-md">
-        <div className="border-b border-border px-5 py-4 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-card-foreground">
-            <Activity size={14} /> Execution Monitor
+      <div className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-5 py-4 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <Activity size={16} className="text-muted-foreground" /> Execution Monitor
           </h2>
           <button onClick={() => { setShowMonitor(!showMonitor); if (!showMonitor) fetchCronMonitor().then(m => setMonitorData(m ?? [])).catch(() => {}); }}
-            className="text-xs text-muted-foreground hover:text-foreground">{showMonitor ? 'Hide' : 'Show'}</button>
+            aria-expanded={showMonitor}
+            className="rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">{showMonitor ? 'Hide' : 'Show'}</button>
         </div>
         {showMonitor && (
           monitorData.length > 0 ? (
             <div className="divide-y divide-border">
               {monitorData.map((job, i) => (
                 <div key={i} className="px-5 py-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      {job.consecutive_fail > 0 ? <XCircle size={14} className="text-red-400" /> : <CheckCircle size={14} className="text-emerald-400" />}
-                      <span className="font-mono text-xs text-foreground truncate max-w-[300px]">{job.command}</span>
-                      <span className="text-[10px] text-muted-foreground">{job.domain}</span>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {job.consecutive_fail > 0 ? <XCircle size={14} className="shrink-0 text-red-400" /> : <CheckCircle size={14} className="shrink-0 text-emerald-400" />}
+                      <span className="font-mono text-xs text-foreground truncate max-w-md" title={job.command}>{job.command}</span>
+                      <span className="text-xs text-muted-foreground">{job.domain}</span>
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span className="text-emerald-400">{job.success_count} ok</span>
-                      <span className="text-red-400">{job.failure_count} fail</span>
+                      <span>{job.success_count} ok</span>
+                      <span className={job.consecutive_fail > 0 ? 'text-red-400' : ''}>{job.failure_count} failed</span>
                       <button disabled={!!executing} onClick={async () => {
                         const ok = await confirmAction({
                           title: 'Run cron job now?',
@@ -392,13 +393,13 @@ export default function CronJobs() {
                           } catch (e) { setError((e as Error).message); }
                           finally { setExecuting(''); }
                         })();
-                      }} className="flex items-center gap-1 rounded bg-accent/50 px-2 py-1 text-muted-foreground hover:text-foreground disabled:opacity-50">
-                        {executing === job.command ? <RefreshCw size={10} className="animate-spin" /> : <Play size={10} />} Run
+                      }} className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 font-medium text-card-foreground hover:bg-accent disabled:opacity-50">
+                        {executing === job.command ? <RefreshCw size={10} className="animate-spin" /> : <Play size={12} />} Run
                       </button>
                     </div>
                   </div>
                   {job.last_run && (
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Last: {new Date(job.last_run.started_at).toLocaleString()} — exit {job.last_run.exit_code} — {Math.round(job.last_run.duration / 1e6)}ms
                     </p>
                   )}
