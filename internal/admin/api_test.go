@@ -662,6 +662,11 @@ func TestFileManagerWorkspacesIncludeDomainsAndApps(t *testing.T) {
 			}},
 		},
 		{Host: "old.example.com", Type: "redirect", Redirect: config.RedirectConfig{Target: "https://site.example.com"}},
+		// A proxy to a program UWAS does not run: it has no files, and listing
+		// it offered a workspace that answered 404.
+		{Host: "api.example.com", Type: "proxy", Proxy: config.ProxyConfig{Upstreams: []config.Upstream{
+			{Address: "http://10.0.0.5:9000"},
+		}}},
 	}
 
 	rec := httptest.NewRecorder()

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Save, RefreshCw, CheckCircle, RotateCw, XCircle } from 'lucide-react';
+import { Link as RouterLink } from 'react-router';
+import { Save, RefreshCw, CheckCircle, RotateCw, XCircle, FileCode } from 'lucide-react';
 import {
   fetchPHP, fetchPHPConfig, updatePHPConfigKey, fetchPHPConfigRaw, savePHPConfigRaw,
   restartPHP,
@@ -48,6 +49,7 @@ export default function PHPConfig() {
   // A load that failed must say so: rendering it as an empty php.ini / empty
   // settings invites typing into the "empty" editor and saving, which replaces
   // the real file. Each failure keeps its message; Retry bumps reloadTick.
+  const [versionsLoaded, setVersionsLoaded] = useState(false);
   const [versionsError, setVersionsError] = useState('');
   const [cfgError, setCfgError] = useState('');
   const [rawError, setRawError] = useState('');
@@ -70,6 +72,7 @@ export default function PHPConfig() {
         }
       }
       setVersions(uniqueVers);
+      setVersionsLoaded(true);
       if (uniqueVers.length > 0) setSelectedVer(prev => prev || uniqueVers[0]);
     }).catch(e => {
       setVersionsError(`Could not load PHP versions: ${(e as Error).message}`);
@@ -263,6 +266,24 @@ export default function PHPConfig() {
       setRawSaving(false);
     }
   };
+
+  if (versionsLoaded && versions.length === 0 && !versionsError) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">PHP Configuration</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Edit php.ini. PHP restarts after saving.</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+          <FileCode size={40} className="mx-auto mb-3 text-muted-foreground" />
+          <p className="font-medium text-foreground">No PHP found</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Install a version on the <RouterLink to="/php" className="text-brand hover:underline">PHP page</RouterLink> to change its settings here.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

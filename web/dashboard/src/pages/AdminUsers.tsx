@@ -1,4 +1,5 @@
 import { Fragment, useState, useCallback } from 'react';
+import { Link as RouterLink } from 'react-router';
 import { UserPlus, Trash2, RefreshCw, Copy, Check, Key, Shield, Lock, Globe, X } from 'lucide-react';
 import { fetchAdminUsers, createAdminUser, deleteAdminUser, changeAdminPassword, regenAdminApiKey, setAdminUserDomains, getAuthMode, setToken, type AdminUser } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
@@ -39,6 +40,9 @@ export default function AdminUsers() {
   const [domainsUser, setDomainsUser] = useState<string | null>(null);
   const [domainsText, setDomainsText] = useState('');
   const [actionLoading, setActionLoading] = useState('');
+
+  // The server's answer while global.users.enabled is off.
+  const disabled = loadFailed && /multi-user auth not enabled/i.test(error);
 
   const load = useCallback(async () => {
     try {
@@ -170,7 +174,7 @@ export default function AdminUsers() {
           <p className="mt-1 text-sm text-muted-foreground">Manage dashboard users and API access (admin, reseller, user roles)</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!showForm && (
+          {!showForm && !disabled && (
             <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover">
               <UserPlus size={16} /> Add User
             </button>
@@ -181,7 +185,17 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      {error && <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
+      {error && !disabled && <div className="rounded-md bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
+      {disabled && (
+        <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+          <Shield size={40} className="mx-auto mb-3 text-muted-foreground" />
+          <p className="font-medium text-foreground">Panel users are turned off</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+            Everyone signs in with the API key. To give people their own accounts, turn on Multi-User Auth
+            in <RouterLink to="/settings" className="text-brand hover:underline">Settings</RouterLink>, Security tab, and restart UWAS.
+          </p>
+        </div>
+      )}
       {copyError && (
         <div className="rounded-md bg-amber-500/10 px-4 py-3 text-sm text-amber-400">{copyError}</div>
       )}

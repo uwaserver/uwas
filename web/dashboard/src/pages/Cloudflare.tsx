@@ -48,6 +48,7 @@ import {
   type CloudflareIPs,
 } from '@/lib/api';
 import { useConfirm } from '@/components/useConfirm';
+import { useWebRoot } from '@/hooks/useWebRoot';
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -79,7 +80,9 @@ export default function Cloudflare() {
   // Per-zone import form
   const [importZoneId, setImportZoneId] = useState<string | null>(null);
   const [importType, setImportType] = useState<'static' | 'php'>('static');
-  const [importRoot, setImportRoot] = useState('/var/www/{host}/public_html');
+  const webRoot = useWebRoot();
+  // Empty: the server uses its own web root.
+  const [importRoot, setImportRoot] = useState('');
   const [importLoading, setImportLoading] = useState(false);
   // Preview state: list of hostnames discovered in the zone, with which already exist
   // and which the user wants to skip. Loaded by dry-run before the actual import.
@@ -965,12 +968,12 @@ export default function Cloudflare() {
                                   type="text"
                                   value={importRoot}
                                   onChange={(e) => setImportRoot(e.target.value)}
-                                  placeholder="/var/www/{host}/public_html"
+                                  placeholder={`${webRoot}/{host}/public_html`}
                                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                                 />
                                 <p className="text-xs text-muted-foreground mt-1">
                                   <code>{'{host}'}</code> is replaced for each hostname. Leave empty to use
-                                  the default: <code>/var/www/&lt;hostname&gt;/public_html</code>
+                                  the default: <code>{`${webRoot}/{host}/public_html`}</code>
                                 </p>
                               </div>
                             </div>

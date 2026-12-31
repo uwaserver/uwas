@@ -109,7 +109,7 @@ describe('Cloudflare import drawer: a superseded zone preview must not evict the
     expect(apiMocks.importCloudflareZone).toHaveBeenLastCalledWith(
       'zA',
       'static',
-      '/var/www/{host}/public_html',
+      '',
       { hostnames: ['shop.a.example'] },
     );
   });
@@ -176,7 +176,7 @@ describe('Cloudflare import drawer: a superseded zone preview must not evict the
     expect(apiMocks.importCloudflareZone).toHaveBeenLastCalledWith(
       'zB',
       'static',
-      '/var/www/{host}/public_html',
+      '',
       { hostnames: ['shop.b.example'] },
     );
   });

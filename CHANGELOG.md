@@ -10,10 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dashboard: the brand colour from the settings (White-Label Branding, Primary Color) now colours buttons, switches, links, tabs, selected items and the frame of the active field on every page; before, it reached only the menu. Shades are chosen so that text stays readable with any colour, in both themes. A new colour shows as soon as it is saved, and the panel starts with it on the next visit.
+- Dashboard: the Logs page shows the newest request first, with a readable time.
+- Dashboard: on a new server, Admin Users, PHP Configuration and DB Explorer say what is missing and where to set it up, instead of an error or an empty form.
 
 ### Fixed
 
 - Dashboard: the Force HTTPS and Cloudflare-only switches of a domain and the debug log switch tell screen readers whether they are on.
+- File Manager: a domain that is a proxy to a program outside UWAS is no longer offered; it has no files, and opening the File Manager could start with the error "domain not found".
+- Dashboard: with a web root other than `/var/www`, importing a Cloudflare zone uses it instead of `/var/www`, and the Add Domain window shows the folder the site really gets.
+- Dashboard: the WordPress page no longer says that all PHP domains have WordPress when there is no PHP domain.
 
 ## [0.11.53] - 2026-12-31
 

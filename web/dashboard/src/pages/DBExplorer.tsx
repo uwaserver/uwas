@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link as RouterLink } from 'react-router';
 import {
   Database,
   Table2,
@@ -66,6 +67,7 @@ function SimpleCard({ title, icon, children }: { title: string; icon: React.Reac
 
 export default function DBExplorer() {
   const [databases, setDatabases] = useState<DBInfo[]>([]);
+  const [databasesLoaded, setDatabasesLoaded] = useState(false);
   const [selectedDB, setSelectedDB] = useState<string>('');
   const [tables, setTables] = useState<DBTable[]>([]);
   const [selectedTable, setSelectedTable] = useState<string>('');
@@ -152,6 +154,7 @@ export default function DBExplorer() {
       setError('');
       const list = (await fetchDatabases()) ?? [];
       setDatabases(list);
+      setDatabasesLoaded(true);
       if (tablesSeqRef.current !== tablesSeq) return; // another one was picked meanwhile
       if (list.some(d => d.name === selectedDB)) await loadTables(selectedDB);
       else selectDB(list[0]?.name ?? '');
@@ -170,6 +173,7 @@ export default function DBExplorer() {
         if (cancelled) return;
         const list = dbs ?? [];
         setDatabases(list);
+        setDatabasesLoaded(true);
         if (list.length > 0) selectDB(list[0].name);
       })
       .catch((err: unknown) => {
@@ -307,6 +311,12 @@ export default function DBExplorer() {
                 </option>
               ))}
             </select>
+
+            {databasesLoaded && databases.length === 0 && !error && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No databases yet. Create one on the <RouterLink to="/database" className="text-brand hover:underline">Database page</RouterLink>.
+              </p>
+            )}
 
             <div className="mt-4 space-y-1 max-h-96 overflow-y-auto">
               {tables.map((table) => (

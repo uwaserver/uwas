@@ -18,6 +18,7 @@ import {
 } from '@/lib/api';
 import { usePolling } from '@/hooks/usePolling';
 import { useConfirm } from '@/components/useConfirm';
+import { useWebRoot } from '@/hooks/useWebRoot';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -300,6 +301,7 @@ const selectCls = inputCls;
 /* ------------------------------------------------------------------ */
 
 export default function Domains() {
+  const webRoot = useWebRoot();
   const { promptText } = useConfirm();
   /* list state */
   const [domains, setDomains] = useState<DomainData[]>([]);
@@ -1179,7 +1181,7 @@ export default function Domains() {
                 {form.host.trim() && form.type !== 'proxy' && form.type !== 'redirect' && (
                   <div className="rounded-md bg-card border border-border px-3 py-2.5 text-sm">
                     <span className="text-xs text-muted-foreground">{editingHost && form.root ? 'Web Root' : 'Web Root (auto-created)'}</span>
-                    <p className="font-mono text-card-foreground text-xs mt-0.5">{editingHost && form.root ? form.root : `/var/www/${form.host.trim()}/public_html/`}</p>
+                    <p className="font-mono text-card-foreground text-xs mt-0.5">{editingHost && form.root ? form.root : `${webRoot}/${form.host.trim()}/public_html/`}</p>
                   </div>
                 )}
 

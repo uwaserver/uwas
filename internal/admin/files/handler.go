@@ -235,7 +235,6 @@ func (h *Handler) authorizedDomainRoot(w http.ResponseWriter, r *http.Request, d
 
 func (h *Handler) Workspaces(w http.ResponseWriter, r *http.Request) {
 	domains := h.deps.Domains()
-	webRoot := h.deps.WebRoot()
 
 	var instances []apps.Instance
 	var storedApps []*apps.App
@@ -263,10 +262,9 @@ func (h *Handler) Workspaces(w http.ResponseWriter, r *http.Request) {
 		if config.DomainType(d.Type) == config.DomainTypeRedirect {
 			continue
 		}
+		// Without a root of its own (a proxy to another program) a domain has no
+		// files here: opening it answers "domain not found".
 		root := strings.TrimSpace(d.Root)
-		if root == "" {
-			root = domainroot.Fallback(webRoot, d.Host)
-		}
 		if root == "" {
 			continue
 		}

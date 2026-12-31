@@ -58,6 +58,14 @@ function csvCell(v: string | number): string {
   return s;
 }
 
+/** 2027-01-01T01:14:48.755464263+02:00 -> 2027-01-01 01:14:48, local time. */
+function formatTime(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
 export default function Logs() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -306,13 +314,14 @@ export default function Logs() {
                   </td>
                 </tr>
               )}
-              {filtered.map((entry, i) => (
+              {/* Newest first: new requests must show without scrolling. */}
+              {[...filtered].reverse().map((entry, i) => (
                 <tr
                   key={`${entry.time}-${i}`}
                   className="border-b border-border/50 text-card-foreground transition hover:bg-accent/30"
                 >
-                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
-                    {entry.time}
+                  <td className="hidden whitespace-nowrap px-5 py-2.5 font-mono text-xs text-muted-foreground md:table-cell" title={entry.time}>
+                    {formatTime(entry.time)}
                   </td>
                   <td className="hidden px-5 py-2.5 md:table-cell">
                     <span className="rounded bg-accent px-2 py-0.5 font-mono text-xs font-medium text-card-foreground">
@@ -324,7 +333,7 @@ export default function Logs() {
                   </td>
                   <td className="break-all px-5 py-2.5 font-mono text-xs md:max-w-xs md:truncate" title={entry.path}>
                     {entry.path}
-                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${entry.method} ${entry.host} · ${formatDuration(entry.duration_ms)} · ${entry.time}`}</p>
+                    <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${entry.method} ${entry.host} · ${formatDuration(entry.duration_ms)} · ${formatTime(entry.time)}`}</p>
                   </td>
                   <td className="px-5 py-2.5">
                     <span

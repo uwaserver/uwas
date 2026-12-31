@@ -712,14 +712,14 @@ export default function WordPress() {
                     : <>No PHP domains — <RouterLink to="/domains" className="underline">add a PHP domain</RouterLink> first</>}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-sm">
+              {phpDomains.length > 0 && <div className="flex items-center gap-2 text-sm">
                 <span className={`h-2.5 w-2.5 rounded-full ${installableDomains.length > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} />
                 <span className={installableDomains.length > 0 ? 'text-emerald-400' : 'text-amber-400'}>
                   {installableDomains.length > 0
                     ? `${installableDomains.length} domain${installableDomains.length > 1 ? 's' : ''} ready for WordPress`
                     : 'All PHP domains already have WordPress'}
                 </span>
-              </div>
+              </div>}
               {(() => {
                 const hasDB = mysqlOk || dockerDBs.filter(c => c.engine !== 'postgresql').length > 0;
                 return (

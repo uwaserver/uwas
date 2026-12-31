@@ -631,7 +631,7 @@ export default function Database() {
         </span>
         <div className="min-w-[60%] flex-1 sm:min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">
-            {dbStatus?.backend || 'Unknown'}
+            {dbStatus && !dbStatus.installed ? 'MySQL / MariaDB' : dbStatus?.backend || 'Unknown'}
             {dbStatus?.version && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{dbStatus.version}</span>}
           </p>
           <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${dbStatus?.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
