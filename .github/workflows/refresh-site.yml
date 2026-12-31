@@ -1,9 +1,12 @@
 name: Refresh website after release
 
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  # Called by release.yml after publishing: a release made with GITHUB_TOKEN
+  # does not start the `release` event below, which is for manual releases.
+  workflow_call:
+    secrets:
+      UWAS_SITE_DEPLOY_TOKEN:
+        required: false # the job itself reports a missing token
   release:
     types: [published]
   workflow_dispatch:
@@ -18,11 +21,8 @@ concurrency:
 jobs:
   refresh:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name != 'release' ||
+      (!github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -154,3 +154,11 @@ jobs:
           fi
           gh release upload "$TAG" dist/* --clobber
           gh release edit "$TAG" --latest --prerelease=false
+
+  refresh-site:
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/refresh-site.yml
+    secrets:
+      UWAS_SITE_DEPLOY_TOKEN: ${{ secrets.UWAS_SITE_DEPLOY_TOKEN }}
