@@ -5,6 +5,21 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.55
+
+Security and firewall release; drop-in binary, no data migration. Worth knowing:
+
+- **Firewall, check this first:** if ufw was off while the Firewall page was opened, earlier versions may have left a "deny everything" rule. Turning the firewall on with `ufw enable` can then lock you out over SSH. If `ufw show added` lists `ufw deny to any` and the firewall is off, run `ufw delete deny from any to any`.
+- **`.php` on sites that do not run PHP:** static sites, and folders served beside a proxy, answer 403 for these files; their source was sent before. If a PHP site was set up as static, change its type to PHP, and change the passwords and keys kept in its `.php` files, such as `config.php` or Joomla's `configuration.php`, because they may have been read. On a static site, `wp-config.php` was already blocked by its name.
+- **Download scripts with `X-Accel-Redirect`:** a value that contains `..` or names a PHP script is refused, normally with 404. `X-Sendfile` is unchanged.
+- **PHP on another host (`php.fpm_address`):** such a site no longer moves to the server's own PHP when the other host does not answer at start; it answers 502 until it does. If that host is gone for good, correct or remove `php.fpm_address` in the domain's YAML and restart UWAS. Addresses on `127.0.0.1` and names that cannot be resolved are handled as before.
+- **MinIO from the software library:** its images were taken off Docker Hub. Update moves an installed MinIO to Silo, the maintained fork, after a backup; data, user name and password stay the same. Nothing changes until you press Update.
+- **Gitea and Vaultwarden with a connected domain:** disconnect the domain and connect it again once, so that the application learns its address.
+- **SFTP accounts:** Fix Permissions repairs uploads on sites whose account was opened before v0.11.54. The account does not have to be created again.
+- **After the update:** reload the panel once if a tab was open during the update.
+
+---
+
 ## Upgrading to v0.11.54
 
 Restore and WordPress release; drop-in binary, no data migration. Worth knowing:

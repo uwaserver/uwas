@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.55] - 2027-01-02
+
 ### Added
 
 - Proxy: `preserve_host` sends the domain name the visitor asked for to the upstream, as nginx's `proxy_set_header Host $host` and Apache's `ProxyPreserveHost On` do. It is a switch in the domain's proxy settings and an option of `proxy` and of a location. It is off by default: the upstream gets its own address, and the visitor's name in `X-Forwarded-Host`.
@@ -15,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `uwas migrate nginx` and `uwas migrate apache`: the setting that passes the visitor's host on is converted. From Apache, a redirect of the whole site, `FallbackResource` and `Alias` folders are converted too; a site that only redirected became an empty one. From nginx, `add_header`, `expires`, `error_page`, other `proxy_set_header` lines and fixed answers such as `return 200` (from Apache: `Header`, `Expires…`, `ErrorDocument`) are named in a note instead of being dropped without a word.
 - SFTP accounts: Fix Permissions, a WordPress install, a migration or a clone into the site, and a core update on a server without WP-CLI no longer take the SFTP user's write access to the site. Fix Permissions also repairs uploads on sites whose account was opened before v0.11.54; the account does not have to be created again.
-- Security: a site that does not run PHP (static, or a folder served beside a proxy) answers 403 for `.php` files. It gave out their source, so a WordPress site added as static showed the database password in `wp-config.php`.
+- Security: a site that does not run PHP (static, or a folder served beside a proxy) answers 403 for `.php` files. It gave out their source, so a PHP site added as static showed the passwords in files such as `config.php` or Joomla's `configuration.php`. On a static site, `wp-config.php` itself was already blocked by its name.
 - Security: a PHP script that answers with `X-Accel-Redirect` can no longer give out the source of another script, or a file reached with `..`. A download script that puts the visitor's file name into that header without checking it showed `wp-config.php`. As in nginx, such a value is refused; `X-Sendfile` is unchanged.
 - PHP: a site whose PHP runs on another host or in a container (`fpm_address` such as `10.0.0.5:9000`) stays there when that PHP starts later than UWAS, as after a reboot. It was moved to the server's own PHP until UWAS was restarted. A host name that cannot be resolved still counts as absent. The message that no PHP is installed is left out when no site needs one.
 - SFTP: a request the server does not know is answered "not supported" instead of with a general failure.

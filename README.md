@@ -24,7 +24,7 @@ UWAS replaces your entire web server stack and hosting control panel with a sing
 
 One binary. Zero hassle.
 
-## Current Snapshot (v0.11.54)
+## Current Snapshot (v0.11.55)
 
 - **Dashboard pages:** 42 (`web/dashboard/src/pages`; `settingsSections.tsx` lives there too but is section definitions, not a page)
 - **Admin API routes:** 254+ explicit route registrations in `internal/admin/routes.go` under `/api/v1` plus dashboard/static handlers
@@ -33,6 +33,13 @@ One binary. Zero hassle.
 - **Test status:** all gates pass — `go build`, `go vet`, `staticcheck`, `go test`, `go test -race`, dashboard npm build; CI runs additional `govulncheck`, shellcheck, installer tests, Docker Compose validation, and docs/site builds
 - **Security/stability fixes:** v0.11.29 hardens against request floods (async logging, rate-limited redirects, cache bypass fix) and moves to Go 1.26.9 for HTTP/2 DoS fixes
 - **Security posture:** risk score 2.1/10 (Low) per July 2026 reassessment
+
+**v0.11.55 highlights (security and firewall release):**
+- Security: the source of PHP scripts is no longer given out by sites that do not run PHP, or through a download script that uses `X-Accel-Redirect`
+- Firewall: opening the Firewall page no longer adds a rule that could lock you out over SSH, and deleting a rule also closes the port over IPv6
+- Docker apps keep serving while a new version is built, and a build that fails leaves the running version alone
+- Software library: MinIO installs again, as its maintained fork Silo; Gitea and Vaultwarden know the domain connected to them
+- `uwas migrate nginx` and `apache` carry over the visitor's host name, whole-site redirects and `Alias` folders; new proxy setting `preserve_host`
 
 **v0.11.54 highlights (restore and WordPress release):**
 - A site backup, files and WordPress database, can be restored from the panel

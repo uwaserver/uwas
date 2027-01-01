@@ -1425,8 +1425,8 @@ func (s *Server) handleFileRequest(ctx *router.RequestContext, domain *config.Do
 	}
 
 	// PHP does not run on the other site types, and the answer was the script's
-	// source: a WordPress site added as static gave out its wp-config.php with
-	// the database password.
+	// source: a PHP site added as static gave out the passwords in files such as
+	// config.php.
 	if domain.Type != "php" && hasPHPExt(resolved) {
 		s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
 		return
