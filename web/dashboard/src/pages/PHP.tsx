@@ -1087,9 +1087,9 @@ function InstanceRow({
   onWPConfig,
 }: InstanceRowProps) {
   const port = inst.listen_addr
-    ? inst.listen_addr.includes(':')
-      ? inst.listen_addr.split(':').pop()
-      : inst.listen_addr
+    ? inst.listen_addr.includes('/')
+      ? 'socket' // unix:/run/php/php8.3-fpm.sock has no port
+      : `:${inst.listen_addr.split(':').pop()}`
     : '--';
 
   return (
@@ -1098,7 +1098,7 @@ function InstanceRow({
         {/* Domain */}
         <td className="px-5 py-3">
           <span className="break-all font-semibold text-foreground">{inst.domain}</span>
-          <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${inst.running ? 'Running' : 'Stopped'} on :${port}`}</p>
+          <p className="mt-1 wrap-anywhere font-sans text-xs text-muted-foreground md:hidden">{`${inst.running ? 'Running' : 'Stopped'} on ${port}`}</p>
         </td>
 
         {/* PHP Version */}
@@ -1132,7 +1132,7 @@ function InstanceRow({
         {/* Port */}
         <td className="hidden px-5 py-3 md:table-cell">
           <span className="font-mono text-xs text-muted-foreground">
-            :{port}
+            {port}
           </span>
         </td>
 

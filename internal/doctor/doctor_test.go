@@ -1123,14 +1123,15 @@ func TestCheckFirewall_Inactive(t *testing.T) {
 
 func TestCheckFirewall_NotInstalled(t *testing.T) {
 	saveAndRestoreHooks(t)
-	execCommandFn = fakeCmdFail()
-
-	c := checkFirewall()
-	if c.Status != StatusWarn {
-		t.Errorf("expected StatusWarn, got %s", c.Status)
+	execCommandFn = func(string, ...string) *exec.Cmd { return exec.Command("uwas-test-no-such-ufw") }
+	if c := checkFirewall(); c.Status != StatusWarn || c.Message != "ufw is not installed" {
+		t.Errorf("without ufw: %s %q", c.Status, c.Message)
 	}
-	if !strings.Contains(c.Message, "ufw not available") {
-		t.Errorf("unexpected message: %s", c.Message)
+
+	// Installed, but ufw status fails.
+	execCommandFn = fakeCmdFail()
+	if c := checkFirewall(); c.Status != StatusWarn || !strings.Contains(c.Message, "could not be read") {
+		t.Errorf("with a failing ufw: %s %q", c.Status, c.Message)
 	}
 }
 

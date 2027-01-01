@@ -114,13 +114,24 @@ func (e softwareComposeMissingError) Error() string {
 	if reason == "" {
 		reason = "Docker Compose is not installed or not available in PATH"
 	}
-	return reason + "; UWAS tried to use `docker compose` and legacy `docker-compose`. Install Docker + Compose, or let UWAS install them automatically on Debian/Ubuntu with: apt-get update && apt-get install -y docker.io docker-compose-plugin"
+	return reason + "; UWAS tried to use `docker compose` and legacy `docker-compose`. Install Docker + Compose, or let UWAS install them automatically on Debian/Ubuntu with: apt-get update && apt-get install -y docker.io docker-compose-v2 (Ubuntu), docker-compose (Debian) or docker-compose-plugin (Docker's own repository)"
 }
 
 func isSoftwareComposeMissing(err error) bool {
 	var missing softwareComposeMissingError
 	return errors.As(err, &missing)
 }
+
+// composeInstallScript installs Docker (unless there is one: docker.io would
+// replace a Docker from another repository) and Compose. The package has a
+// different name in each: docker-compose-plugin in Docker's own repository,
+// docker-compose-v2 in Ubuntu, docker-compose in Debian. Ubuntu 24.04 also has
+// a docker-compose, but that is the old one, which does not start on its
+// Python, so it comes last.
+const composeInstallScript = "apt-get update && " +
+	"{ command -v docker >/dev/null 2>&1 || apt-get install -y docker.io; } && " +
+	"{ apt-get install -y docker-compose-plugin || apt-get install -y docker-compose-v2 || apt-get install -y docker-compose; } && " +
+	"{ systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || true; }"
 
 func ensureSoftwareComposeAvailable() (string, error) {
 	softwareComposeSetupMu.Lock()
@@ -133,11 +144,7 @@ func ensureSoftwareComposeAvailable() (string, error) {
 		return "", softwareComposeMissingError{Reason: "Docker Compose is missing and apt-get is not available for automatic install"}
 	}
 
-	cmd := softwareComposeCommand("sh", "-c", strings.Join([]string{
-		"apt-get update",
-		"(apt-get install -y docker.io docker-compose-plugin || apt-get install -y docker.io docker-compose)",
-		"(systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || true)",
-	}, " && "))
+	cmd := softwareComposeCommand("sh", "-c", composeInstallScript)
 	cmd.Env = append(os.Environ(),
 		"DEBIAN_FRONTEND=noninteractive",
 		"NEEDRESTART_MODE=a",

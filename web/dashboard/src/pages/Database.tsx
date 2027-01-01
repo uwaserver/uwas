@@ -203,6 +203,11 @@ export function CredentialsPanel({
 
 /* -- Main Page ----------------------------------------------------------- */
 
+/** "mariadb Ver 15.1 Distrib 10.11.14-MariaDB, for debian..." -> "10.11.14". */
+function shortVersion(version: string): string {
+  return (/Distrib\s+(\d[\d.]*)/.exec(version) ?? /Ver\s+(\d[\d.]*)/.exec(version))?.[1] ?? version;
+}
+
 export default function Database() {
   const { confirmAction: askConfirm } = useConfirm();
   const [pageTab, setPageTab] = useState<'manage' | 'explorer'>('manage');
@@ -632,7 +637,7 @@ export default function Database() {
         <div className="min-w-[60%] flex-1 sm:min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">
             {dbStatus && !dbStatus.installed ? 'MySQL / MariaDB' : dbStatus?.backend || 'Unknown'}
-            {dbStatus?.version && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{dbStatus.version}</span>}
+            {dbStatus?.version && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground" title={dbStatus.version}>{shortVersion(dbStatus.version)}</span>}
           </p>
           <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${dbStatus?.running ? 'text-emerald-400' : 'text-muted-foreground'}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${dbStatus?.running ? 'bg-emerald-400' : 'bg-muted-foreground'}`} />

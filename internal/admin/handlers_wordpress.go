@@ -41,7 +41,7 @@ func (d *wpDeps) Domains() []wordpress.DomainInfo {
 	defer d.s.configMu.RUnlock()
 	out := make([]wordpress.DomainInfo, 0, len(d.s.config.Domains))
 	for _, d := range d.s.config.Domains {
-		out = append(out, wordpress.DomainInfo{Host: d.Host, WebRoot: d.Root})
+		out = append(out, wordpress.DomainInfo{Host: d.Host, WebRoot: d.Root, PlainHTTP: d.SSL.Mode == "off"})
 	}
 	return out
 }

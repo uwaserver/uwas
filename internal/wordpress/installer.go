@@ -2,6 +2,7 @@
 package wordpress
 
 import (
+	"errors"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha1"
@@ -201,6 +202,7 @@ type InstallRequest struct {
 	DBPass    string `json:"db_pass"`
 	DBHost    string `json:"db_host"`
 	SiteTitle string `json:"site_title"`
+	PlainHTTP bool   `json:"-"` // SSL is off for the domain: links use http
 }
 
 // InstallResult contains the result of a WordPress installation.
@@ -386,7 +388,7 @@ add_filter('got_rewrite', '__return_true');
 		// The site cannot start without it; the log alone was not shown (F73298).
 		result.Error = fmt.Sprintf("the database was not created: %s. Create database %s and user %s with this password on %s, then open the site.", dbErr, req.DBName, req.DBUser, req.DBHost)
 	}
-	result.AdminURL = fmt.Sprintf("https://%s/wp-admin/install.php", req.Domain)
+	result.AdminURL = siteScheme(req.PlainHTTP) + req.Domain + "/wp-admin/install.php"
 	result.Output = log.String()
 	return result
 }
@@ -994,8 +996,8 @@ func DetectSites(domains []DomainInfo) []SiteInfo {
 		site := SiteInfo{
 			Domain:    d.Host,
 			WebRoot:   d.WebRoot,
-			AdminURL:  fmt.Sprintf("https://%s/wp-admin/", d.Host),
-			SiteURL:   fmt.Sprintf("https://%s", d.Host),
+			AdminURL:  siteScheme(d.PlainHTTP) + d.Host + "/wp-admin/",
+			SiteURL:   siteScheme(d.PlainHTTP) + d.Host,
 			UpdatedAt: time.Now(),
 		}
 
@@ -1034,8 +1036,16 @@ func EnrichSite(site *SiteInfo) {
 
 // DomainInfo is a minimal domain descriptor for WordPress detection.
 type DomainInfo struct {
-	Host    string
-	WebRoot string
+	Host      string
+	WebRoot   string
+	PlainHTTP bool // SSL is off for the domain
+}
+
+func siteScheme(plainHTTP bool) string {
+	if plainHTTP {
+		return "http://"
+	}
+	return "https://"
 }
 
 // IsWordPress checks if the given web root contains a WordPress installation.
@@ -1214,6 +1224,8 @@ func hasWPCLI() bool {
 	return err == nil
 }
 
+var errWPCLIMissing = errors.New("WP-CLI is not installed; install it on the Packages page")
+
 // wpCLI runs a WP-CLI command in the given web root.
 // It auto-detects the site URL from wp-config.php to avoid HTTP_HOST warnings.
 func wpCLI(webRoot string, args ...string) (string, error) {
@@ -1258,6 +1270,9 @@ func wpCLIStdin(webRoot string, stdin io.Reader, args ...string) (string, error)
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	out := stdout.String()
+	if errors.Is(err, exec.ErrNotFound) {
+		return out, errWPCLIMissing
+	}
 	if err != nil {
 		// Include stderr in error for better diagnostics
 		errMsg := stderr.String()
@@ -1345,6 +1360,28 @@ func extractJSON(s string) string {
 	return s
 }
 
+// wpCLIUpdate is the update state in `wp plugin list` and `wp theme list`.
+// "update" is not always a string: it is false for a must-use plugin, which
+// every site UWAS installs has, and decoding that as a string failed the whole
+// list. It also has words that are not an update ("version higher than
+// expected"), which were counted and shown as one.
+type wpCLIUpdate struct {
+	Update        json.RawMessage `json:"update"`
+	UpdateVersion string          `json:"update_version"`
+}
+
+// available returns the version to update to, "available" when WP-CLI does not
+// name it, or "" when there is no update.
+func (u wpCLIUpdate) available() string {
+	if state, err := parseWPCLIStringField(u.Update); err != nil || state != "available" {
+		return ""
+	}
+	if u.UpdateVersion != "" {
+		return u.UpdateVersion
+	}
+	return "available"
+}
+
 // listPlugins uses WP-CLI to get plugin info.
 func listPlugins(webRoot string) []PluginInfo {
 	out, err := wpCLI(webRoot, "plugin", "list", "--format=json")
@@ -1356,14 +1393,14 @@ func listPlugins(webRoot string) []PluginInfo {
 		Name    string `json:"name"`
 		Status  string `json:"status"`
 		Version string `json:"version"`
-		Update  string `json:"update"`
+		wpCLIUpdate
 	}
 	if json.Unmarshal([]byte(out), &raw) != nil {
 		return scanPluginDirs(webRoot)
 	}
 	plugins := make([]PluginInfo, len(raw))
 	for i, p := range raw {
-		plugins[i] = PluginInfo{Name: p.Name, Version: p.Version, Status: p.Status, Update: p.Update}
+		plugins[i] = PluginInfo{Name: p.Name, Version: p.Version, Status: p.Status, Update: p.available()}
 	}
 	return plugins
 }
@@ -1379,14 +1416,14 @@ func listThemes(webRoot string) []ThemeInfo {
 		Name    string `json:"name"`
 		Status  string `json:"status"`
 		Version string `json:"version"`
-		Update  string `json:"update"`
+		wpCLIUpdate
 	}
 	if json.Unmarshal([]byte(out), &raw) != nil {
 		return nil
 	}
 	themes := make([]ThemeInfo, len(raw))
 	for i, t := range raw {
-		themes[i] = ThemeInfo{Name: t.Name, Version: t.Version, Status: t.Status, Update: t.Update}
+		themes[i] = ThemeInfo{Name: t.Name, Version: t.Version, Status: t.Status, Update: t.available()}
 	}
 	return themes
 }

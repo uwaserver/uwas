@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/uwaserver/uwas/internal/pathsafe"
@@ -77,6 +78,17 @@ func (h *Handler) audit(r *http.Request, action, detail string, err error) {
 	h.deps.RecordAudit(r, action, detail, err == nil)
 }
 
+// plainHTTP reports whether SSL is off for the domain: an https link to it
+// does not open.
+func (h *Handler) plainHTTP(domain string) bool {
+	for _, d := range h.deps.Domains() {
+		if strings.EqualFold(d.Host, domain) {
+			return d.PlainHTTP
+		}
+	}
+	return false
+}
+
 // ── Handlers ──
 
 func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +134,7 @@ func (h *Handler) Install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.WebRoot = root
+	req.PlainHTTP = h.plainHTTP(req.Domain)
 
 	if req.WebRoot != "" && wp.IsWordPress(req.WebRoot) {
 		jsonError(w, "WordPress is already installed at "+req.WebRoot+". Use the Sites tab to manage it.", http.StatusConflict)
@@ -205,7 +218,7 @@ func (h *Handler) SiteDetail(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "not a WordPress site", http.StatusBadRequest)
 		return
 	}
-	sites := wp.DetectSites([]wp.DomainInfo{{Host: domain, WebRoot: root}})
+	sites := wp.DetectSites([]wp.DomainInfo{{Host: domain, WebRoot: root, PlainHTTP: h.plainHTTP(domain)}})
 	if len(sites) == 0 {
 		jsonError(w, "WordPress not detected", http.StatusNotFound)
 		return

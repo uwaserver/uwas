@@ -1474,7 +1474,7 @@ func TestListPlugins_WithWPCLI(t *testing.T) {
 	snap := saveHooks()
 	defer restoreHooks(snap)
 
-	jsonOut := `[{"name":"akismet","status":"active","version":"5.3","update":"5.4"},{"name":"hello-dolly","status":"inactive","version":"1.7.2","update":""}]`
+	jsonOut := `[{"name":"akismet","status":"active","version":"5.3","update":"available","update_version":"5.4"},{"name":"hello-dolly","status":"inactive","version":"1.7.2","update":""}]`
 	execCommandFn = fakeCmd(jsonOut)
 	osReadDirFn = os.ReadDir
 
@@ -1535,7 +1535,7 @@ func TestListThemes_WithWPCLI(t *testing.T) {
 	snap := saveHooks()
 	defer restoreHooks(snap)
 
-	jsonOut := `[{"name":"twentytwentyfour","status":"active","version":"1.0","update":"1.1"}]`
+	jsonOut := `[{"name":"twentytwentyfour","status":"active","version":"1.0","update":"available","update_version":"1.1"}]`
 	execCommandFn = fakeCmd(jsonOut)
 
 	themes := listThemes(t.TempDir())
@@ -2344,7 +2344,7 @@ func TestDetectSites_WPCLIAvailable(t *testing.T) {
 
 	// WP-CLI available
 	execLookPathFn = fakeLookPathOK
-	jsonPlugins := `[{"name":"akismet","status":"active","version":"5.3","update":"5.4"}]`
+	jsonPlugins := `[{"name":"akismet","status":"active","version":"5.3","update":"available","update_version":"5.4"}]`
 	jsonThemes := `[{"name":"twenty","status":"active","version":"1.0","update":""}]`
 	callNum := 0
 	execCommandFn = func(name string, args ...string) *exec.Cmd {

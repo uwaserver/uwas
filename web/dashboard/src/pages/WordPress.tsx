@@ -4,7 +4,7 @@ import { Zap, RefreshCw, Check, Copy, ExternalLink, Shield, Download, Plug, Pale
 import {
   fetchDomains, installWordPress, fetchWPInstallStatus, fetchDBStatus, fetchDockerDBs,
   type DockerDBContainer,
-  fetchWPSites, fetchWPSiteDetail, wpUpdateCore, wpUpdatePlugins, wpPluginAction, wpFixPermissions,
+  fetchWPSites, fetchWPSiteDetail, wpUpdateCore, wpUpdatePlugins, wpPluginAction, wpHardenAllOptions, pluginStatusText, wpFixPermissions,
   wpToggleDebug, wpErrorLog, wpListUsers, wpChangePassword, wpSecurityStatus,
   wpHarden, wpOptimizeDB,
   type DomainData, type WPInstallStatus, type WPSite, type WPPlugin,
@@ -448,8 +448,8 @@ export default function WordPress() {
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                                 <span className="text-xs text-card-foreground">{p.name}</span>
-                                <span className="text-xs text-muted-foreground">v{p.version}</span>
-                                {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-400">{p.update} available</span>}
+                                {p.version && <span className="text-xs text-muted-foreground">v{p.version}</span>}
+                                {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-400">{p.update === 'available' ? 'Update available' : `${p.update} available`}</span>}
                               </div>
                               <div className="flex items-center gap-1">
                                 {p.update && p.update !== 'none' && (
@@ -459,6 +459,8 @@ export default function WordPress() {
                                 {p.status === 'active' ? (
                                   <button onClick={() => doAction(`deactivate-${p.name}`, () => wpPluginAction(site.domain, 'deactivate', p.name))}
                                     disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
+                                ) : p.status !== 'inactive' ? (
+                                  <span className="text-xs text-muted-foreground">{pluginStatusText(p.status)}</span>
                                 ) : (
                                   <button onClick={() => doAction(`activate-${p.name}`, () => wpPluginAction(site.domain, 'activate', p.name))}
                                     disabled={!!actionLoading} className="rounded-md px-2.5 py-1.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
@@ -495,7 +497,7 @@ export default function WordPress() {
                           {([
                             { key: 'xmlrpc', label: 'XML-RPC', desc: 'Disable XML-RPC (prevents brute-force & DDoS)', on: security.xmlrpc_disabled, field: 'disable_xmlrpc' },
                             { key: 'fileedit', label: 'File Editor', desc: 'Disable theme/plugin editor in dashboard', on: security.file_edit_disabled, field: 'disable_file_edit' },
-                            { key: 'ssl', label: 'Force SSL Admin', desc: 'Require HTTPS for wp-admin', on: security.ssl_forced, field: 'force_ssl_admin' },
+                            { key: 'ssl', label: 'Force SSL Admin', desc: site.site_url?.startsWith('http://') ? 'SSL is off for this domain: turning this on can lock you out of wp-admin' : 'Require HTTPS for wp-admin', on: security.ssl_forced, field: 'force_ssl_admin' },
                             { key: 'cron', label: 'Disable WP-Cron', desc: 'Use system cron instead of WP-Cron', on: security.wp_cron_disabled, field: 'disable_wp_cron' },
                             { key: 'dirlist', label: 'Block Directory Listing', desc: 'Prevent browsing directory contents', on: security.directory_listing_blocked, field: 'block_dir_listing' },
                           ] as const).map(item => (
@@ -543,10 +545,7 @@ export default function WordPress() {
                         <button
                           onClick={() => doAction('harden-all', async () => {
                             const siteHost = site.domain;
-                            await wpHarden(siteHost, {
-                              disable_xmlrpc: true, disable_file_edit: true,
-                              force_ssl_admin: true, block_dir_listing: true,
-                            });
+                            await wpHarden(siteHost, wpHardenAllOptions(site));
                             if (activeSiteRef.current !== siteHost) return; // superseded — user switched sites
                             const s = await wpSecurityStatus(siteHost);
                             if (activeSiteRef.current !== siteHost) return;

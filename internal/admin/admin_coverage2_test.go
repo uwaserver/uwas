@@ -2034,8 +2034,22 @@ func TestPackageInstallDockerComposeUsesRepairScript(t *testing.T) {
 	if status := waitPackageTask(t, s, body["task_id"]); status != "done" {
 		t.Fatalf("task status = %s, want done", status)
 	}
-	if !packageCallsContain(calls, "bash", "apt-get update", "docker.io docker-compose-plugin") {
+	if !packageCallsContain(calls, "bash", "apt-get update", "docker.io", "docker-compose-plugin ||", "docker-compose-v2 ||") {
 		t.Fatalf("docker compose install did not use repair script: %#v", *calls)
+	}
+}
+
+// apt succeeded, but the Compose it installed did not start (Ubuntu 24.04 with
+// the legacy package): the task said "done".
+func TestPackageInstallDockerComposeFailsWhenComposeDoesNotRun(t *testing.T) {
+	s := testServer()
+	stubPackageExec(t, "docker", "docker-compose")
+	code, body := packageInstallRequest(t, s, `{"id":"docker-compose"}`)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, body=%v", code, body)
+	}
+	if status := waitPackageTask(t, s, body["task_id"]); status != "error" {
+		t.Fatalf("task status = %s, want error", status)
 	}
 }
 

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -80,11 +81,7 @@ func (s *Server) packageTaskFn(pkg knownPkg, action string) install.TaskFunc {
 				// Distro nodejs is typically too old to run modern apps.
 				cmd = newSystemExecCommand("bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - && apt install -y nodejs")
 			case pkgID == "docker-compose":
-				cmd = newSystemExecCommand("bash", "-c", strings.Join([]string{
-					"apt-get update",
-					"(apt-get install -y docker.io docker-compose-plugin || apt-get install -y docker.io docker-compose)",
-					"(systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || true)",
-				}, " && "))
+				cmd = newSystemExecCommand("bash", "-c", composeInstallScript)
 			case len(aptPkgs) > 0:
 				args := append([]string{"install", "-y"}, aptPkgs...)
 				cmd = newSystemExecCommand("apt", args...)
@@ -104,6 +101,15 @@ func (s *Server) packageTaskFn(pkg knownPkg, action string) install.TaskFunc {
 		if err != nil {
 			s.logger.Error("package "+action+" failed", "package", pkgName, "error", err)
 			return err
+		}
+		// apt can succeed with a Compose that does not start (the legacy
+		// docker-compose on Python 3.12), which was reported as installed.
+		if pkgID == "docker-compose" && action == "install" {
+			if ok, _ := detectDockerComposePackage(); !ok {
+				err := errors.New("the packages were installed, but docker compose does not run")
+				s.logger.Error("package install failed", "package", pkgName, "error", err)
+				return err
+			}
 		}
 		s.logger.Info("package "+action+" complete", "package", pkgName)
 		return nil

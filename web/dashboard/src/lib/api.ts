@@ -1245,6 +1245,10 @@ export async function fetchConfigExport(): Promise<void> {
 // ── WordPress Site Management ──────────────────────────
 
 export interface WPPlugin { name: string; version: string; status: string; update: string; }
+/** Plugins that are neither active nor inactive cannot be switched here. */
+export const pluginStatusText = (status: string) =>
+  ({ 'must-use': 'Always on', dropin: 'Always on', 'active-network': 'Active on the whole network' } as Record<string, string>)[status]
+  ?? 'Status unknown (needs WP-CLI)';
 export interface WPTheme { name: string; version: string; status: string; update: string; }
 export interface WPSiteHealth { core_update: boolean; plugin_updates: number; theme_updates: number; php_version: string; debug: boolean; ssl: boolean; file_edit: boolean; }
 export interface WPPermissions { wp_config: string; wp_content: string; uploads: string; htaccess: string; owner: string; writable: boolean; }
@@ -1291,6 +1295,13 @@ export const wpSecurityStatus = (domain: string) =>
   api<WPSecurityStatus>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/security`);
 export const wpHarden = (domain: string, opts: { disable_xmlrpc?: boolean; disable_file_edit?: boolean; force_ssl_admin?: boolean; disable_wp_cron?: boolean; block_dir_listing?: boolean }) =>
   api<{ status: string; output: string }>(`/api/v1/wordpress/sites/${encodeURIComponent(domain)}/harden`, { method: 'POST', body: JSON.stringify(opts) });
+
+/** What "Harden All" sends. HTTPS for wp-admin is left out on a site without
+ *  SSL: the login would redirect to an address that does not open. */
+export const wpHardenAllOptions = (site?: Pick<WPSite, 'site_url'> | null) => ({
+  disable_xmlrpc: true, disable_file_edit: true, block_dir_listing: true,
+  ...(site?.site_url?.startsWith('http://') ? {} : { force_ssl_admin: true }),
+});
 
 // WordPress DB Optimization
 export const wpOptimizeDB = (domain: string) =>

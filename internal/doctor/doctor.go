@@ -546,7 +546,10 @@ func checkFirewall() Check {
 	cmd.Env = append(cmd.Env, "LC_ALL=C.UTF-8", "LANGUAGE=")
 	out, err := cmd.Output()
 	if err != nil {
-		return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw not available"}
+		if !errors.Is(err, exec.ErrNotFound) {
+			return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw is installed, but its status could not be read"}
+		}
+		return Check{Name: "Firewall", Status: StatusWarn, Message: "ufw is not installed"}
 	}
 	status := string(out)
 	if strings.Contains(status, "inactive") {
@@ -657,6 +660,9 @@ func checkOpenFiles() Check {
 			return Check{Name: "Open Files Limit", Status: StatusWarn, Message: "Could not check"}
 		}
 		max := strings.TrimSpace(string(data))
+		if max == "9223372036854775807" { // the kernel's default on 64-bit
+			max = "no limit"
+		}
 		return Check{Name: "Open Files Limit", Status: StatusOK, Message: fmt.Sprintf("System max: %s", max)}
 	}
 	limit := strings.TrimSpace(string(out))

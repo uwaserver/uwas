@@ -8,7 +8,7 @@ import {
 import {
   fetchDomainDetail, updateDomain, fetchDomainStats, fetchDiskUsage,
   fetchDomainAnalytics, fetchWPSites,
-  wpSecurityStatus, wpHarden, wpListUsers, wpChangePassword,
+  wpSecurityStatus, wpHarden, wpHardenAllOptions, pluginStatusText, wpListUsers, wpChangePassword,
   wpUpdateCore, wpUpdatePlugins, wpFixPermissions, wpToggleDebug,
   wpErrorLog, wpOptimizeDB, wpPluginAction,
   type DomainDetail as DDType, type DomainAnalytics, type WPSite, type DomainLocationRule,
@@ -961,7 +961,7 @@ export default function DomainDetail() {
                 <Badge ok={wpSecurity.table_prefix !== 'wp_'} label={`Prefix: ${wpSecurity.table_prefix}`} />
               </div>
               <button onClick={() => doAction('Harden WP', async () => {
-                  await wpHarden(host, { disable_xmlrpc: true, disable_file_edit: true, force_ssl_admin: true, block_dir_listing: true });
+                  await wpHarden(host, wpHardenAllOptions(wpSite));
                   setWpSecurity(await wpSecurityStatus(host));
                 })} disabled={!!actionLoading}
                 className="flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
@@ -980,13 +980,14 @@ export default function DomainDetail() {
                     <div className="flex items-center gap-2">
                       <span className={`h-1.5 w-1.5 rounded-full ${p.status === 'active' ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                       <span className="text-xs text-card-foreground">{p.name}</span>
-                      <span className="text-xs text-muted-foreground">v{p.version}</span>
-                      {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">{p.update}</span>}
+                      {p.version && <span className="text-xs text-muted-foreground">v{p.version}</span>}
+                      {p.update && p.update !== 'none' && <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">{p.update === 'available' ? 'Update available' : `${p.update} available`}</span>}
                     </div>
                     <div className="flex gap-1">
                       {p.update && p.update !== 'none' && <button onClick={() => doAction(`Update ${p.name}`, () => wpPluginAction(host, 'update', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-brand hover:bg-brand/10 disabled:opacity-50">Update</button>}
                       {p.status === 'active'
                         ? <button onClick={() => doAction(`Deactivate ${p.name}`, () => wpPluginAction(host, 'deactivate', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-amber-400 hover:bg-amber-500/10 disabled:opacity-50">Deactivate</button>
+                        : p.status !== 'inactive' ? <span className="text-xs text-muted-foreground">{pluginStatusText(p.status)}</span>
                         : <button onClick={() => doAction(`Activate ${p.name}`, () => wpPluginAction(host, 'activate', p.name))} disabled={!!actionLoading} className="rounded-md px-2 py-0.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50">Activate</button>
                       }
                     </div>

@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File Manager: a domain that is a proxy to a program outside UWAS is no longer offered; it has no files, and opening the File Manager could start with the error "domain not found".
 - Dashboard: with a web root other than `/var/www`, importing a Cloudflare zone uses it instead of `/var/www`, and the Add Domain window shows the folder the site really gets.
 - Dashboard: the WordPress page no longer says that all PHP domains have WordPress when there is no PHP domain.
+- WordPress: on sites installed by UWAS the plugin list could not be read, so an active plugin was shown as inactive with an Activate button, and plugin updates were not counted. Themes newer than the published version are no longer counted as updates.
+- WordPress: "Harden All" on a site without SSL no longer forces HTTPS for wp-admin, which made the login page unreachable. The separate switch stays and says so.
+- WordPress: links to a site with SSL off (WP Admin, the setup page after an install) use `http` instead of an `https` address that does not open.
+- WordPress: when WP-CLI is missing, the error says so and names the Packages page.
+- Docker Compose installs on Ubuntu from `docker-compose-v2`. On Ubuntu 24.04 the old `docker-compose` package was used, which does not start there, and the install was still reported as done; now it is reported as failed if Compose does not run. A Docker that is already installed is kept.
+- Doctor: a firewall whose status cannot be read is no longer reported as not available, and an unlimited number of open files is shown as "no limit".
+- Dashboard: a PHP site on the system php-fpm shows "socket" instead of a file path as its port, and the Database page shows the short version number.
 
 ## [0.11.53] - 2026-12-31
 
