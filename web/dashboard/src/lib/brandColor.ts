@@ -59,9 +59,17 @@ export interface BrandShades {
 export function brandShades(hex: string, theme: 'dark' | 'light'): BrandShades {
   const { card, away } = THEMES[theme];
   const color = parse(hex);
-  const fill = shift(color, away, c => ratio(c, card) >= 1.6);
-  const onWhite = ratio(fill, WHITE);
-  const white = onWhite >= 4.5 || onWhite >= ratio(fill, parse(INK));
+  let fill = shift(color, away, c => ratio(c, card) >= 1.6);
+  const ink = parse(INK);
+  const visibleFill = parse(format(fill));
+  const onWhite = ratio(visibleFill, WHITE);
+  const white = onWhite >= 4.5 || onWhite >= ratio(visibleFill, ink);
+  const foreground = white ? WHITE : ink;
+  // Midtones can fail with both palette foregrounds. Move the derived fill
+  // slightly, checking the rounded colour that CSS will actually receive.
+  if (ratio(visibleFill, foreground) < 4.5) {
+    fill = shift(fill, white ? BLACK : WHITE, c => ratio(parse(format(c)), foreground) >= 4.5);
+  }
   return {
     fill: format(fill),
     hover: format(mix(fill, white ? BLACK : WHITE, 0.15)),

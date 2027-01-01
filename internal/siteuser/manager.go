@@ -148,16 +148,7 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 	if err := chmodDir(domainDir, "755"); err != nil {
 		return nil, "", fmt.Errorf("chmod %s 755: %w", domainDir, err)
 	}
-	if err := keepWebWritable(webDir); err != nil {
-		return nil, "", fmt.Errorf("keep %s writable for PHP: %w", webDir, err)
-	}
-	if err := chownRecursive(webDir, username, group); err != nil {
-		return nil, "", fmt.Errorf("chown -R %s %s:%s: %w", webDir, username, group, err)
-	}
-	if err := chmodDir(webDir, "775"); err != nil {
-		return nil, "", fmt.Errorf("chmod %s 775: %w", webDir, err)
-	}
-	if err := keepWPConfigWebReadable(webDir); err != nil {
+	if err := shareWebDir(webDir, username, group); err != nil {
 		return nil, "", err
 	}
 

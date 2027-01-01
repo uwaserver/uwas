@@ -245,6 +245,7 @@ func UpdateCore(webRoot string) (string, error) {
 		log.WriteString("WordPress core updated (wp-content preserved), but file ownership was not changed — fix it manually or run Fix Permissions as a privileged user\n")
 		return log.String(), nil
 	}
+	_ = returnToSiteUser(webRoot, &log) // the log says so
 	log.WriteString("WordPress core updated (wp-content preserved)\n")
 
 	return log.String(), nil
@@ -457,6 +458,9 @@ func FixPermissions(webRoot string) (string, error) {
 			step("chown "+webOwner()+" "+sub, "", c)
 			done()
 		}
+	}
+	if returnToSiteUser(webRoot, &log) != nil {
+		failed++
 	}
 	if failed == 0 {
 		log.WriteString("upgrade, uploads, .tmp directories created\n")

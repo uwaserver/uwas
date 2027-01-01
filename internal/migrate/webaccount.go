@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"os/user"
 	"strings"
+
+	"github.com/uwaserver/uwas/internal/siteuser"
 )
 
 // userExists is a seam for tests.
@@ -49,5 +51,10 @@ func GiveTreeToWebAccount(dir string) error {
 // site, nor read its wp-config.php (F73481).
 func chownToWebAccount(root string) error {
 	account := webAccount()
-	return exec.Command("chown", "-R", account+":"+account, root).Run()
+	if err := exec.Command("chown", "-R", account+":"+account, root).Run(); err != nil {
+		return err
+	}
+	// A site that has an SFTP account stays that user's.
+	_, err := siteuser.ReclaimWebDir(root)
+	return err
 }

@@ -801,6 +801,9 @@ func setWordPressPermissions(webRoot string, log *strings.Builder) {
 			done()
 		}
 	}
+	if returnToSiteUser(webRoot, log) != nil {
+		failed++
+	}
 	if failed == 0 {
 		log.WriteString("Permissions set (" + webOwner() + ", 755/644, wp-content 775, upgrade/uploads created)\n")
 	} else {

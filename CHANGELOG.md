@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- SFTP accounts: Fix Permissions, a WordPress install, a migration or a clone into the site, and a core update on a server without WP-CLI no longer take the SFTP user's write access to the site. Fix Permissions also repairs uploads on sites whose account was opened before v0.11.54; the account does not have to be created again.
+- Dashboard: with a mid-grey brand colour, the text on buttons has enough contrast.
+
 ## [0.11.54] - 2027-01-01
 
 ### Added

@@ -7,6 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+
+	"github.com/uwaserver/uwas/internal/siteuser"
 )
 
 // normalizeTreeModes sets dirMode on every directory and fileMode on every
@@ -80,6 +83,21 @@ func normalizeTreeModes(webRoot string, dirMode, fileMode fs.FileMode, skipFile 
 		return fmt.Errorf("%d path(s) could not be changed, first: %w", failed, first)
 	}
 	return nil
+}
+
+// reclaimWebDirFn is a seam for tests.
+var reclaimWebDirFn = siteuser.ReclaimWebDir
+
+// returnToSiteUser gives webRoot back to the site's SFTP account, if there is
+// one. Handing the files to the web account took that user's write access.
+func returnToSiteUser(webRoot string, log *strings.Builder) error {
+	name, err := reclaimWebDirFn(webRoot)
+	if err != nil {
+		log.WriteString(fmt.Sprintf("warning: the site's SFTP user may be unable to change its files: %v\n", err))
+	} else if name != "" {
+		log.WriteString("Owner set to the site's SFTP user " + name + ", writable for PHP\n")
+	}
+	return err
 }
 
 // isWPConfigName is the skipFile that leaves wp-config.php out of the 644 pass:
