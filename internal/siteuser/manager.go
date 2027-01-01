@@ -148,6 +148,9 @@ func CreateUserForWebDir(webDir, hostname string) (*User, string, error) {
 	if err := chmodDir(domainDir, "755"); err != nil {
 		return nil, "", fmt.Errorf("chmod %s 755: %w", domainDir, err)
 	}
+	if err := keepWebWritable(webDir); err != nil {
+		return nil, "", fmt.Errorf("keep %s writable for PHP: %w", webDir, err)
+	}
 	if err := chownRecursive(webDir, username, group); err != nil {
 		return nil, "", fmt.Errorf("chown -R %s %s:%s: %w", webDir, username, group, err)
 	}
@@ -268,7 +271,7 @@ func sftpStartDir(sshdConfig, username string) string {
 				break
 			}
 			if dir, ok := strings.CutPrefix(line, "ForceCommand internal-sftp -d "); ok {
-				return dir
+				return strings.TrimSuffix(dir, sftpUmask)
 			}
 		}
 	}
@@ -672,6 +675,11 @@ func cleanSFTPStartDir(startDir string) string {
 	return clean
 }
 
+// sftpUmask keeps the folders the site user creates writable for the web group:
+// PHP stores, replaces and deletes files in them. A file keeps the mode the
+// client sends, often 644.
+const sftpUmask = " -u 0002"
+
 func renderSFTPMatchBlock(username, chrootDir, startDir string) string {
 	command := "internal-sftp"
 	if arg, err := sshdPathArg(chrootDir); err == nil {
@@ -680,6 +688,7 @@ func renderSFTPMatchBlock(username, chrootDir, startDir string) string {
 	if startDir != "" {
 		command += " -d " + startDir
 	}
+	command += sftpUmask
 	return fmt.Sprintf(`
 # UWAS SFTP user: %s
 Match User %s
