@@ -7,6 +7,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -130,6 +131,11 @@ type Handler struct {
 	deployHistoryMu sync.Mutex
 	deployHistory   map[string][]DeployHistoryEntry
 }
+
+// ErrAppUntouched is in the error of AppCompleteDeploy when the new version's
+// image could not be built: the app still runs the previous version, and the
+// rollback has only the sources to put back.
+var ErrAppUntouched = errors.New("the new version was not started, the previous one keeps running")
 
 // New creates a deploy Handler.
 func New(deps Deps) *Handler {
@@ -386,7 +392,7 @@ func (h *Handler) Deploy(w http.ResponseWriter, r *http.Request) {
 		if rollbackSHA != "" {
 			// skip_start asked for the app to stay stopped; the rollback must
 			// not start it either (F65201).
-			rb, rbSHA, rbNote := h.deps.AppRollback(ctx, name, def, rollbackSHA, validationDef.Deploy, cloneStringMap(envMap), !req.SkipStart, logBuf)
+			rb, rbSHA, rbNote := h.deps.AppRollback(ctx, name, def, rollbackSHA, validationDef.Deploy, cloneStringMap(envMap), !req.SkipStart && !errors.Is(err, ErrAppUntouched), logBuf)
 			resp.RolledBack = rb
 			resp.Error += " (rollback: " + rbSHA + " " + rbNote + ")"
 			resp.RollbackSHA = rbSHA
@@ -844,7 +850,7 @@ func (h *Handler) runWebhookDeploy(name, ref string) {
 		status.OK = false
 		status.Error = err.Error()
 		if rollbackSHA != "" {
-			status.RolledBack, status.RollbackSHA, status.RollbackNote = h.deps.AppRollback(ctx, name, def, rollbackSHA, def.Deploy, cloneStringMap(def.Env.Map()), !keepStopped, logBuf)
+			status.RolledBack, status.RollbackSHA, status.RollbackNote = h.deps.AppRollback(ctx, name, def, rollbackSHA, def.Deploy, cloneStringMap(def.Env.Map()), !keepStopped && !errors.Is(err, ErrAppUntouched), logBuf)
 		}
 		status.LogTail = tailString(logBuf.String(), 4096)
 		status.Finished = time.Now()

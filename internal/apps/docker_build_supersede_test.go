@@ -22,7 +22,8 @@ mkdir -p "$D/live"; printf '%s\n' "$*" >> "$D/log"
 cmd="$1"; shift
 case "$cmd" in
 buildx)
-  if [ -e "$D/armed" ]; then rm -f "$D/armed"; touch "$D/building"; read -r _ < "$D/gate"; fi;;
+  if [ -e "$D/armed" ]; then rm -f "$D/armed"; touch "$D/building"; read -r _ < "$D/gate"; fi
+  [ ! -e "$D/broken" ] || exit 1;;
 run)
   name=""
   while [ $# -gt 0 ]; do case "$1" in

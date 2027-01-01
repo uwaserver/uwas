@@ -1301,7 +1301,7 @@ func TestSoftwareComposeTemplatesAndSecrets(t *testing.T) {
 		{"postgres", []string{"image: postgres:16-alpine", "POSTGRES_PASSWORD="}},
 		{"mysql", []string{"image: mysql:8", "MYSQL_ROOT_PASSWORD=", "MYSQL_PASSWORD="}},
 		{"mariadb", []string{"image: mariadb:11", "MARIADB_ROOT_PASSWORD=", "MARIADB_PASSWORD="}},
-		{"minio", []string{"image: minio/minio:latest", "MINIO_ROOT_PASSWORD="}},
+		{"minio", []string{"image: pgsty/silo:latest", "MINIO_ROOT_PASSWORD="}},
 		{"memcached", []string{"image: memcached:1.6-alpine", "memcached\", \"-m\", \"128"}},
 	}
 	for _, tc := range cases {

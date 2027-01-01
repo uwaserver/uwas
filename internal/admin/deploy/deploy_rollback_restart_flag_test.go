@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -64,6 +65,7 @@ func TestManualDeployRollbackRestartFlag(t *testing.T) {
 		{"build failure", nil, `{}`, false},
 		{"build failure skip_start", nil, `{"skip_start":true}`, false},
 		{"post-deploy failure", errors.New("not listening"), `{"build_cmd":"none"}`, true},
+		{"new image not built", fmt.Errorf("%w: docker build failed", ErrAppUntouched), `{"build_cmd":"none"}`, false},
 		{"post-deploy failure skip_start", errors.New("refresh failed"), `{"build_cmd":"none","skip_start":true}`, false},
 	}
 	for _, tc := range cases {

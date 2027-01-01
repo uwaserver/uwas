@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -362,6 +363,11 @@ func validateDeployConfig(def *apps.App) error {
 func (s *Server) completeDeployedApp(name string, def *apps.App, skipStart bool, healthPath string) error {
 	if s.appsMgr == nil {
 		return nil
+	}
+	if !skipStart {
+		if err := s.appsMgr.Prebuild(name); err != nil && !errors.Is(err, apps.ErrStoppedDuringBuild) {
+			return fmt.Errorf("%w: %w", deployadmin.ErrAppUntouched, err)
+		}
 	}
 	// Register the app as stored now, not the snapshot read before the fetch
 	// and build: app Delete/Update don't take the deploy lock, so registering

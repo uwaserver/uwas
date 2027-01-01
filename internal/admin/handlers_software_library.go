@@ -287,7 +287,7 @@ var softwareTemplates = []softwareTemplate{
 	{
 		ID:          "minio",
 		Name:        "MinIO",
-		Description: "S3-compatible object storage with console UI.",
+		Description: "S3-compatible object storage with console UI (Silo, the maintained MinIO fork).",
 		Category:    "Storage",
 		HasWeb:      true,
 		WebService:  "minio",
@@ -827,6 +827,7 @@ func (s *Server) attachSoftwareDomain(host string, hostPort int) error {
 		Proxy: config.ProxyConfig{
 			Upstreams:             []config.Upstream{{Address: fmt.Sprintf("http://127.0.0.1:%d", hostPort)}},
 			WebSocket:             true,
+			PreserveHost:          true, // the application builds its links from it
 			AllowPrivateUpstreams: true,
 		},
 		SSL: config.SSLConfig{Mode: "auto"},

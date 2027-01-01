@@ -648,6 +648,9 @@ func (m *Manager) ensureStartPortAvailable(p *process) error {
 // Restart is Stop + brief settle + Start. The settle interval matches
 // the legacy appmanager so behavior stays familiar.
 func (m *Manager) Restart(name string) error {
+	if err := m.Prebuild(name); err != nil {
+		return err
+	}
 	_ = m.Stop(name)
 	time.Sleep(500 * time.Millisecond)
 	return m.Start(name)

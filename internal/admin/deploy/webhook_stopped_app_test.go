@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -58,6 +59,7 @@ func TestWebhookDeployKeepsStoppedAppStopped(t *testing.T) {
 		{"stopped app", true, nil, true, nil},
 		{"enabled app", false, nil, false, nil},
 		{"stopped app, post-deploy failure", true, errors.New("refresh failed"), true, []bool{false}},
+		{"enabled app, new image not built", false, fmt.Errorf("%w: docker build failed", ErrAppUntouched), false, []bool{false}},
 		{"enabled app, post-deploy failure", false, errors.New("not listening"), false, []bool{true}},
 	}
 	for _, tc := range cases {

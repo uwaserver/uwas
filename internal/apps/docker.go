@@ -3,6 +3,7 @@ package apps
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -198,6 +199,40 @@ func (m *Manager) startDocker(p *process, expectedStopCh <-chan struct{}) error 
 	return nil
 }
 
+// ErrStoppedDuringBuild is what Prebuild returns for an app that somebody
+// stopped, or started anew, meanwhile.
+var ErrStoppedDuringBuild = errors.New("stopped or changed while its image was built")
+
+// Prebuild builds the image of a running app whose image is built here, so that
+// it keeps serving until the new one is there: stopped first, it was down for
+// the whole build, and for good when the build failed. The start that follows
+// takes the image from the build cache. It does nothing for any other app.
+func (m *Manager) Prebuild(name string) error {
+	m.mu.Lock()
+	p, ok := m.procs[name]
+	if !ok || p.runtimeKind != RuntimeDocker || p.app == nil || p.app.Docker.Build.Context == "" || !m.isRunning(p) {
+		m.mu.Unlock()
+		return nil
+	}
+	run := p.stopCh
+	build := &process{name: p.name, app: p.app, workDir: p.workDir}
+	m.mu.Unlock()
+
+	image := build.app.Docker.Image
+	if image == "" {
+		image = containerName(name) + ":latest"
+	}
+	if err := m.buildImage(build, image); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.procs[name] != p || p.stopped || p.stopCh != run {
+		return fmt.Errorf("apps: %s: %w", name, ErrStoppedDuringBuild)
+	}
+	return nil
+}
+
 // ContainerLog returns the last lines an app's container printed (stdout and
 // stderr), at most max bytes of them. ok is false when docker has no such
 // container or cannot be asked.
@@ -351,7 +386,7 @@ func (m *Manager) cleanupOrphanContainers() {
 	ctx, cancel := context.WithTimeout(context.Background(), dockerProbeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", "ps", "-a", "--filter", "name=uwas-app-",
-		"--format", "{{.Names}}")
+		"--format", `{{.Names}}|{{.Label "com.docker.compose.project"}}{{.Label "uwas.domain"}}`)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -369,7 +404,12 @@ func (m *Manager) cleanupOrphanContainers() {
 	m.mu.RUnlock()
 
 	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
-		cname := strings.TrimSpace(line)
+		// Library software named "app-…" and a domain's own container can carry
+		// the same prefix; compose and the deploy label theirs, apps do not.
+		cname, owner, _ := strings.Cut(strings.TrimSpace(line), "|")
+		if owner != "" {
+			continue
+		}
 		if cname == "" || !strings.HasPrefix(cname, "uwas-app-") {
 			continue
 		}

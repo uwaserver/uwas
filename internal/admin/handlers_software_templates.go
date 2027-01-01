@@ -53,7 +53,7 @@ volumes:
 }
 
 func composeVaultwarden(req softwareInstallRequest, tpl softwareTemplate) string {
-	return composeHeader(req.Name) + fmt.Sprintf(`  vaultwarden:
+	return setComposeAddressEnv(composeHeader(req.Name)+fmt.Sprintf(`  vaultwarden:
     image: vaultwarden/server:latest
     restart: unless-stopped
     ports:
@@ -62,11 +62,11 @@ func composeVaultwarden(req softwareInstallRequest, tpl softwareTemplate) string
       - vaultwarden-data:/data
 volumes:
   vaultwarden-data:
-`, req.HostPort, tpl.WebPort)
+`, req.HostPort, tpl.WebPort), "vaultwarden", req.Domain)
 }
 
 func composeGitea(req softwareInstallRequest, tpl softwareTemplate) string {
-	return composeHeader(req.Name) + fmt.Sprintf(`  gitea:
+	return setComposeAddressEnv(composeHeader(req.Name)+fmt.Sprintf(`  gitea:
     image: gitea/gitea:latest
     restart: unless-stopped
     ports:
@@ -75,7 +75,7 @@ func composeGitea(req softwareInstallRequest, tpl softwareTemplate) string {
       - gitea-data:/data
 volumes:
   gitea-data:
-`, req.HostPort, tpl.WebPort)
+`, req.HostPort, tpl.WebPort), "gitea", req.Domain)
 }
 
 func composePostgresAdminer(req softwareInstallRequest, tpl softwareTemplate) string {
@@ -147,9 +147,11 @@ volumes:
 `, composeEnv("MARIADB_DATABASE", envValue(req, "MARIADB_DATABASE", "app")), composeEnv("MARIADB_USER", envValue(req, "MARIADB_USER", "app")), composeEnv("MARIADB_PASSWORD", envValue(req, "MARIADB_PASSWORD", "")), composeEnv("MARIADB_ROOT_PASSWORD", envValue(req, "MARIADB_ROOT_PASSWORD", "")))
 }
 
+// composeMinIO uses Silo, the maintained fork of MinIO: MinIO itself is no longer
+// developed, and its images were taken off Docker Hub in September 2026.
 func composeMinIO(req softwareInstallRequest, tpl softwareTemplate) string {
 	return composeHeader(req.Name) + fmt.Sprintf(`  minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:

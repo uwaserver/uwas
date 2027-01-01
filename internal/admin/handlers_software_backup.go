@@ -182,6 +182,28 @@ func archiveSoftwareVolumes(inst softwareInstance) (softwareBackupResponse, erro
 	return resp, nil
 }
 
+// replaceRemovedSoftwareImage moves software installed by an older release off an
+// image that no registry serves any more, so that it can be updated again. undo
+// puts the old one back: the host still has it, and the software runs with it.
+func replaceRemovedSoftwareImage(inst softwareInstance) (undo func(), err error) {
+	undo = func() {}
+	if inst.TemplateID != "minio" {
+		return undo, nil
+	}
+	old, err := os.ReadFile(inst.ComposeFile)
+	if err != nil {
+		return undo, err
+	}
+	now := bytes.Replace(old, []byte("image: minio/minio:latest\n"), []byte("image: pgsty/silo:latest\n"), 1)
+	if bytes.Equal(now, old) {
+		return undo, nil
+	}
+	if err := atomicWriteFile(inst.ComposeFile, now, 0600); err != nil {
+		return undo, err
+	}
+	return func() { _ = atomicWriteFile(inst.ComposeFile, old, 0600) }, nil
+}
+
 func updateSoftwareInstance(inst softwareInstance) (softwareUpdateResponse, error) {
 	up := []string{"up", "-d", "--remove-orphans"}
 	if softwareComposeStatus(inst) == "stopped" {
@@ -200,10 +222,15 @@ func updateSoftwareInstance(inst softwareInstance) (softwareUpdateResponse, erro
 		BackupFiles:  backup.Files,
 		Output:       backup.Output,
 	}
+	undoImage, err := replaceRemovedSoftwareImage(inst)
+	if err != nil {
+		return resp, fmt.Errorf("replace the removed image: %w", err)
+	}
 	pullOut, err := runSoftwareComposeEnsuringInstalled(inst, "pull")
 	resp.PullOutput = pullOut
 	resp.Output += pullOut
 	if err != nil {
+		undoImage()
 		return resp, fmt.Errorf("docker compose pull failed: %w\n%s", err, pullOut)
 	}
 	upOut, err := runSoftwareComposeEnsuringInstalled(inst, up...)

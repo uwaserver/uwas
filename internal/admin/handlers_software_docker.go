@@ -569,7 +569,7 @@ func (s *Server) discardFailedSoftwareInstall(inst softwareInstance, newVolumes 
 // it kept building webhook URLs with the old name (F73002). A stopped instance
 // reads the compose file when it is started.
 func recreateForSoftwareDomain(inst softwareInstance) error {
-	if inst.TemplateID != "n8n" {
+	if !softwareHasAddressEnv(inst.TemplateID) {
 		return nil
 	}
 	if st := softwareComposeStatus(inst); st != "running" && st != "restarting" {

@@ -73,23 +73,80 @@ func saveSoftwareInstance(inst softwareInstance) error {
 }
 
 func updateSoftwareComposeDomain(inst softwareInstance) error {
-	if inst.TemplateID != "n8n" || strings.TrimSpace(inst.ComposeFile) == "" {
+	if !softwareHasAddressEnv(inst.TemplateID) || strings.TrimSpace(inst.ComposeFile) == "" {
 		return nil
 	}
 	data, err := os.ReadFile(inst.ComposeFile)
 	if err != nil {
 		return err
 	}
-	webhook := ""
-	if inst.Domain != "" {
-		webhook = "https://" + inst.Domain + "/"
+	updated := string(data)
+	if inst.TemplateID == "n8n" { // its two lines are always there
+		for _, e := range softwareAddressEnv(inst.TemplateID, inst.Domain) {
+			updated, _ = replaceComposeEnvironmentLine(updated, e[0], e[1])
+		}
+	} else {
+		updated = setComposeAddressEnv(updated, inst.TemplateID, inst.Domain)
 	}
-	updated, changed := replaceComposeEnvironmentLine(string(data), "N8N_HOST", inst.Domain)
-	updated, changedWebhook := replaceComposeEnvironmentLine(updated, "WEBHOOK_URL", webhook)
-	if !changed && !changedWebhook {
+	if updated == string(data) {
 		return nil
 	}
 	return atomicWriteFile(inst.ComposeFile, []byte(updated), 0600)
+}
+
+func softwareHasAddressEnv(templateID string) bool {
+	return softwareAddressEnv(templateID, "x") != nil
+}
+
+// softwareAddressEnv is the environment that tells an application the address
+// visitors use. Without it Gitea showed clone addresses on localhost, and
+// Vaultwarden needs it for attachments and passkeys. Without a domain these two
+// get none: Gitea writes it over the address in its own settings at every start.
+func softwareAddressEnv(templateID, domain string) [][2]string {
+	url := ""
+	if domain != "" {
+		url = "https://" + domain + "/"
+	}
+	switch {
+	case templateID == "n8n":
+		return [][2]string{{"N8N_HOST", domain}, {"WEBHOOK_URL", url}}
+	case domain == "":
+		return nil
+	case templateID == "gitea":
+		return [][2]string{{"GITEA__server__ROOT_URL", url}, {"GITEA__server__DOMAIN", domain}, {"GITEA__server__SSH_DOMAIN", domain}}
+	case templateID == "vaultwarden":
+		return [][2]string{{"DOMAIN", "https://" + domain}}
+	}
+	return nil
+}
+
+// setComposeAddressEnv writes the entries of softwareAddressEnv into the compose
+// file of Gitea or Vaultwarden, or removes them when domain is empty. Files of
+// older releases have no environment list.
+func setComposeAddressEnv(doc, templateID, domain string) string {
+	const header, volumes = "    environment:\n", "    volumes:\n"
+	var kept strings.Builder
+	for _, line := range strings.SplitAfter(doc, "\n") {
+		own := false
+		for _, e := range softwareAddressEnv(templateID, "x") {
+			own = own || strings.HasPrefix(strings.TrimLeft(line, " "), "- "+e[0]+"=")
+		}
+		if !own {
+			kept.WriteString(line)
+		}
+	}
+	doc = strings.Replace(kept.String(), header+volumes, volumes, 1)
+	entries := ""
+	for _, e := range softwareAddressEnv(templateID, domain) {
+		entries += "      - " + e[0] + "=" + e[1] + "\n"
+	}
+	if entries == "" {
+		return doc
+	}
+	if strings.Contains(doc, "\n"+header) {
+		return strings.Replace(doc, "\n"+header, "\n"+header+entries, 1)
+	}
+	return strings.Replace(doc, "\n"+volumes, "\n"+header+entries+volumes, 1)
 }
 
 func replaceComposeEnvironmentLine(data, key, value string) (string, bool) {
