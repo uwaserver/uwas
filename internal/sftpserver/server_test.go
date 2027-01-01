@@ -1381,8 +1381,8 @@ func TestSFTP_UnsupportedPacket(t *testing.T) {
 	if pktType != sshFXPStatus {
 		t.Fatalf("expected status for unsupported, got %d", pktType)
 	}
-	if statusCode(payload) != sshFXFailure {
-		t.Errorf("expected FAILURE, got %d", statusCode(payload))
+	if statusCode(payload) != sshFXOpUnsupported {
+		t.Errorf("expected OP_UNSUPPORTED, got %d", statusCode(payload))
 	}
 }
 

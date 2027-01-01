@@ -511,7 +511,7 @@ func (s *Server) serveSFTPChecked(ch ssh.Channel, root string, readOnly bool, va
 		case sshFXPFSetStat:
 			sess.handleFSetStat(id, payload)
 		default:
-			sess.sendStatus(id, sshFXFailure, "unsupported")
+			sess.sendStatus(id, sshFXOpUnsupported, "unsupported")
 		}
 	}
 }

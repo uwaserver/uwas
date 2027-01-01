@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 
 	"github.com/uwaserver/uwas/internal/config"
+	"github.com/uwaserver/uwas/internal/handler/static"
 	"github.com/uwaserver/uwas/internal/logger"
 	"github.com/uwaserver/uwas/internal/middleware"
 	"github.com/uwaserver/uwas/internal/pathsafe"
@@ -285,6 +286,13 @@ func (h *Handler) tryServeFile(ctx *router.RequestContext, domain *config.Domain
 	if accel := headers.Get("X-Accel-Redirect"); accel != "" {
 		headers.Del("X-Accel-Redirect")
 		filePath = accelFilePath(domain.Root, accel)
+		if !accelAllowed(accel, filePath) {
+			h.logger.Warn("x-accel-redirect to a PHP script or through \"..\" blocked",
+				"host", domain.Host,
+				"path", accel,
+			)
+			return false
+		}
 		isAccel = true
 	} else if sendfile := headers.Get("X-Sendfile"); sendfile != "" {
 		headers.Del("X-Sendfile")
@@ -368,6 +376,22 @@ func (h *Handler) tryServeFile(ctx *router.RequestContext, domain *config.Domain
 	copyHeaders(ctx.Response.Header(), headers)
 	http.ServeContent(ctx.Response, ctx.Request, info.Name(), info.ModTime(), f)
 	return true
+}
+
+// accelAllowed refuses an X-Accel-Redirect value that nginx would not answer
+// with the file: a ".." in the URI, and a PHP script, which runs there. A
+// download script that appends the visitor's file name to a folder gave out the
+// source of wp-config.php. X-Sendfile names a file, not a URI, and may name any
+// file within the allowed roots.
+func accelAllowed(accel, filePath string) bool {
+	uri, _, _ := strings.Cut(accel, "?")
+	if hasDotDotElement(uri) {
+		return false
+	}
+	if dec, err := url.PathUnescape(uri); err == nil && hasDotDotElement(dec) {
+		return false
+	}
+	return !hasPHPExt(filePath) && !static.IsPHPSourceLeftover(filePath)
 }
 
 // accelFilePath maps an X-Accel-Redirect value to a file under root. The value

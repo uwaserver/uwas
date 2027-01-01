@@ -1933,6 +1933,10 @@ func (f *fragmentRecorder) WriteString(s string) (int, error) {
 func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 	status := phpMgr.Status()
 	if len(status) == 0 {
+		// Sites whose PHP runs on another host or in a container need none here.
+		if !slices.ContainsFunc(cfg.Domains, func(d config.Domain) bool { return d.Type == "php" && !isOtherHostAddr(d.PHP.FPMAddress) }) {
+			return
+		}
 		s.logger.Warn("no PHP-CGI/FPM detected — PHP sites will not work")
 		return
 	}
@@ -1952,8 +1956,16 @@ func (s *Server) autoAssignPHP(phpMgr *phpmanager.Manager, cfg *config.Config) {
 		// A dedicated-pool domain always gets its own worker: at startup
 		// nothing UWAS started is running yet, so a reachable address is a
 		// shared pool's (#127).
+		// PHP on another host or in a container was not put there by UWAS, and
+		// after a reboot it may come up later than UWAS does. The site moved to
+		// this server's own PHP, and stayed on it until UWAS was restarted.
 		otherVersion := isOtherPHPVersion(phpMgr, d.PHP)
-		if !dedicated && d.PHP.FPMAddress != "" && !otherVersion && isAddrReachable(d.PHP.FPMAddress) {
+		otherHost := isOtherHostAddr(d.PHP.FPMAddress)
+		reachable := !dedicated && d.PHP.FPMAddress != "" && !otherVersion && isAddrReachable(d.PHP.FPMAddress)
+		if !dedicated && otherHost && !reachable {
+			s.logger.Warn("configured PHP address does not answer yet; the site answers 502 until it does", "domain", d.Host, "address", d.PHP.FPMAddress)
+		}
+		if reachable || !dedicated && otherHost {
 			// Register in phpMgr so it shows in PHP page domain list
 			phpMgr.RegisterExistingDomain(d.Host, versionForFPMAddress(d.PHP.FPMAddress, status, defaultVer), d.PHP.FPMAddress, d.Root, d.PHP.ConfigOverrides)
 			// The pool belongs to systemd, not to UWAS, so its workers cannot
@@ -2226,6 +2238,29 @@ func configHasPHPDomains(cfg *config.Config) bool {
 		}
 	}
 	return false
+}
+
+// isOtherHostAddr reports whether a PHP address is TCP to another host than this
+// one. The workers UWAS starts listen on 127.0.0.1. A name that does not resolve
+// is none: "php:9000", taken over from a Docker setup, never answers here, and
+// its site runs on this server's PHP.
+func isOtherHostAddr(addr string) bool {
+	if addr == "" || strings.HasPrefix(addr, "unix:") || strings.HasPrefix(addr, "/") {
+		return false
+	}
+	host, _, err := net.SplitHostPort(strings.TrimPrefix(strings.TrimPrefix(addr, "tcp:"), "//"))
+	if err != nil || host == "" || strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ips := []net.IP{net.ParseIP(host)}
+	if ips[0] == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if ips, err = net.DefaultResolver.LookupIP(ctx, "ip", host); err != nil {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(ips, func(ip net.IP) bool { return ip.IsLoopback() || ip.IsUnspecified() })
 }
 
 // isAddrReachable checks if an FPM address (tcp or unix socket) is reachable.
