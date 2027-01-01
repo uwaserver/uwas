@@ -167,7 +167,31 @@ func NewManager(cfg config.ACMEConfig, domains []config.Domain, log *logger.Logg
 }
 
 // LoadExistingCerts loads all certificates from disk storage.
-func (m *Manager) LoadExistingCerts() {
+func (m *Manager) LoadExistingCerts() { m.loadStoredCerts(nil) }
+
+// loadMissingCerts loads from disk what the automatic domains have there but
+// not in memory. After a backup was restored, its certificates stayed unused
+// until a restart: visitors got a self-signed one, and a new one was ordered.
+func (m *Manager) loadMissingCerts() {
+	missing := map[string]bool{}
+	for _, d := range m.snapshotDomains() {
+		if d.SSL.Mode != "auto" {
+			continue
+		}
+		for _, host := range tlsHostsForDomain(d) {
+			if _, ok := m.certs.Load(host); !ok {
+				missing[host] = true
+			}
+		}
+	}
+	if len(missing) > 0 {
+		m.loadStoredCerts(missing)
+	}
+}
+
+// loadStoredCerts loads the certificates on disk; with only, those of the hosts
+// in it that are still valid: ObtainCerts replaces an expired one.
+func (m *Manager) loadStoredCerts(only map[string]bool) {
 	certs, skipped, err := m.storage.LoadAllDetailed()
 	if err != nil {
 		m.logger.Warn("failed to load existing certs", "error", err)
@@ -197,11 +221,17 @@ func (m *Manager) LoadExistingCerts() {
 	best := make(map[string]pick, len(certs))
 	for dir, cert := range certs {
 		if configured && !m.storage.HasMeta(dir) {
+			if only != nil {
+				continue
+			}
 			m.logger.Info("ignoring an uploaded certificate pair in the ACME store; ssl.mode manual loads it from its configured path",
 				"directory", dir)
 			continue
 		}
 		key := config.CanonicalHost(dir)
+		if only != nil && (!only[key] || !certNotAfter(cert).After(time.Now())) {
+			continue
+		}
 		cur, ok := best[key]
 		switch {
 		case !ok:
@@ -216,7 +246,11 @@ func (m *Manager) LoadExistingCerts() {
 		}
 	}
 	for key, p := range best {
-		m.certs.Store(key, p.cert)
+		if only == nil {
+			m.certs.Store(key, p.cert)
+		} else {
+			m.certs.LoadOrStore(key, p.cert) // an order may have finished meanwhile
+		}
 		m.logger.Debug("loaded certificate", "domain", p.dir)
 	}
 
@@ -1241,6 +1275,7 @@ func (m *Manager) UpdateDomains(domains []config.Domain) {
 	// unapplied until restart (F2770). LoadManualCerts keeps the previous
 	// certificate when the new files do not parse.
 	m.LoadManualCerts()
+	m.loadMissingCerts()
 	_ = m.LoadClientCAs() // logs per-domain failures itself
 }
 

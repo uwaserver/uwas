@@ -1594,17 +1594,17 @@ func TestBuildSSHOpts(t *testing.T) {
 
 func TestBuildRsyncArgs(t *testing.T) {
 	args := buildRsyncArgs("ssh -p 22", "user@host:/src/", "/dst/")
-	if len(args) != 7 {
-		t.Errorf("args len = %d, want 7", len(args))
+	if len(args) != 6 {
+		t.Fatalf("args len = %d, want 6", len(args))
 	}
 	if args[0] != "-avz" {
 		t.Errorf("args[0] = %q", args[0])
 	}
-	if args[4] != "ssh -p 22" {
-		t.Errorf("args[4] = %q", args[4])
+	if args[3] != "ssh -p 22" {
+		t.Errorf("args[3] = %q", args[3])
 	}
-	if args[5] != "user@host:/src/" {
-		t.Errorf("args[5] = %q", args[5])
+	if args[4] != "user@host:/src/" {
+		t.Errorf("args[4] = %q", args[4])
 	}
 }
 

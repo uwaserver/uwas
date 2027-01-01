@@ -34,6 +34,16 @@ func GiveDirToWebAccount(dir string) error {
 	return nil
 }
 
+// GiveTreeToWebAccount gives dir and everything in it to the account PHP runs
+// as. Links are changed themselves, never what they point to.
+func GiveTreeToWebAccount(dir string) error {
+	out, err := exec.Command("chown", "-hR", webAccount()+":"+webAccount(), dir).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // chownToWebAccount hands a copied site to the account PHP runs as. RHEL and its
 // relatives have no www-data: chown failed there, and PHP could not write to the
 // site, nor read its wp-config.php (F73481).

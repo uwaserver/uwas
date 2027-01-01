@@ -262,7 +262,9 @@ const vanishedWarning = "\nWARNING: some files disappeared during the copy and a
 // buildRsyncArgs builds the rsync argument list.
 func buildRsyncArgs(sshOpts, src, dst string) []string {
 	return []string{
-		"-avz", "--progress", "--delete",
+		// No progress: the output is shown once it is complete, and the progress of
+		// every file made it 700 KB for an empty WordPress.
+		"-avz", "--delete",
 		"-e", sshOpts,
 		src, dst,
 	}

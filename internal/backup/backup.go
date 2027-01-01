@@ -549,6 +549,11 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string), 
 	tr := tar.NewReader(gr)
 	var totalRead int64
 	var oversized []string
+	newSites := map[string]bool{} // directories made for site content
+	if plan == nil {
+		// Also when the restore ends early: what is there has to work.
+		defer func() { m.handOverNewSites(configPath, newSites) }()
+	}
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -722,6 +727,16 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string), 
 			continue
 		default:
 			continue
+		}
+
+		if tenantTree && plan == nil {
+			dir := outPath
+			if hdr.Typeflag != tar.TypeDir {
+				dir = filepath.Dir(outPath)
+			}
+			if made := firstMissing(dir); made != "" {
+				newSites[made] = true
+			}
 		}
 
 		if hdr.Typeflag == tar.TypeDir {

@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WordPress: when WP-CLI is missing, the error says so and names the Packages page.
 - Docker Compose installs on Ubuntu from `docker-compose-v2`. On Ubuntu 24.04 the old `docker-compose` package was used, which does not start there, and the install was still reported as done; now it is reported as failed if Compose does not run. A Docker that is already installed is kept.
 - Doctor: a firewall whose status cannot be read is no longer reported as not available, and an unlimited number of open files is shown as "no limit".
+- Backups: after a full restore on a new server, WordPress and other PHP sites answered 500, because their files belonged to root and PHP could not read them. Sites the restore creates now belong to the web server's account; existing sites keep their owners.
+- Backups: certificates from a restored backup are used at once. Until the next restart visitors got a self-signed certificate, and a new one was ordered.
+- Migration: the log of an SSH migration no longer holds the copy progress of every file (700 KB for an empty WordPress).
 - PHP that was already installed is found when the server has no PHP site yet. After a restart the panel said that there is no PHP, and the first PHP site could not be added.
 - Dashboard: a PHP site on the system php-fpm shows "socket" instead of a file path as its port, and the Database page shows the short version number.
 
