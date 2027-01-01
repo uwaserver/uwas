@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.54] - 2027-01-01
+
 ### Added
 
 - Backups: a site backup can be restored from the panel. Restore puts the files and, for WordPress, the database back into the domain, by default after a backup of the site as it is now. The archive is read to its end before anything is written. An existing `wp-config.php` and the domain's settings stay as they are, and files added after the backup are kept. The domain must exist on the server. API: `POST /api/v1/backups/domain/restore`.
@@ -31,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Doctor: a firewall whose status cannot be read is no longer reported as not available, and an unlimited number of open files is shown as "no limit".
 - Backups: after a full restore on a new server, WordPress and other PHP sites answered 500, because their files belonged to root and PHP could not read them. Sites the restore creates now belong to the web server's account; existing sites keep their owners.
 - Backups: certificates from a restored backup are used at once. Until the next restart visitors got a self-signed certificate, and a new one was ordered.
-- SFTP accounts: after opening one for a WordPress site, media uploads and updates failed, because PHP lost its write access to the files. PHP keeps it now, and can also store files in the folders the SFTP user creates. For an account opened earlier, press Fix Permissions on the WordPress page, then create the account again.
+- SFTP accounts: after opening one for a WordPress site, media uploads and updates failed, because PHP lost its write access to the files. PHP keeps it now, and can also store files in the folders the SFTP user creates. For an account opened earlier, press Fix Permissions on the WordPress page, then delete the account and create it again; it gets a new password, and its SSH keys have to be added again.
 - Migration: the log of an SSH migration no longer holds the copy progress of every file (700 KB for an empty WordPress).
 - PHP that was already installed is found when the server has no PHP site yet. After a restart the panel said that there is no PHP, and the first PHP site could not be added.
 - Dashboard: a PHP site on the system php-fpm shows "socket" instead of a file path as its port, and the Database page shows the short version number.

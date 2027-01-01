@@ -5,6 +5,19 @@ list of changes per release, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## Upgrading to v0.11.54
+
+Restore and WordPress release; drop-in binary, no data migration. Worth knowing:
+
+- **WordPress sites with an SFTP account:** if media uploads or updates fail on such a site, press Fix Permissions on the WordPress page, then delete the SFTP account and create it again. It gets a new password, and its SSH keys have to be added again. Accounts opened from now on do not need it.
+- **SFTP account that can no longer change files outside `wp-content`:** Fix Permissions hands the site's files back to the web server, as before; on a server without WP-CLI so does a WordPress core update or reinstall from the panel. Delete the SFTP account and create it again afterwards.
+- **"Harden All" on a site without SSL:** if it made the login page of wp-admin unreachable, turn off Force SSL Admin in the site's security settings on the WordPress page.
+- **Restoring a site:** the domain must exist on the server first. Restore keeps an existing `wp-config.php`, the domain's settings and files added after the backup.
+- **Brand colour:** a Primary Color set under White-Label Branding now also colours buttons, switches and links.
+- **After the update:** reload the panel once if a tab was open during the update.
+
+---
+
 ## Upgrading to v0.11.53
 
 Control panel release; drop-in binary, no data migration. The server itself, its configuration and the API are unchanged. Worth knowing for the panel:
