@@ -454,8 +454,15 @@ const maxSkippedNamed = 20
 // but the restore left out: a restore without the databases must not read like
 // a complete one (F73312).
 func (m *BackupManager) RestoreBackupReport(name, provider string) (skipped []string, err error) {
+	return collectSkipped(func(skip func(string)) error {
+		return m.restoreBackup(name, provider, skip, nil)
+	})
+}
+
+// collectSkipped runs a restore and gathers what it names as left out.
+func collectSkipped(restore func(skip func(string)) error) (skipped []string, err error) {
 	more := 0
-	err = m.restoreBackup(name, provider, func(what string) {
+	err = restore(func(what string) {
 		if len(skipped) < maxSkippedNamed {
 			skipped = append(skipped, what)
 		} else {
@@ -468,7 +475,9 @@ func (m *BackupManager) RestoreBackupReport(name, provider string) (skipped []st
 	return skipped, err
 }
 
-func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) error {
+// restoreBackup restores a full backup or, with plan, a site archive
+// (see RestoreSiteBackup).
+func (m *BackupManager) restoreBackup(name, provider string, skip func(string), plan func(SiteArchive) (SiteTarget, error)) error {
 	m.mu.Lock()
 	configPath := m.configPath
 	certsDir := m.certsDir
@@ -477,14 +486,14 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 	domainRoots := slices.Clone(m.domainRoots)
 	m.mu.Unlock()
 
-	if configPath == "" {
+	if configPath == "" && plan == nil {
 		return fmt.Errorf("config path not set")
 	}
 
 	// Domain archives (uwas-domain-*) use a different layout: config/<domain>.yaml
 	// holds the domain YAML, not the main uwas.yaml. Restoring one here would
 	// overwrite the main config with a domain config and restore nothing else.
-	if strings.HasPrefix(filepath.Base(name), "uwas-domain-") {
+	if plan == nil && strings.HasPrefix(filepath.Base(name), "uwas-domain-") {
 		return requestErrorf("domain backups cannot be restored through this endpoint")
 	}
 
@@ -506,13 +515,7 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 		return fmt.Errorf("download backup: %w", err)
 	}
 	defer body.Close()
-	rc := &progressReader{r: body, touch: touch}
-
-	gr, err := gzip.NewReader(rc)
-	if err != nil {
-		return fmt.Errorf("gzip reader: %w", err)
-	}
-	defer gr.Close()
+	var rc io.Reader = &progressReader{r: body, touch: touch}
 
 	// Set default limits.
 	m.mu.Lock()
@@ -526,6 +529,22 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 	if maxTotalSize <= 0 {
 		maxTotalSize = 10 << 30 // 10GB
 	}
+
+	var site SiteTarget
+	if plan != nil {
+		file, target, err := m.openSiteArchive(rc, maxTotalSize, plan)
+		if err != nil {
+			return err
+		}
+		defer file.discard()
+		rc, site = file, target
+	}
+
+	gr, err := gzip.NewReader(rc)
+	if err != nil {
+		return fmt.Errorf("gzip reader: %w", err)
+	}
+	defer gr.Close()
 
 	tr := tar.NewReader(gr)
 	var totalRead int64
@@ -550,6 +569,30 @@ func (m *BackupManager) restoreBackup(name, provider string, skip func(string)) 
 		// Site content belongs to the tenants; everything else is UWAS's own.
 		tenantTree := false
 		switch {
+		case plan != nil:
+			rel, ok := strings.CutPrefix(hdr.Name, "site/")
+			if !ok {
+				if db, isDump := siteDumpName(hdr); isDump && db == site.Dump {
+					if err := m.restoreSiteDump(tr, site); err != nil {
+						return err
+					}
+					totalRead += hdr.Size
+				} else if !strings.HasPrefix(hdr.Name, "config/") { // the domain keeps its settings
+					skip(hdr.Name)
+				}
+				continue
+			}
+			if rel == "" || (site.KeepWPConfig && filepath.Clean(rel) == "wp-config.php") {
+				continue
+			}
+			restoreBase = site.Root
+			tenantTree = true
+			if outPath, ok = safeRestorePath(restoreBase, rel); !ok {
+				m.logger.Warn("backup restore: entry rejected as unsafe, not restored",
+					"name", hdr.Name)
+				skip(hdr.Name + " (unsafe path)")
+				continue
+			}
 		case strings.HasPrefix(hdr.Name, "config/"):
 			rel := strings.TrimPrefix(hdr.Name, "config/")
 			if rel == "" {

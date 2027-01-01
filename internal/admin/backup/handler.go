@@ -213,35 +213,11 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Try to detect DB name from wp-config.php
-	var dbName, container string
-	wpConfig := wpConfigPath(webRoot)
-	data, err := readWPConfig(wpConfig)
+	container, dbName, err := siteDatabase(webRoot)
 	if err != nil {
 		h.deps.RecordAudit(r, "backup.domain", req.Domain+": "+err.Error(), false)
 		jsonError(w, err.Error(), http.StatusUnprocessableEntity)
 		return
-	}
-	if data != nil {
-		var unresolved bool
-		if dbName, unresolved = wpConfigDBName(string(data)); unresolved {
-			h.deps.RecordAudit(r, "backup.domain", req.Domain+": DB_NAME in wp-config.php is not a string literal", false)
-			jsonError(w, "cannot determine DB_NAME from wp-config.php (not a string literal); database would be missing from the backup", http.StatusUnprocessableEntity)
-			return
-		}
-		// The database may be in a UWAS container, or on a server of its own. The
-		// local server was asked for it all the same, which failed, or answered
-		// with another site's database of that name (F73550).
-		if dbHost, unresolved := wpConfigDefine(string(data), "DB_HOST"); dbName != "" && !unresolved {
-			c, native := locateSiteDatabase(dbHost)
-			container = c.Name
-			if container == "" && !native && os.Getenv("UWAS_DB_HOST") == "" {
-				msg := "the site's database is on " + dbHost + ", which UWAS cannot back up; it would be missing from the backup"
-				h.deps.RecordAudit(r, "backup.domain", req.Domain+": "+msg, false)
-				jsonError(w, msg, http.StatusUnprocessableEntity)
-				return
-			}
-		}
 	}
 
 	info, err := mgr.CreateDomainBackupFrom(req.Domain, webRoot, container, dbName, req.Provider)
@@ -254,6 +230,31 @@ func (h *Handler) DomainBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	jsonEncode(w, info)
+}
+
+// siteDatabase finds the database of the WordPress in webRoot, and the UWAS
+// container that holds it; "" when there is none. One that a backup would miss
+// is an error.
+func siteDatabase(webRoot string) (container, dbName string, err error) {
+	data, err := readWPConfig(wpConfigPath(webRoot))
+	if err != nil || data == nil {
+		return "", "", err
+	}
+	dbName, unresolved := wpConfigDBName(string(data))
+	if unresolved {
+		return "", "", errors.New("cannot determine DB_NAME from wp-config.php (not a string literal); database would be missing from the backup")
+	}
+	// The database may be in a UWAS container, or on a server of its own. The
+	// local server was asked for it all the same, which failed, or answered
+	// with another site's database of that name (F73550).
+	if dbHost, unresolved := wpConfigDefine(string(data), "DB_HOST"); dbName != "" && !unresolved {
+		c, native := locateSiteDatabase(dbHost)
+		container = c.Name
+		if container == "" && !native && os.Getenv("UWAS_DB_HOST") == "" {
+			return "", "", fmt.Errorf("the site's database is on %s, which UWAS cannot back up; it would be missing from the backup", dbHost)
+		}
+	}
+	return container, dbName, nil
 }
 
 // wpConfigPath returns the wp-config.php the WordPress in root loads. Like

@@ -323,7 +323,7 @@ removed entirely once test files are migrated to call the sub-package directly.
 | `admin/domain` | 780 | 15 | Requires `internal/domainutil/` prerequisite (25 pure helpers) |
 | `admin/apps` | 700 | 10 | CRUD + lifecycle extracted; deploy/git/webhook deferred to `internal/deploy/` |
 | `admin/settings` | 630 | 12 | Config get/put, branding, notifications, recovery codes, raw YAML editor |
-| `admin/backup` | 338 | 7 | List, create, domain backup, restore, delete, schedule get/put |
+| `admin/backup` | 338 | 8 | List, create, domain backup and restore, restore, delete, schedule get/put |
 | `admin/files` | 610 | 11 | File manager + cron: workspaces, list, read, write, delete, mkdir, upload, disk usage |
 | `admin/wordpress` | 400 | 16 | Install, detect, update, security, harden, optimize DB; install state on Handler struct |
 | `admin/deploy` | 1452 | 4 | Git clone/pull, build, rollback, webhook + deploy-key handling |

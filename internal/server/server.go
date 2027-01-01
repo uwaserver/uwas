@@ -1183,6 +1183,7 @@ func (s *Server) Start() error {
 	// the proxy pools that reference them. A slow app does not hold this up
 	// for long (F73501).
 	s.startRegisteredApps()
+	s.detectUnusedPHP()
 
 	s.tlsMgr.AllowSelfSigned = true
 	s.tlsMgr.LoadExistingCerts()
@@ -2195,6 +2196,22 @@ func (s *Server) applyPHPLimits(domains []config.Domain) {
 // hasResourceLimits reports whether the operator asked for any limit.
 func hasResourceLimits(r config.ResourceLimits) bool {
 	return r.CPUPercent > 0 || r.MemoryMB > 0 || r.PIDMax > 0
+}
+
+// detectUnusedPHP finds the PHP of a server without a PHP site, which New does
+// not look for. The panel said that no PHP is installed, and refused to add the
+// first PHP site for that reason. In the background: no site waits for it.
+func (s *Server) detectUnusedPHP() {
+	if s.phpMgr == nil || configHasPHPDomains(s.config) {
+		return
+	}
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		if len(s.phpMgr.Installations()) == 0 {
+			_ = s.phpMgr.Detect()
+		}
+	}()
 }
 
 func configHasPHPDomains(cfg *config.Config) bool {

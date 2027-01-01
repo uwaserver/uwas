@@ -1199,6 +1199,11 @@ func CheckDumpTarget(name string, sqlData []byte) error {
 	return checkDump(name, bytes.NewReader(sqlData), dumpTargetError)
 }
 
+// CheckDumpFile is CheckDumpTarget for a dump in a file, which it rewinds.
+func CheckDumpFile(name string, dump io.ReadSeeker) error {
+	return checkDump(name, dump, dumpTargetError)
+}
+
 // checkDump calls check with every line of dump, from its start, until check
 // returns an error, and rewinds dump. Of a line longer than the buffer (the data of a table) it sees
 // the start; the statements looked for stand there.

@@ -1,8 +1,10 @@
 package migrate
 
 import (
+	"fmt"
 	"os/exec"
 	"os/user"
+	"strings"
 )
 
 // userExists is a seam for tests.
@@ -20,6 +22,16 @@ func webAccount() string {
 		}
 	}
 	return "www-data"
+}
+
+// GiveDirToWebAccount gives dir itself to the account PHP runs as; what is in
+// it stays as it is.
+func GiveDirToWebAccount(dir string) error {
+	out, err := exec.Command("chown", webAccount()+":"+webAccount(), dir).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // chownToWebAccount hands a copied site to the account PHP runs as. RHEL and its

@@ -8,7 +8,7 @@ import Backups from './Backups';
 const api = vi.hoisted(() => ({
   fetchBackups: vi.fn(), createBackup: vi.fn(), restoreBackup: vi.fn(), deleteBackup: vi.fn(),
   fetchBackupSchedule: vi.fn(), updateBackupSchedule: vi.fn(), fetchFeatures: vi.fn(),
-  fetchDomains: vi.fn(), backupDomain: vi.fn(), downloadBackup: vi.fn(),
+  fetchDomains: vi.fn(), backupDomain: vi.fn(), restoreSiteBackup: vi.fn(), downloadBackup: vi.fn(),
 }));
 vi.mock('@/lib/api', () => api);
 
@@ -74,11 +74,40 @@ describe('Backups site export (#125)', () => {
     expect(clicked).toEqual([FULL.name]);
   });
 
-  it('does not offer Restore for a site backup, which that endpoint refuses', async () => {
-    api.fetchBackups.mockResolvedValue([SITE, FULL]);
+  const openRestore = async () => {
     render(<Backups />);
     await settle();
-    expect(screen.getAllByRole('button', { name: /Restore/ })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /Download/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /Restore/ }));
+    await settle();
+  };
+
+  it('restores a site backup, by default after saving the site as it is now', async () => {
+    api.fetchBackups.mockResolvedValue([SITE]);
+    api.restoreSiteBackup.mockResolvedValue({ status: 'restored', domain: 'blog.example.com', root: '/var/www/blog', database: 'wp_blog', kept_wp_config: true, saved_as: 'now.tar.gz' });
+    await openRestore();
+    expect(screen.getByRole('dialog', { name: 'Restore Site' }).textContent).toMatch(/database of blog\.example\.com/);
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Now' }));
+    await settle();
+    expect(api.restoreSiteBackup).toHaveBeenCalledWith(SITE.name, 'local', true);
+    expect(api.restoreBackup).not.toHaveBeenCalled();
+    expect(screen.getByText(/files and the database wp_blog\. The current wp-config\.php was kept\. The site as it was before is in now\.tar\.gz/)).toBeTruthy();
+  });
+
+  it('shows why a restore failed, and can restore without saving first', async () => {
+    api.fetchBackups.mockResolvedValue([SITE]);
+    api.restoreSiteBackup.mockRejectedValue(new Error('so nothing was restored: disk full'));
+    await openRestore();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Back up the current site first' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Now' }));
+    await settle();
+    expect(api.restoreSiteBackup).toHaveBeenCalledWith(SITE.name, 'local', false);
+    expect(screen.getByText(/nothing was restored: disk full/)).toBeTruthy();
+  });
+
+  it('asks for the domain first when it is not on this server', async () => {
+    api.fetchBackups.mockResolvedValue([{ ...SITE, name: SITE.name.replace('blog', 'gone') }]);
+    await openRestore();
+    expect(screen.getByText(/Add it on the Domains page first/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore Now' })).toHaveProperty('disabled', true);
   });
 });

@@ -56,6 +56,23 @@ func (d *backupDeps) WebhookFire(event webhook.EventType, payload map[string]any
 		d.s.webhookMgr.Fire(event, payload)
 	}
 }
+
+// DomainHosts lists the configured domains, for a site restore.
+func (d *backupDeps) DomainHosts() []string {
+	d.s.configMu.RLock()
+	defer d.s.configMu.RUnlock()
+	hosts := make([]string, 0, len(d.s.config.Domains))
+	for _, cd := range d.s.config.Domains {
+		hosts = append(hosts, cd.Host)
+	}
+	return hosts
+}
+func (d *backupDeps) CachePurgeByTag(tag string) int {
+	if d.s.cache == nil {
+		return 0
+	}
+	return d.s.cache.PurgeByTag(tag)
+}
 func (d *backupDeps) DomainRoot(domain string) (root string, found bool) {
 	var dom config.Domain
 	d.s.configMu.RLock()
@@ -103,6 +120,9 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) handleBackupDomain(w http.ResponseWriter, r *http.Request) {
 	backupHandler.DomainBackup(w, r)
+}
+func (s *Server) handleBackupDomainRestore(w http.ResponseWriter, r *http.Request) {
+	backupHandler.DomainRestore(w, r)
 }
 func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 	backupHandler.Restore(w, r)

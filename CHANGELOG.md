@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Backups: a site backup can be restored from the panel. Restore puts the files and, for WordPress, the database back into the domain, by default after a backup of the site as it is now. The archive is read to its end before anything is written. An existing `wp-config.php` and the domain's settings stay as they are, and files added after the backup are kept. The domain must exist on the server. API: `POST /api/v1/backups/domain/restore`.
+
 ### Changed
 
 - Dashboard: the brand colour from the settings (White-Label Branding, Primary Color) now colours buttons, switches, links, tabs, selected items and the frame of the active field on every page; before, it reached only the menu. Shades are chosen so that text stays readable with any colour, in both themes. A new colour shows as soon as it is saved, and the panel starts with it on the next visit.
@@ -25,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WordPress: when WP-CLI is missing, the error says so and names the Packages page.
 - Docker Compose installs on Ubuntu from `docker-compose-v2`. On Ubuntu 24.04 the old `docker-compose` package was used, which does not start there, and the install was still reported as done; now it is reported as failed if Compose does not run. A Docker that is already installed is kept.
 - Doctor: a firewall whose status cannot be read is no longer reported as not available, and an unlimited number of open files is shown as "no limit".
+- PHP that was already installed is found when the server has no PHP site yet. After a restart the panel said that there is no PHP, and the first PHP site could not be added.
 - Dashboard: a PHP site on the system php-fpm shows "socket" instead of a file path as its port, and the Database page shows the short version number.
 
 ## [0.11.53] - 2026-12-31

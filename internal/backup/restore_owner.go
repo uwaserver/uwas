@@ -30,6 +30,16 @@ func tenantOwner(info os.FileInfo) (uid, gid int, ok bool) {
 	return uid, gid, true
 }
 
+// OwnedByRoot reports whether UWAS runs as root and path is root's too.
+func OwnedByRoot(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || geteuidFn() != 0 {
+		return false
+	}
+	uid, _, known := fileOwner(info)
+	return known && uid == 0
+}
+
 // mkdirAllOwned is mk(dir, perm) that, for a root UWAS, gives every directory it
 // created the owner of the deepest directory that already existed. Without it a
 // restore leaves root-owned directories inside a tenant's tree, which neither

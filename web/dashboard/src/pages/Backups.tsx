@@ -20,6 +20,7 @@ import {
   fetchBackups,
   createBackup,
   restoreBackup,
+  restoreSiteBackup,
   deleteBackup,
   fetchBackupSchedule,
   updateBackupSchedule,
@@ -147,7 +148,17 @@ function formatDateTime(dateStr: string): string {
 
 /* ── Confirmation Modal ────────────────────────────────────────────── */
 
+const isSiteBackup = (name: string) => name.startsWith('uwas-domain-');
+
+/** The configured domain a site backup was made of; its name holds the host
+ *  with every character but letters, digits, "." and "-" as "_". */
+function siteOfBackup(name: string, hosts: string[]): string | null {
+  const label = /^uwas-domain-(.+)-\d{8}-\d{6}(?:\.\d+)?\.tar\.gz$/.exec(name)?.[1];
+  return hosts.find(h => h.replace(/[^A-Za-z0-9.-]/g, '_') === label) ?? null;
+}
+
 interface ConfirmModalProps {
+  confirmDisabled?: boolean;
   open: boolean;
   title: string;
   children: React.ReactNode;
@@ -167,6 +178,7 @@ function ConfirmModal({
   onConfirm,
   onCancel,
   loading,
+  confirmDisabled,
 }: ConfirmModalProps) {
   if (!open) return null;
   return (
@@ -189,7 +201,7 @@ function ConfirmModal({
           </button>
           <button
             onClick={onConfirm}
-            disabled={loading}
+            disabled={loading || confirmDisabled}
             className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white transition disabled:opacity-50 ${confirmClass}`}
           >
             {loading && <RefreshCw size={14} className="animate-spin" />}
@@ -225,6 +237,8 @@ export default function Backups() {
   // Restore modal state
   const [restoreTarget, setRestoreTarget] = useState<BackupInfo | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [backUpFirst, setBackUpFirst] = useState(true);
+  const restoreHost = restoreTarget ? siteOfBackup(restoreTarget.name, siteHosts) : null;
 
   // Delete modal state
   const [deleteTarget, setDeleteTarget] = useState<BackupInfo | null>(null);
@@ -376,8 +390,35 @@ export default function Backups() {
     }
   };
 
+  const handleRestoreSite = async (target: BackupInfo) => {
+    setRestoring(true);
+    setStatus(null);
+    try {
+      const res = await restoreSiteBackup(target.name, target.provider, backUpFirst);
+      const skipped = res.skipped ?? [];
+      setRestoreTarget(null);
+      showStatus({
+        ok: skipped.length === 0,
+        message: `${res.domain} was restored: files${res.database ? ` and the database ${res.database}` : ''}.` +
+          (res.kept_wp_config ? ' The current wp-config.php was kept.' : '') +
+          (res.saved_as ? ` The site as it was before is in ${res.saved_as}.` : '') +
+          (skipped.length ? ` Not restored: ${skipped.join('; ')}.` : ''),
+      });
+    } catch (e) {
+      setRestoreTarget(null);
+      showStatus({ ok: false, message: (e as Error).message });
+    } finally {
+      setRestoring(false);
+    }
+    await load(false);
+  };
+
   const handleRestore = async () => {
     if (!restoreTarget) return;
+    if (isSiteBackup(restoreTarget.name)) {
+      if (restoreHost) await handleRestoreSite(restoreTarget);
+      return;
+    }
     setRestoring(true);
     setStatus(null);
     try {
@@ -599,8 +640,7 @@ export default function Backups() {
           <p className="mt-3 text-xs text-muted-foreground">
             Archives the site&apos;s web root (under <code>site/</code>), its domain config (<code>config/</code>) and,
             for WordPress, a dump of the database named in <code>wp-config.php</code> (<code>database/</code>),
-            to the provider selected above. Download it from the list below; site backups are not restored
-            through the Restore button.
+            to the provider selected above. Use Restore or Download in the list below.
           </p>
         </div>
       </div>
@@ -646,15 +686,13 @@ export default function Backups() {
                       >
                         {downloading === b.name ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />} <span className="sr-only sm:not-sr-only">Download</span>
                       </button>
-                      {!b.name.startsWith('uwas-domain-') && (
                       <button
-                        onClick={() => setRestoreTarget(b)}
+                        onClick={() => { setBackUpFirst(true); setRestoreTarget(b); }}
                         className="flex items-center gap-1 rounded-md bg-accent/50 px-2.5 py-1.5 text-xs font-medium text-card-foreground transition hover:bg-accent"
                         title="Restore this backup"
                       >
                         <RotateCcw size={14} /> <span className="sr-only sm:not-sr-only">Restore</span>
                       </button>
-                      )}
                       <button
                         onClick={() => setDeleteTarget(b)}
                         className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-600/15"
@@ -823,8 +861,9 @@ export default function Backups() {
       {/* ── Restore Confirmation Modal ──────────────────────────────── */}
       <ConfirmModal
         open={restoreTarget !== null}
-        title="Restore Backup"
+        title={restoreTarget && isSiteBackup(restoreTarget.name) ? 'Restore Site' : 'Restore Backup'}
         confirmLabel="Restore Now"
+        confirmDisabled={!!restoreTarget && isSiteBackup(restoreTarget.name) && !restoreHost}
         confirmClass="bg-amber-600 hover:bg-amber-700"
         onConfirm={handleRestore}
         onCancel={() => setRestoreTarget(null)}
@@ -833,11 +872,32 @@ export default function Backups() {
         <div className="space-y-3">
           <div className="flex items-start gap-2 rounded-md bg-amber-500/10 p-3 text-amber-400">
             <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-            <p>
-              Warning: This will replace the current configuration and certificates
-              with the contents of this backup.
-            </p>
+            {!restoreTarget || !isSiteBackup(restoreTarget.name) ? (
+              <p>
+                Warning: This will replace the current configuration and certificates
+                with the contents of this backup.
+              </p>
+            ) : restoreHost ? (
+              <p>
+                This replaces the files and, for WordPress, the database of <strong>{restoreHost}</strong> with
+                those in this backup. Posts, orders and uploads changed since then are lost.
+              </p>
+            ) : (
+              <p>The domain of this backup is not on this server. Add it on the Domains page first, then restore.</p>
+            )}
           </div>
+          {restoreHost && (
+            <>
+              <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                <li>Files added after the backup stay. To clean a hacked site, empty its web root first.</li>
+                <li>An existing <code>wp-config.php</code> and the domain&apos;s settings stay as they are.</li>
+              </ul>
+              <label className="flex items-center gap-2 text-sm text-foreground">
+                <input type="checkbox" checked={backUpFirst} disabled={restoring} onChange={e => setBackUpFirst(e.target.checked)} />
+                Back up the current site first
+              </label>
+            </>
+          )}
           {restoreTarget && (
             <div className="space-y-1 text-muted-foreground">
               <div className="flex items-center gap-2">

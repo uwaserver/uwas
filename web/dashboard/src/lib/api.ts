@@ -783,6 +783,9 @@ export const createBackup = (provider?: string) =>
   api<BackupInfo>('/api/v1/backups', { method: 'POST', body: JSON.stringify({ provider: provider || 'local' }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const restoreBackup = (name: string, provider: string) =>
   api<{ status: string; skipped?: string[]; reload_error?: string }>('/api/v1/backups/restore', { method: 'POST', body: JSON.stringify({ name, provider }), timeoutMs: LONG_REQUEST_TIMEOUT });
+// Puts a site backup's files and database back into its domain.
+export const restoreSiteBackup = (name: string, provider: string, backupFirst: boolean) =>
+  api<{ status: string; domain: string; root: string; database?: string; kept_wp_config?: boolean; saved_as?: string; skipped?: string[] }>('/api/v1/backups/domain/restore', { method: 'POST', body: JSON.stringify({ name, provider, backup_first: backupFirst }), timeoutMs: LONG_REQUEST_TIMEOUT });
 export const deleteBackup = (name: string, provider?: string) =>
   api<{ status: string }>(`/api/v1/backups/${encodeURIComponent(name)}?provider=${provider || 'local'}`, { method: 'DELETE' });
 // One site's web root, domain config and (for WordPress) database (#125).
