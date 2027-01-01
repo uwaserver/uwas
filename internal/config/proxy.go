@@ -8,7 +8,8 @@ type ProxyConfig struct {
 	Sticky                StickyConfig      `yaml:"sticky,omitempty" json:"sticky,omitempty"`
 	CircuitBreaker        CircuitConfig     `yaml:"circuit_breaker,omitempty" json:"circuit_breaker,omitempty"`
 	WebSocket             bool              `yaml:"websocket,omitempty" json:"websocket,omitempty"`
-	GRPC                  bool              `yaml:"grpc,omitempty" json:"grpc,omitempty"` // enable gRPC/h2c proxy
+	PreserveHost          bool              `yaml:"preserve_host,omitempty" json:"preserve_host,omitempty"` // send the visitor's Host to the upstream, not its own address
+	GRPC                  bool              `yaml:"grpc,omitempty" json:"grpc,omitempty"`                   // enable gRPC/h2c proxy
 	Timeouts              ProxyTimeouts     `yaml:"timeouts,omitempty" json:"timeouts,omitempty"`
 	MaxRetries            int               `yaml:"max_retries,omitempty" json:"max_retries,omitempty"`
 	Canary                CanaryConfig      `yaml:"canary,omitempty" json:"canary,omitempty"`

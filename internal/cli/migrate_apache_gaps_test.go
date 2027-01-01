@@ -102,7 +102,9 @@ func TestApacheMigrationContinuationLinesAndTagCase(t *testing.T) {
 func TestApacheMigrationReportsDroppedDirectives(t *testing.T) {
 	cases := map[string]string{
 		"ProxyPassMatch":          "ProxyPassMatch ^/api/(.*)$ http://127.0.0.1:9000/$1",
-		"Alias":                   "Alias /static /var/www/shared/static",
+		"Alias to a file":         "Alias /robots.txt /var/www/shared/robots.txt",
+		"Header":                  "Header always set X-A 1",
+		"ErrorDocument":           "ErrorDocument 404 /404.html",
 		"AliasMatch":              "AliasMatch ^/img/(.*)$ /var/www/img/$1",
 		"ScriptAlias":             "ScriptAlias /cgi-bin/ /usr/lib/cgi-bin/",
 		"Include":                 "Include /etc/apache2/extra/site.conf",

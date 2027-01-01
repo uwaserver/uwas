@@ -566,6 +566,7 @@ export interface DomainLocationRule {
   redirect?: string;
   redirect_code?: number;
   strip_prefix?: boolean;
+  preserve_host?: boolean;
   cache_control?: string;
   basic_auth?: BasicAuthRule;
   // Not edited in the dashboard, but part of the stored location: the server
@@ -601,7 +602,7 @@ export interface DomainDetail {
   // timeout is a config.Duration (a Go duration string such as "30s", or 0) and
   // max_upload a config.ByteSize (a byte count); both are omitted when unset.
   php?: { fpm_address: string; index_files: string[] | null; timeout?: string | number; max_upload?: number };
-  proxy?: { upstreams: { address: string; weight: number }[] | null; algorithm: string; websocket?: boolean; health_check?: { path: string; interval: string } };
+  proxy?: { upstreams: { address: string; weight: number }[] | null; algorithm: string; websocket?: boolean; preserve_host?: boolean; health_check?: { path: string; interval: string } };
   redirect?: { target: string; status: number; preserve_path: boolean };
   app?: { runtime: string; command: string; port: number; auto_restart: boolean };
   htaccess?: { mode: string };

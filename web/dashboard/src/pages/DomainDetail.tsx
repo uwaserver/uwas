@@ -1133,6 +1133,7 @@ interface RouteRow {
   type: 'proxy' | 'static' | 'redirect' | 'headers';
   target: string; // proxy_pass URL, root path, redirect URL, or cache_control
   stripPrefix: boolean;
+  preserveHost: boolean;
   redirectCode: number;
   basicAuthEnabled: boolean;
   basicAuthRealm: string;
@@ -1164,6 +1165,7 @@ function RoutesEditor({ detail, onSave, saving }: {
       type,
       target: l.proxy_pass || l.root || l.redirect || l.cache_control || '',
       stripPrefix: l.strip_prefix || false,
+      preserveHost: l.preserve_host || false,
       redirectCode: l.redirect_code || 301,
       basicAuthEnabled: !!l.basic_auth?.enabled,
       basicAuthRealm: l.basic_auth?.realm || '',
@@ -1177,6 +1179,7 @@ function RoutesEditor({ detail, onSave, saving }: {
     type: 'proxy',
     target: '',
     stripPrefix: false,
+    preserveHost: false,
     redirectCode: 301,
     basicAuthEnabled: false,
     basicAuthRealm: '',
@@ -1194,7 +1197,7 @@ function RoutesEditor({ detail, onSave, saving }: {
       r.type === 'headers' && (r.basicAuthEnabled || Object.keys(r.extra ?? {}).length > 0);
     const locs = routes.filter(r => r.match && (r.target || carriesSettings(r))).map(r => {
       const loc: DomainLocationRule = { ...r.extra, match: r.match };
-      if (r.type === 'proxy') { loc.proxy_pass = r.target; loc.strip_prefix = r.stripPrefix; }
+      if (r.type === 'proxy') { loc.proxy_pass = r.target; loc.strip_prefix = r.stripPrefix; if (r.preserveHost) loc.preserve_host = true; }
       else if (r.type === 'static') { loc.root = r.target; }
       else if (r.type === 'redirect') { loc.redirect = r.target; loc.redirect_code = r.redirectCode; }
       else if (r.target) { loc.cache_control = r.target; }
@@ -1270,6 +1273,12 @@ function RoutesEditor({ detail, onSave, saving }: {
                   <label className="flex items-center gap-1.5 text-xs">
                     <input type="checkbox" checked={r.stripPrefix} onChange={e => updateRoute(i, { stripPrefix: e.target.checked })} />
                     Strip prefix ({r.match}users → /users)
+                  </label>
+                )}
+                {r.type === 'proxy' && (
+                  <label className="flex items-center gap-1.5 text-xs">
+                    <input type="checkbox" checked={r.preserveHost} onChange={e => updateRoute(i, { preserveHost: e.target.checked })} />
+                    Send the visitor&apos;s domain name (Host header)
                   </label>
                 )}
                 {r.type === 'redirect' && (

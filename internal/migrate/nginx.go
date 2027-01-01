@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
@@ -28,7 +29,9 @@ type NginxConfig struct {
 	Locations   []NginxLocation
 	ProxyPass   string // server-level proxy_pass
 	WebSocket   bool   // the Upgrade header is passed on to the backend (F73400)
-	Return      string // server-level return directive (e.g. "301 https://example.com$request_uri")
+	hostHeader  nginxHostHeader
+	notes       []string // directives without a translation that protect nothing
+	Return      string   // server-level return directive (e.g. "301 https://example.com$request_uri")
 	TryFiles    []string
 	// Warnings lists access-control directives the converter cannot express;
 	// they are dropped from the output, so the operator must be told (F8900).
@@ -38,6 +41,42 @@ type NginxConfig struct {
 	// a "proxy_pass http://NAME" resolves to the group's servers (F40601).
 	upstreams map[string]nginxUpstreamGroup
 	vars      nginxVars // from "set" (F73679)
+}
+
+// nginxHostHeader is what the proxy_set_header directives of a block say about
+// the Host header. Any of them in a block switches off those of the block around.
+type nginxHostHeader struct {
+	any      bool
+	preserve bool // Host is the one the visitor asked for
+}
+
+func (h *nginxHostHeader) read(line string) (note string) {
+	f := nginxFields(extractDirective(line, "proxy_set_header"))
+	if len(f) != 2 {
+		return ""
+	}
+	h.any = true
+	switch strings.ToLower(f[0]) {
+	case "host":
+		h.preserve = f[1] == "$host" || f[1] == "$http_host" || strings.HasPrefix(f[1], "$host:") || f[1] == "$server_name"
+		if h.preserve || f[1] == "$proxy_host" {
+			return ""
+		}
+	case "upgrade", "connection", "x-real-ip", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host":
+		return "" // UWAS sends them itself
+	}
+	return "proxy_set_header " + f[0] + " " + f[1]
+}
+
+// nginxNote names a directive that changes what visitors get and has no
+// translation. It was dropped without a word.
+func nginxNote(line string) string {
+	for _, d := range []string{"add_header", "expires", "error_page", "sub_filter", "client_max_body_size"} {
+		if val := extractDirective(line, d); val != "" && val != "off" {
+			return d + " " + val
+		}
+	}
+	return ""
 }
 
 // nginxVars holds the variables a block sets. One set to two values is "".
@@ -116,7 +155,9 @@ type NginxLocation struct {
 	Path      string
 	Modifier  string // ~, ~*, =, or empty
 	ProxyPass string
-	WebSocket bool   // the Upgrade header is passed on to the backend (F73400)
+	WebSocket bool // the Upgrade header is passed on to the backend (F73400)
+	host      nginxHostHeader
+	notes     []string
 	FastCGI   string // fastcgi_pass value
 	TryFiles  []string
 	Return    string
@@ -155,6 +196,7 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 		}
 		current.Locations = append(current.Locations, *currentLoc)
 		current.Warnings = append(current.Warnings, locationWarnings(*currentLoc)...)
+		current.notes = append(current.notes, locationNotes(*currentLoc)...)
 		currentLoc = outer
 	}
 
@@ -303,6 +345,7 @@ func ParseNginx(reader io.Reader) ([]NginxConfig, error) {
 				if current != nil {
 					current.Locations = append(current.Locations, loc)
 					current.Warnings = append(current.Warnings, locationWarnings(loc)...)
+					current.notes = append(current.notes, locationNotes(loc)...)
 				}
 				continue
 			}
@@ -767,6 +810,7 @@ func mainProxyLocation(nc NginxConfig) int {
 func mainProxyOnly(nc NginxConfig) NginxConfig {
 	if i := mainProxyLocation(nc); i >= 0 {
 		nc.ProxyPass = nc.Locations[i].ProxyPass
+		nc.hostHeader.preserve = nc.preservesHost(nc.Locations[i])
 	}
 	// Locations with the same target are served by it too.
 	for _, loc := range nc.Locations {
@@ -774,6 +818,14 @@ func mainProxyOnly(nc NginxConfig) NginxConfig {
 	}
 	nc.Locations = nil
 	return nc
+}
+
+// preservesHost reports whether loc passes the visitor's Host on.
+func (nc NginxConfig) preservesHost(loc NginxLocation) bool {
+	if loc.host.any {
+		return loc.host.preserve
+	}
+	return nc.hostHeader.preserve
 }
 
 func proxyPassHasURI(raw string) bool {
@@ -897,7 +949,7 @@ func proxyLocationConfig(nc NginxConfig, loc NginxLocation) (config.LocationConf
 	if !isPrefix && strip {
 		return config.LocationConfig{}, false
 	}
-	return config.LocationConfig{Match: match, ProxyPass: target, StripPrefix: strip}, true
+	return config.LocationConfig{Match: match, ProxyPass: target, StripPrefix: strip, PreserveHost: nc.preservesHost(loc)}, true
 }
 
 // locationRootConfig turns "location /static/ { root /var/www/app; }" or an
@@ -1142,16 +1194,22 @@ func nginxPlaceholderHost(n int) string {
 	return fmt.Sprintf("example-%d.com", n)
 }
 
+// NginxNotePrefix begins the lines about dropped directives that protect nothing.
+const NginxNotePrefix = "# WARNING: not migrated, behaviour differs after migration: "
+
 // NginxToYAML is a convenience function that parses Nginx config, converts to
 // UWAS domains, and marshals to minimal, clean YAML (no zero-value fields).
 func NginxToYAML(reader io.Reader) (string, error) {
-	yaml, warnings, err := NginxToYAMLWithWarnings(reader)
+	yaml, warnings, notes, err := nginxToYAML(reader)
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	for _, w := range warnings {
 		b.WriteString("# WARNING: not migrated, the site is NOT protected by it: " + w + "\n")
+	}
+	for _, n := range notes {
+		b.WriteString(NginxNotePrefix + n + "\n")
 	}
 	return b.String() + yaml, nil
 }
@@ -1160,15 +1218,20 @@ func NginxToYAML(reader io.Reader) (string, error) {
 // that could not be translated and were dropped (F8900). Such a site is more
 // open after migration than before, so callers must show the list.
 func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
+	yaml, warnings, _, err := nginxToYAML(reader)
+	return yaml, warnings, err
+}
+
+// nginxToYAML also returns notes: dropped directives that protect nothing.
+func nginxToYAML(reader io.Reader) (yaml string, warnings, notes []string, err error) {
 	configs, err := ParseNginx(reader)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if len(configs) == 0 {
-		return "", nil, fmt.Errorf("no server blocks found")
+		return "", nil, nil, fmt.Errorf("no server blocks found")
 	}
 
-	var warnings []string
 	placeholders := nginxPlaceholderNames(configs)
 	for i, nc := range configs {
 		name := "_"
@@ -1177,6 +1240,9 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 		}
 		for _, w := range nc.Warnings {
 			warnings = append(warnings, name+": "+w)
+		}
+		for _, n := range nc.notes {
+			notes = append(notes, name+": "+n)
 		}
 		domainType, _, dropped := splitProxies(nc)
 		for _, w := range dropped {
@@ -1222,7 +1288,7 @@ func NginxToYAMLWithWarnings(reader io.Reader) (string, []string, error) {
 		}
 	}
 	domains, lost := convertNginx(configs)
-	return domainsToYAML(domains), append(warnings, lost...), nil
+	return domainsToYAML(domains), append(warnings, lost...), notes, nil
 }
 
 const proxyVariableNote = "uses a variable, which cannot be carried over; edit the address"
@@ -1316,6 +1382,9 @@ func domainsToYAML(domains []config.Domain) string {
 			if d.Proxy.WebSocket {
 				b.WriteString("      websocket: true\n")
 			}
+			if d.Proxy.PreserveHost {
+				b.WriteString("      preserve_host: true\n")
+			}
 			if d.Proxy.Algorithm != "" {
 				fmt.Fprintf(&b, "      algorithm: %s\n", yamlScalar(d.Proxy.Algorithm))
 			}
@@ -1355,6 +1424,9 @@ func domainsToYAML(domains []config.Domain) string {
 				}
 				if l.StripPrefix {
 					b.WriteString("        strip_prefix: true\n")
+				}
+				if l.PreserveHost {
+					b.WriteString("        preserve_host: true\n")
 				}
 				if l.Root != "" {
 					fmt.Fprintf(&b, "        root: %s\n", yamlScalar(l.Root))
@@ -1600,6 +1672,11 @@ func parseNginxServerDirective(cfg *NginxConfig, line string) {
 		cfg.ProxyPass = nginxUnquote(val)
 	}
 	cfg.WebSocket = cfg.WebSocket || passesUpgrade(line)
+	for _, n := range []string{cfg.hostHeader.read(line), nginxNote(line)} {
+		if n != "" {
+			cfg.notes = append(cfg.notes, n)
+		}
+	}
 	cfg.vars.set(line)
 	if val := extractDirective(line, "return"); val != "" {
 		cfg.Return = val
@@ -1626,6 +1703,21 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 		loc.ProxyPass = nginxUnquote(val)
 	}
 	loc.WebSocket = loc.WebSocket || passesUpgrade(line)
+	for _, n := range []string{loc.host.read(line), nginxNote(line)} {
+		if n != "" {
+			loc.notes = append(loc.notes, n)
+		}
+	}
+	if val := nginxUnquote(extractDirective(line, "include")); val != "" {
+		switch base := path.Base(val); {
+		case base == "proxy_params":
+			// Debian's file: Host $http_host and headers UWAS sends itself.
+			loc.host = nginxHostHeader{any: true, preserve: true}
+		case strings.HasPrefix(base, "fastcgi"), base == "mime.types":
+		default:
+			loc.notes = append(loc.notes, "include "+val+" is not followed; directives from it were not converted")
+		}
+	}
 	loc.vars.set(line)
 	// Without a word, the application's files were served as they are (F73677).
 	for _, d := range []string{"uwsgi_pass", "scgi_pass", "grpc_pass", "memcached_pass"} {
@@ -1641,6 +1733,10 @@ func parseNginxLocationDirective(loc *NginxLocation, line string) {
 	}
 	if val := extractDirective(line, "return"); val != "" {
 		loc.Return = val
+		// An answer of its own ("return 200 ok"), as for health checks.
+		if code, err := strconv.Atoi(strings.Fields(val)[0]); err == nil && code < 300 {
+			loc.notes = append(loc.notes, "return "+val)
+		}
 		// "return 403;" closes the path as "deny all" does (F73292). blocked_paths
 		// matches anywhere in the path, too much for one exact name: reported.
 		if nginxRefusal(val) && !loc.DenyAll {
@@ -1746,6 +1842,14 @@ func untranslatedAccessDirective(line string) string {
 		return "internal"
 	}
 	return ""
+}
+
+func locationNotes(loc NginxLocation) []string {
+	var out []string
+	for _, n := range loc.notes {
+		out = append(out, fmt.Sprintf("location %s: %s", loc.Path, n))
+	}
+	return out
 }
 
 // locationWarnings reports what a location block asks for that is not carried
@@ -1935,7 +2039,7 @@ func buildPHPConfig(nc NginxConfig) config.PHPConfig {
 }
 
 func buildProxyConfig(nc NginxConfig) config.ProxyConfig {
-	proxy := config.ProxyConfig{WebSocket: nc.WebSocket}
+	proxy := config.ProxyConfig{WebSocket: nc.WebSocket, PreserveHost: nc.hostHeader.preserve}
 
 	// Collect all proxy_pass targets
 	seen := make(map[string]bool)

@@ -670,6 +670,9 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusBadGateway, domain)
 				return
 			}
+			if loc.PreserveHost {
+				proxyReq.Host = r.Host
+			}
 			// The server's body type hides its length from NewRequest, which
 			// would send it chunked; keep the client's Content-Length for
 			// upstreams that require one (F7502).
@@ -803,10 +806,10 @@ func (s *Server) handleRequest(w http.ResponseWriter, r *http.Request) {
 			// http.ServeFile serves ".env.production" and renders directory
 			// listings that directory_listing: false is meant to prevent (F3601,
 			// F3602).
-			// Scripts do not run here, so on a PHP site a .php file would be
-			// handed out as source text (F73066).
+			// Scripts do not run here, so a .php file would be handed out as
+			// source text (F73066).
 			if hasHiddenSegment(path) || static.IsPHPSourceLeftover(filepath.Base(filePath)) ||
-				domain.Type == "php" && hasPHPExt(filePath) {
+				hasPHPExt(filePath) {
 				s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
 				return
 			}
@@ -1418,6 +1421,14 @@ func (s *Server) handleFileRequest(ctx *router.RequestContext, domain *config.Do
 	// does not reveal itself by redirecting.
 	if target := dirSlashTarget(ctx, domain.Root, resolved); target != "" {
 		http.Redirect(ctx.Response, ctx.Request, target, http.StatusMovedPermanently)
+		return
+	}
+
+	// PHP does not run on the other site types, and the answer was the script's
+	// source: a WordPress site added as static gave out its wp-config.php with
+	// the database password.
+	if domain.Type != "php" && hasPHPExt(resolved) {
+		s.renderDomainErrorFor(ctx.Request, ctx.Response, http.StatusForbidden, domain)
 		return
 	}
 

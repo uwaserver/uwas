@@ -511,6 +511,7 @@ domains:
           weight: 1
       algorithm: least_conn
       websocket: true
+      preserve_host: true   # upstream sees the visitor's Host (default: its own address)
       health_check:
         path: /health
         interval: 10s

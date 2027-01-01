@@ -591,11 +591,23 @@ func DockerDBImportFrom(containerName, dbName string, dump io.ReadSeeker) error 
 	if err == nil && strings.Contains(image, "postgres") {
 		// A PostgreSQL container has no MySQL client, only its own (F73241).
 		// Without ON_ERROR_STOP psql exits 0 after a failed statement.
-		if err := checkDump(dbName, dump, pgDumpTargetError); err != nil {
+		reconnects := false // which ends the transaction
+		check := func(name string, line []byte) error {
+			reconnects = reconnects || pgConnectRE.Match(line)
+			return pgDumpTargetError(name, line)
+		}
+		if err := checkDump(dbName, dump, check); err != nil {
 			return err
 		}
+		// One transaction: a dump that failed half-way left the tables it had
+		// dropped missing.
 		cmd = dockerExecCommandFn("docker", "exec", "-i", fullName, "sh", "-c",
-			"exec psql -X -q -U postgres -v ON_ERROR_STOP=1 -d "+dbArg)
+			"exec psql -X -q -1 -U postgres -v ON_ERROR_STOP=1 -d "+dbArg+` -f - -c "$1"`, "sh", pgTakeOwnershipSQL)
+		cmd.Stdin = dump
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return pgImportError(err, string(out), !reconnects)
+		}
+		return nil
 	} else {
 		if err := checkDump(dbName, dump, dumpTargetError); err != nil {
 			return err
@@ -654,13 +666,15 @@ func containerName_safe(name string) string {
 	}, name)
 }
 
-// RemoveDockerDB stops and removes a container.
+// RemoveDockerDB stops and removes a container with its data, as the panel says:
+// without -v the unnamed volume stayed on the disk. A data directory given by
+// the user is kept.
 func RemoveDockerDB(name string) error {
 	// Stop first (ignore error if already stopped)
 	dockerExecCommandFn("docker", "stop", "-t", "5", containerPrefix+name).Run()
 	time.Sleep(500 * time.Millisecond)
 
-	out, err := dockerExecCommandFn("docker", "rm", "-f", containerPrefix+name).CombinedOutput()
+	out, err := dockerExecCommandFn("docker", "rm", "-f", "-v", containerPrefix+name).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("docker rm: %s — %w", strings.TrimSpace(string(out)), err)
 	}

@@ -151,3 +151,17 @@ describe('Domain form proxy WebSocket toggle', () => {
     expect(body.proxy.websocket).toBe(true);
   });
 });
+
+describe('Domains: Host header sent to the upstream', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows the stored value and sends the changed one', async () => {
+    await openEdit({ upstreams: [{ address: 'http://127.0.0.1:3000', weight: 1 }], algorithm: 'round-robin', preserve_host: true });
+    const box = screen.getByLabelText(/Host header/) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await submitEdit();
+    const body = apiMocks.updateDomain.mock.calls[0][1] as Body;
+    expect(body.proxy.preserve_host).toBe(false);
+  });
+});

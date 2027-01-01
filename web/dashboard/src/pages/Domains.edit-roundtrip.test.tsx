@@ -62,6 +62,7 @@ const SAVED_PROXY = {
   sticky: { type: 'cookie', cookie_name: 'srv' },
   circuit_breaker: { threshold: 5, timeout: '30s' },
   websocket: true,
+  preserve_host: true,
   grpc: true,
   timeouts: { connect: '3s', read: '60s' },
   max_retries: 2,

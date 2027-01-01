@@ -306,6 +306,7 @@ domains:
         threshold: 3
         rise: 2
       websocket: true
+      # preserve_host: true   # send the visitor's Host, not the upstream's address
       timeouts:
         connect: 5s
         read: 60s

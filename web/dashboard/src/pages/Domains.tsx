@@ -45,6 +45,7 @@ interface DomainFormState {
   proxyUpstreams: string;
   proxyAlgorithm: string;
   proxyWebSocket: boolean;
+  proxyPreserveHost: boolean;
   redirectTarget: string;
   redirectCode: string;
   canonicalHost: 'apex' | 'www';
@@ -97,6 +98,7 @@ const emptyForm: DomainFormState = {
   proxyUpstreams: '',
   proxyAlgorithm: 'round-robin',
   proxyWebSocket: false,
+  proxyPreserveHost: false,
   redirectTarget: '',
   redirectCode: '301',
   canonicalHost: 'apex',
@@ -665,6 +667,7 @@ export default function Domains() {
         proxyUpstreams: d.proxy?.upstreams?.map(u => typeof u === 'string' ? u : u.address).join(', ') ?? '',
         proxyAlgorithm: d.proxy?.algorithm ?? 'round-robin',
         proxyWebSocket: d.proxy?.websocket ?? false,
+        proxyPreserveHost: d.proxy?.preserve_host ?? false,
         redirectTarget: d.redirect?.target ?? '',
         redirectCode: String(d.redirect?.status ?? 301),
         canonicalHost: d.canonical_host === 'www' ? 'www' : 'apex',
@@ -744,6 +747,7 @@ export default function Domains() {
         upstreams: form.proxyUpstreams.split(',').map(s => s.trim()).filter(Boolean).map(addr => ({ address: addr, weight: savedWeights.get(addr) ?? 1 })),
         algorithm: form.proxyAlgorithm || 'round-robin',
         websocket: form.proxyWebSocket,
+        preserve_host: form.proxyPreserveHost,
       };
     }
 
@@ -1371,6 +1375,12 @@ export default function Domains() {
                       <input type="checkbox" checked={form.proxyWebSocket} onChange={e => patchField('proxyWebSocket', e.target.checked)}
                         className="rounded border-border bg-card text-brand focus:ring-brand" />
                       Forward WebSocket upgrades
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm text-card-foreground">
+                      <input type="checkbox" checked={form.proxyPreserveHost} onChange={e => patchField('proxyPreserveHost', e.target.checked)}
+                        className="rounded border-border bg-card text-brand focus:ring-brand" />
+                      Send the visitor&apos;s domain name to the upstream (Host header)
                     </label>
                   </div>
                 )}

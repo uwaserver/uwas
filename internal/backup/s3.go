@@ -88,6 +88,12 @@ func (p *S3Provider) Upload(ctx context.Context, filename string, data io.Reader
 		}
 	}
 	req.Header.Set("Content-Type", "application/gzip")
+	// The server answers a wrong bucket or key before the file is sent; otherwise
+	// it cut the connection, and "broken pipe" was all there was to read. A
+	// small file is sent by then, and refusing it early costs the connection.
+	if req.ContentLength < 0 || req.ContentLength > 64<<10 {
+		req.Header.Set("Expect", "100-continue")
+	}
 	p.signRequest(req, "UNSIGNED-PAYLOAD")
 
 	resp, err := p.client.Do(req)

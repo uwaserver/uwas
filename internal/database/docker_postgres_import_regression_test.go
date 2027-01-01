@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -33,7 +34,7 @@ func TestDockerDBImportUsesTheEnginesClient(t *testing.T) {
 			if args[0] != "exec" {
 				return exec.Command(sh, "-c", "echo "+image)
 			}
-			cmd := exec.Command(sh, "-c", args[len(args)-1])
+			cmd := exec.Command(sh, args[slices.Index(args, "-c"):]...)
 			cmd.Env = []string{"PATH=" + dir, "MYSQL_ROOT_PASSWORD=x"}
 			return cmd
 		}
@@ -45,7 +46,7 @@ func TestDockerDBImportUsesTheEnginesClient(t *testing.T) {
 	for _, tc := range []struct{ image, dump, client, want string }{
 		{"mariadb:11", "CREATE TABLE t(id INT);\n", "mariadb", "mariadb --binary-mode -u root -px shop\n"},
 		{"mysql:8", "CREATE TABLE t(id INT);\n", "mysql", "mysql --binary-mode -u root -px shop\n"},
-		{"postgres:16-alpine", pgDump, "psql", "psql -X -q -U postgres -v ON_ERROR_STOP=1 -d shop\n"},
+		{"postgres:16-alpine", pgDump, "psql", "psql -X -q -1 -U postgres -v ON_ERROR_STOP=1 -d shop -f - -c " + pgTakeOwnershipSQL + "\n"},
 	} {
 		got, err := run(tc.image, tc.dump, tc.client)
 		if err != nil || got != tc.want+tc.dump {

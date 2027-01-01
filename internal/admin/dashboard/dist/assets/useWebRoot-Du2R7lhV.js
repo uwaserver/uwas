@@ -1,1 +1,0 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{E as t}from"./vendor-charts-B-1ClcXP.js";import{Tr as n}from"./index-B8cOxxAM.js";var r=e(t(),1);function i(){let[e,t]=(0,r.useState)(`/var/www`);return(0,r.useEffect)(()=>{let e=!1;return(async()=>{try{let r=(await n())?.web_root;r&&!e&&t(r.replace(/\/+$/,``))}catch{}})(),()=>{e=!0}},[]),e}export{i as t};

@@ -14,7 +14,7 @@ import (
 
 // F11201: the RewriteRule and Redirect directives of a sub-directory's
 // .htaccess are applied (only the document root's were), most importantly the
-// upload protection "RewriteRule \.php$ - [F]".
+// upload protection "RewriteRule \.cgi$ - [F]".
 func TestHtaccessSubdirectoryRewriteAndRedirect(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, body string) {
@@ -22,13 +22,13 @@ func TestHtaccessSubdirectoryRewriteAndRedirect(t *testing.T) {
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, []byte(body), 0o644)
 	}
-	write("uploads/.htaccess", "RewriteEngine On\nRewriteRule \\.php$ - [F]\nRewriteRule ^old\\.txt$ new.txt [L]\nRewriteRule ^gone\\.txt$ - [G]\nRedirect 301 /uploads/moved.txt /uploads/new.txt\n")
-	write("uploads/shell.php", "PHP-SOURCE")
-	write("uploads/deep/x.php", "PHP-DEEP")
+	write("uploads/.htaccess", "RewriteEngine On\nRewriteRule \\.cgi$ - [F]\nRewriteRule ^old\\.txt$ new.txt [L]\nRewriteRule ^gone\\.txt$ - [G]\nRedirect 301 /uploads/moved.txt /uploads/new.txt\n")
+	write("uploads/shell.cgi", "PHP-SOURCE")
+	write("uploads/deep/x.cgi", "PHP-DEEP")
 	write("uploads/new.txt", "NEW")
 	write("uploads/pic.txt", "PIC")
-	write("other/shell.php", "OTHER-PHP")
-	write("shell.php", "ROOT-PHP")
+	write("other/shell.cgi", "OTHER-PHP")
+	write("shell.cgi", "ROOT-PHP")
 
 	cfg := &config.Config{
 		Global: config.GlobalConfig{WorkerCount: "1", LogLevel: "error", LogFormat: "text"},
@@ -56,15 +56,15 @@ func TestHtaccessSubdirectoryRewriteAndRedirect(t *testing.T) {
 		body string // checked only when non-empty
 		loc  string
 	}{
-		{path: "/uploads/shell.php", code: 403},  // sub-directory [F]
-		{path: "/uploads/deep/x.php", code: 403}, // below the directory with the file
-		{path: "/uploads//shell.php", code: 403}, // canonical path, as the root rules (F2530)
+		{path: "/uploads/shell.cgi", code: 403},  // sub-directory [F]
+		{path: "/uploads/deep/x.cgi", code: 403}, // below the directory with the file
+		{path: "/uploads//shell.cgi", code: 403}, // canonical path, as the root rules (F2530)
 		{path: "/uploads/gone.txt", code: 410},   // sub-directory [G]
 		{path: "/uploads/moved.txt", code: 301, loc: "/uploads/new.txt"},
 		{path: "/uploads/old.txt", code: 200, body: "NEW"},       // relative substitution gets the directory prefix
 		{path: "/uploads/pic.txt", code: 200, body: "PIC"},       // control: unrelated file in the directory
-		{path: "/other/shell.php", code: 200, body: "OTHER-PHP"}, // control: another directory
-		{path: "/shell.php", code: 200, body: "ROOT-PHP"},        // control: the root
+		{path: "/other/shell.cgi", code: 200, body: "OTHER-PHP"}, // control: another directory
+		{path: "/shell.cgi", code: 200, body: "ROOT-PHP"},        // control: the root
 	}
 	for _, c := range cases {
 		code, body, loc := get(c.path)

@@ -99,6 +99,7 @@ type LocationConfig struct {
 	Redirect       string            `yaml:"redirect,omitempty" json:"redirect,omitempty"`               // redirect to this URL
 	RedirectCode   int               `yaml:"redirect_code,omitempty" json:"redirect_code,omitempty"`     // 301, 302, 307, 308
 	StripPrefix    bool              `yaml:"strip_prefix,omitempty" json:"strip_prefix,omitempty"`       // strip the matched prefix before proxying
+	PreserveHost   bool              `yaml:"preserve_host,omitempty" json:"preserve_host,omitempty"`     // send the visitor's Host to the upstream
 	Headers        map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`                 // response headers to add
 	CacheControl   string            `yaml:"cache_control,omitempty" json:"cache_control,omitempty"`     // Cache-Control header value
 	RequestTimeout Duration          `yaml:"request_timeout,omitempty" json:"request_timeout,omitempty"` // per-path timeout

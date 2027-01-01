@@ -42,6 +42,7 @@ const LOCATIONS = [
     match: '/api/',
     proxy_pass: 'http://127.0.0.1:4000',
     strip_prefix: true,
+    preserve_host: true,
     headers: { 'X-Frame-Options': 'DENY' },
     cache_control: 'no-store',
     request_timeout: '45s',

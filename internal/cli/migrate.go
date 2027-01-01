@@ -67,7 +67,11 @@ func migrateNginx(file string) error {
 	// The YAML begins with "# WARNING" lines for access rules that were not
 	// migrated; repeat the count on stderr, where redirecting stdout to a
 	// file does not hide it (F8900).
-	if n := strings.Count(yaml, "# WARNING:"); n > 0 {
+	notes := strings.Count(yaml, nginxmigrate.NginxNotePrefix)
+	if notes > 0 {
+		fmt.Fprintf(os.Stderr, "uwas: %d directive(s) were NOT migrated, the site behaves differently; see the # WARNING lines at the top of the output\n", notes)
+	}
+	if n := strings.Count(yaml, "# WARNING:") - notes; n > 0 {
 		fmt.Fprintf(os.Stderr, "uwas: %d access-control directive(s) were NOT migrated; see the # WARNING lines at the top of the output\n", n)
 	}
 	return nil
@@ -90,6 +94,10 @@ type apacheVHost struct {
 	php          bool          // a PHP handler is configured (F41000)
 	phpFPM       string        // FPM address from SetHandler "proxy:...fcgi" (F41000)
 	excluded     []apacheProxy // "ProxyPass /path !"; target holds the line (F72812)
+	preserveHost bool          // ProxyPreserveHost On
+	redirect     apacheRedirect
+	fileAliases  []apacheProxy // "Alias /path/ /dir/"; target is the directory
+	tryFiles     string        // FallbackResource
 	websocket    bool          // the whole-site proxy passes WebSockets on (F73637)
 	loopback     bool          // only this machine could reach it (F73676)
 	dirs         []apacheDirSetting
@@ -105,6 +113,101 @@ type apacheDirSetting struct {
 	indexFiles []string
 	php        bool // a PHP handler outside the vhosts (F73720)
 	phpFPM     string
+	fallback   string // FallbackResource
+}
+
+// apacheRedirect is a Redirect of the whole site; to is its target.
+type apacheRedirect struct {
+	to   string
+	code int
+	line string
+}
+
+// parseApacheSiteRedirect reads "Redirect [status] / URL". The common port 80
+// vhost became a site without content. Redirects of a path have no exact
+// translation and are reported.
+func parseApacheSiteRedirect(line string) (r apacheRedirect, ok bool) {
+	args := splitApacheArgs(line)
+	r = apacheRedirect{code: 302, line: line}
+	switch name := strings.ToLower(args[0]); {
+	case name == "redirectpermanent":
+		r.code = 301
+	case name == "redirecttemp":
+	case name == "redirect" && len(args) == 4:
+		switch strings.ToLower(args[1]) {
+		case "permanent", "301":
+			r.code = 301
+		case "temp", "302":
+		case "307", "308":
+			r.code, _ = strconv.Atoi(args[1])
+		default:
+			return r, false
+		}
+		args = args[1:]
+	case name != "redirect":
+		return r, false
+	}
+	if len(args) != 3 || args[1] != "/" || !strings.Contains(args[2], "://") || strings.ContainsAny(args[2], "?#") || strings.Contains(args[2], "${") {
+		return r, false
+	}
+	// Apache puts the rest of the path right behind the URL.
+	to, slash := strings.CutSuffix(args[2], "/")
+	r.to = to
+	return r, slash
+}
+
+// toOwnHTTPS reports a redirect to the site's own HTTPS address, which a domain
+// with TLS does by itself.
+func (r apacheRedirect) toOwnHTTPS(vh apacheVHost) bool {
+	host, ok := strings.CutPrefix(strings.ToLower(r.to), "https://")
+	return ok && slices.ContainsFunc(append([]string{vh.serverName}, vh.aliases...), func(n string) bool {
+		return config.CanonicalHost(n) == config.CanonicalHost(host)
+	})
+}
+
+// hasContent reports a vhost that serves or proxies something.
+func (vh apacheVHost) hasContent() bool {
+	return vh.documentRoot != "" || len(vh.proxyPass) > 0 || len(vh.locations) > 0
+}
+
+// apacheAliasOfFile reports an Alias target that is a single file, which a
+// location cannot be. The name decides when the file is not on this machine.
+func apacheAliasOfFile(target string) bool {
+	if strings.HasSuffix(target, "/") {
+		return false
+	}
+	if fi, err := os.Stat(target); err == nil {
+		return !fi.IsDir()
+	}
+	return filepath.Ext(target) != ""
+}
+
+// resolveApacheAliases turns "Alias /path/ /dir/" into a folder of its own where
+// that gives the same answers. A PHP site may run scripts there, and a proxy for
+// the path comes before the alias unless the path is excluded from it.
+func resolveApacheAliases(vhosts []apacheVHost) {
+	for i := range vhosts {
+		vh := &vhosts[i]
+		kept := vh.fileAliases[:0:0]
+		for _, a := range vh.fileAliases {
+			line := "Alias " + a.path + " " + a.target
+			excluded := slices.IndexFunc(vh.excluded, func(e apacheProxy) bool {
+				return strings.HasPrefix(a.path, strings.TrimSuffix(e.path, "/")+"/")
+			})
+			proxied := slices.ContainsFunc(append(slices.Clip(vh.proxyPass), vh.locations...), func(p apacheProxy) bool {
+				return strings.HasPrefix(a.path, p.path)
+			})
+			if vh.php || proxied && excluded < 0 {
+				vh.notes = append(vh.notes, line)
+				continue
+			}
+			kept = append(kept, a)
+			if excluded >= 0 && strings.Trim(vh.excluded[excluded].path, "/") == strings.Trim(a.path, "/") {
+				vh.notes = slices.DeleteFunc(vh.notes, func(n string) bool { return n == vh.excluded[excluded].target })
+			}
+		}
+		vh.fileAliases = kept
+	}
 }
 
 // applyApacheDirSettings takes for every vhost the settings that hold for its
@@ -117,7 +220,7 @@ func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
 			continue
 		}
 		root := filepath.Clean(vh.documentRoot)
-		overrideAt, indexAt, phpAt := -1, -1, -1
+		overrideAt, indexAt, phpAt, fallbackAt := -1, -1, -1, -1
 		for _, s := range append(slices.Clip(global), vh.dirs...) {
 			depth := 0
 			if s.dir != "" {
@@ -133,6 +236,9 @@ func applyApacheDirSettings(vhosts []apacheVHost, global []apacheDirSetting) {
 				if s.phpFPM != "" && depth >= phpAt {
 					phpAt, vh.phpFPM = depth, s.phpFPM
 				}
+			}
+			if s.fallback != "" && depth >= fallbackAt {
+				fallbackAt, vh.tryFiles = depth, s.fallback
 			}
 			if s.override != "" && depth >= overrideAt {
 				overrideAt, vh.htaccess = depth, !strings.EqualFold(s.override, "none")
@@ -154,6 +260,11 @@ func parseApacheDirSetting(line, dir string) (s apacheDirSetting, ok bool) {
 	}
 	s.dir = dir
 	switch strings.ToLower(args[0]) {
+	case "fallbackresource":
+		s.fallback = args[1]
+		if !strings.HasPrefix(s.fallback, "/") && !strings.EqualFold(s.fallback, "disabled") {
+			return s, false
+		}
 	case "allowoverride":
 		s.override = args[1]
 	case "directoryindex":
@@ -499,7 +610,20 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 		// Parse directives inside VirtualHost
 		lower := strings.ToLower(line)
 
+		if r, ok := parseApacheSiteRedirect(line); ok && len(access.sections) <= 1 && current.redirect.to == "" {
+			current.redirect = r
+			continue
+		}
 		access.add(line, lower, curLocation != "")
+		if args := splitApacheArgs(line); len(access.sections) == 1 && len(args) == 3 && strings.EqualFold(args[0], "alias") &&
+			strings.HasPrefix(args[1], "/") && len(args[1]) > 1 && filepath.IsAbs(args[2]) &&
+			strings.HasSuffix(args[1], "/") == strings.HasSuffix(args[2], "/") && !apacheAliasOfFile(args[2]) {
+			current.fileAliases = append(current.fileAliases, apacheProxy{path: strings.TrimSuffix(args[1], "/") + "/", target: strings.TrimSuffix(args[2], "/")})
+			continue
+		}
+		if args := splitApacheArgs(line); len(args) == 2 && strings.EqualFold(args[0], "proxypreservehost") {
+			current.preserveHost = strings.EqualFold(args[1], "on")
+		}
 		isPHP, fpm := apachePHPHandler(line, lower)
 		if apachePHPOff.MatchString(line) {
 			// Off for a directory means on for the rest of the site (F73724).
@@ -582,6 +706,7 @@ func parseApacheConfigChecked(f *os.File) ([]apacheVHost, error) {
 	expandApacheBalancers(vhosts, balancers)
 	dropUnusableApacheProxies(vhosts)
 	applyApacheDirSettings(vhosts, globalDirs)
+	resolveApacheAliases(vhosts)
 	return vhosts, nil
 }
 
@@ -616,6 +741,23 @@ func mergeApacheVHosts(vhosts []apacheVHost) []apacheVHost {
 			continue
 		}
 		m := &out[i]
+		if r := vh.redirect; r.to != "" && m.redirect.to == "" && m.hasContent() {
+			if !r.toOwnHTTPS(*m) {
+				m.warnings = append(m.warnings, r.line)
+			}
+		} else if m.redirect.to != "" && vh.redirect.to == "" && vh.hasContent() {
+			if !m.redirect.toOwnHTTPS(vh) {
+				m.warnings = append(m.warnings, m.redirect.line)
+			}
+			m.redirect, m.documentRoot = apacheRedirect{}, vh.documentRoot
+		} else if m.redirect.to == "" {
+			m.redirect = vh.redirect
+		}
+		m.fileAliases = append(m.fileAliases, vh.fileAliases...)
+		m.preserveHost = m.preserveHost || vh.preserveHost
+		if m.tryFiles == "" {
+			m.tryFiles = vh.tryFiles
+		}
 		// One site per name: what the other vhost served differently is lost (F73722).
 		if m.documentRoot == "" {
 			m.documentRoot = vh.documentRoot
@@ -751,7 +893,7 @@ func (a *apacheAccess) finish() []string {
 // access, or that is converted.
 func apacheHarmless(line, lower string) bool {
 	isPHP, _ := apachePHPHandler(line, lower)
-	return isPHP || slices.ContainsFunc([]string{"</", "<if", "allowoverride", "directoryindex", "options "}, func(p string) bool {
+	return isPHP || slices.ContainsFunc([]string{"</", "<if", "allowoverride", "directoryindex", "options ", "fallbackresource /"}, func(p string) bool {
 		return strings.HasPrefix(lower, p)
 	})
 }
@@ -793,6 +935,8 @@ func apacheUnmigratedDirective(lower string) bool {
 		"include ", "includeoptional ", "sslcertificatechainfile",
 		// Applications the site runs; its files were served instead (F73684).
 		"wsgiscriptalias", "passengerapproot", "jkmount",
+		// What visitors get differs: headers, browser caching, error pages.
+		"header ", "requestheader ", "expires", "errordocument ",
 	} {
 		if strings.HasPrefix(lower, p) {
 			return true
@@ -937,6 +1081,15 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 		}
 	}
 	placeholders := 0
+	for i := range merged {
+		// Redirecting the site to itself would never end: the vhost for HTTPS is
+		// in another file. A ProxyPass answers before a Redirect does.
+		vh := &merged[i]
+		if vh.redirect.to != "" && (vh.redirect.toOwnHTTPS(*vh) || len(vh.proxyPass)+len(vh.locations) > 0) {
+			vh.warnings = append(vh.warnings, vh.redirect.line)
+			vh.redirect = apacheRedirect{}
+		}
+	}
 	for i, vh := range merged {
 		hosts[i] = vh.serverName
 		if hosts[i] == "" {
@@ -972,7 +1125,7 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 	// Debian enables mod_php in a file of its own, so its sites say nothing
 	// about PHP (F73720).
 	for i, vh := range merged {
-		if !vh.php && len(vh.proxyPass) == 0 && vh.documentRoot != "" {
+		if !vh.php && len(vh.proxyPass) == 0 && vh.documentRoot != "" && vh.redirect.to == "" {
 			b.WriteString("# NOTE: " + hosts[i] + " becomes a static site, which refuses .php files; if Apache runs PHP for the whole server (mods-enabled/php*), set type: php\n")
 		}
 	}
@@ -992,7 +1145,14 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 
 		// Determine type
 		hasProxy := len(vh.proxyPass) > 0
+		if vh.redirect.to != "" {
+			// It answers before anything else of the vhost does.
+			fmt.Fprintf(&b, "    type: redirect\n    redirect:\n      target: %s\n      status: %d\n      preserve_path: true\n", nginxmigrate.YAMLScalar(vh.redirect.to), vh.redirect.code)
+			hasProxy, vh.php, vh.documentRoot, vh.indexFiles, vh.htaccess = false, false, "", nil, false
+			vh.locations, vh.fileAliases, vh.tryFiles = nil, nil, ""
+		}
 		switch {
+		case vh.redirect.to != "":
 		case hasProxy:
 			b.WriteString("    type: proxy\n")
 		case vh.php:
@@ -1010,6 +1170,9 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 			for _, f := range vh.indexFiles {
 				b.WriteString(fmt.Sprintf("      - %s\n", nginxmigrate.YAMLScalar(f)))
 			}
+		}
+		if strings.HasPrefix(vh.tryFiles, "/") && !hasProxy {
+			fmt.Fprintf(&b, "    try_files:\n      - $uri\n      - $uri/\n      - %s\n", nginxmigrate.YAMLScalar(vh.tryFiles))
 		}
 		if vh.htaccess && !hasProxy {
 			b.WriteString("    htaccess:\n      mode: import\n")
@@ -1043,6 +1206,9 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 			if vh.websocket {
 				b.WriteString("      websocket: true\n")
 			}
+			if vh.preserveHost {
+				b.WriteString("      preserve_host: true\n")
+			}
 			b.WriteString("      upstreams:\n")
 			for _, p := range vh.proxyPass {
 				b.WriteString(fmt.Sprintf("        - address: %s\n", nginxmigrate.YAMLScalar(p.target)))
@@ -1054,12 +1220,18 @@ func convertApacheToYAML(vhosts []apacheVHost) string {
 
 		// Path-scoped ProxyPass: only that prefix goes to the backend, the
 		// rest of the vhost keeps being served from its root (F8601).
-		if len(vh.locations) > 0 {
+		if len(vh.locations)+len(vh.fileAliases) > 0 {
 			b.WriteString("    locations:\n")
+			for _, a := range vh.fileAliases {
+				fmt.Fprintf(&b, "      - match: %s\n        root: %s\n", nginxmigrate.YAMLScalar(a.path), nginxmigrate.YAMLScalar(a.target))
+			}
 			for _, l := range vh.locations {
 				b.WriteString(fmt.Sprintf("      - match: %s\n", nginxmigrate.YAMLScalar(l.path)))
 				b.WriteString(fmt.Sprintf("        proxy_pass: %s\n", nginxmigrate.YAMLScalar(strings.TrimRight(l.target, "/"))))
 				b.WriteString("        strip_prefix: true\n")
+				if vh.preserveHost {
+					b.WriteString("        preserve_host: true\n")
+				}
 			}
 		}
 

@@ -321,6 +321,10 @@ func (h *Handler) Serve(ctx *router.RequestContext, domain *config.Domain, pool 
 			return
 		}
 
+		if domain.Proxy.PreserveHost {
+			proxyReq.Host = ctx.Request.Host
+		}
+
 		// The streamed body's concrete type hides its length from
 		// NewRequestWithContext, which would send it chunked; keep the client's
 		// Content-Length for upstreams that require one (F4001).

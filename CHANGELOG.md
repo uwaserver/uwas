@@ -7,9 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Proxy: `preserve_host` sends the domain name the visitor asked for to the upstream, as nginx's `proxy_set_header Host $host` and Apache's `ProxyPreserveHost On` do. It is a switch in the domain's proxy settings and an option of `proxy` and of a location. It is off by default: the upstream gets its own address, and the visitor's name in `X-Forwarded-Host`.
+
 ### Fixed
 
+- `uwas migrate nginx` and `uwas migrate apache`: the setting that passes the visitor's host on is converted. From Apache, a redirect of the whole site, `FallbackResource` and `Alias` folders are converted too; a site that only redirected became an empty one. From nginx, `add_header`, `expires`, `error_page`, other `proxy_set_header` lines and fixed answers such as `return 200` (from Apache: `Header`, `Expires…`, `ErrorDocument`) are named in a note instead of being dropped without a word.
 - SFTP accounts: Fix Permissions, a WordPress install, a migration or a clone into the site, and a core update on a server without WP-CLI no longer take the SFTP user's write access to the site. Fix Permissions also repairs uploads on sites whose account was opened before v0.11.54; the account does not have to be created again.
+- Security: a site that does not run PHP (static, or a folder served beside a proxy) answers 403 for `.php` files. It gave out their source, so a WordPress site added as static showed the database password in `wp-config.php`.
+- PostgreSQL in Docker: after importing a dump made from another database, or without owners, the database's own user could not read the tables although the import was reported as done. What is imported now belongs to the owner of the database. An import that fails changes nothing, and names the user that is missing.
+- Databases in Docker: removing a container also removes its data, as the window says; the data stayed on the disk. A data directory you chose is kept.
+- Backups to S3: a wrong bucket or key is reported with the server's reason instead of "broken pipe", and before the whole file was sent.
 - Dashboard: with a mid-grey brand colour, the text on buttons has enough contrast.
 
 ## [0.11.54] - 2027-01-01
