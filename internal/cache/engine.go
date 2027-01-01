@@ -308,7 +308,7 @@ func (e *Engine) store(key string, resp *CachedResponse, gen uint64, source writ
 	if e.redis != nil && source != redisPromotion {
 		e.enqueueLocked(q, tierKey{key: key, redis: true}, gen, func() bool {
 			err := e.redis.Set(key, resp, resp.lifetime())
-			if err != nil {
+			if err != nil && !errors.Is(err, errRedisDown) {
 				e.logger.Warn("redis cache write failed", "key", key, "error", err)
 			}
 			return err == nil

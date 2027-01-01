@@ -233,6 +233,11 @@ export default function Firewall() {
     }
   };
 
+  // ufw adds each rule for any source twice, for IPv4 and IPv6, and the IPv6 half
+  // is hidden at first. Deleting the visible half alone left the port open there.
+  const hasHiddenIPv6 = (r: FirewallRule, list: FirewallRule[]) =>
+    !showV6 && !r.v6 && r.number > 0 && list.some(x => sameFirewallRule({ ...r, v6: true }, x));
+
   const handleDeleteRule = async (loaded: FirewallRule) => {
     // Rules staged while the firewall is off all have number 0; those are
     // found by their content (F73218).
@@ -257,7 +262,8 @@ export default function Firewall() {
         await load();
         return;
       }
-      await firewallDeleteRule(num, freshRule);
+      if (hasHiddenIPv6(loaded, fresh.rules ?? [])) await firewallDeleteRule(num, freshRule, true);
+      else await firewallDeleteRule(num, freshRule);
       setConfirmDelete(null);
       setStatus(`${label} deleted.`);
       await load();
@@ -578,7 +584,7 @@ export default function Firewall() {
                   <td className="px-5 py-3 text-right">
                     {confirmDelete === rule ? (
                       <span className="flex items-center justify-end gap-2">
-                        <span className="text-xs text-red-400">Delete?</span>
+                        <span className="text-xs text-red-400">{hasHiddenIPv6(rule, rules) ? 'Delete, for IPv6 too?' : 'Delete?'}</span>
                         <button
                           onClick={() => handleDeleteRule(rule)}
                           disabled={deleting}

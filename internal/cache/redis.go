@@ -27,7 +27,9 @@ type RedisClient interface {
 	Close() error
 }
 
-// NewRedisCache creates a new Redis cache instance.
+// NewRedisCache creates a new Redis cache instance. When Redis does not answer
+// yet it returns both: after a reboot UWAS may be up first, and the cache was
+// then without Redis until the next restart.
 func NewRedisCache(cfg config.RedisConfig, log *logger.Logger) (*RedisCache, error) {
 	if !cfg.Enabled {
 		return nil, nil
@@ -35,14 +37,14 @@ func NewRedisCache(cfg config.RedisConfig, log *logger.Logger) (*RedisCache, err
 
 	client, err := newRedisClient(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to Redis: %w", err)
+		err = fmt.Errorf("failed to connect to Redis: %w", err)
 	}
 
 	return &RedisCache{
 		client: client,
 		prefix: cfg.Prefix,
 		logger: log,
-	}, nil
+	}, err
 }
 
 // newRedisClient is the production factory. Connects via TCP/RESP to the

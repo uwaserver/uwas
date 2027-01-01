@@ -350,10 +350,12 @@ func New(cfg *config.Config, log *logger.Logger) *Server {
 		// L3: Redis cache
 		if cfg.Global.Cache.Redis.Enabled {
 			redisCache, err := cache.NewRedisCache(cfg.Global.Cache.Redis, log)
-			if err != nil {
-				log.Warn("failed to initialize Redis cache", "error", err)
-			} else if redisCache != nil {
+			if redisCache != nil {
 				cacheEngine.SetRedis(redisCache)
+			}
+			if err != nil {
+				log.Warn("Redis cache not available yet; it is used as soon as it answers", "error", err)
+			} else if redisCache != nil {
 				log.Info("Redis L3 cache enabled", "addr", cfg.Global.Cache.Redis.Addr)
 			}
 		}

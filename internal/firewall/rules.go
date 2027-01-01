@@ -3,6 +3,7 @@ package firewall
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -217,10 +218,28 @@ func hasDefaultDeny(rules []Rule) bool {
 }
 
 // EnsureDefaultDenyAtBottom appends a numbered `deny from any to any` when the
-// IPv4 default deny is missing (exported so the admin status handler can heal).
+// IPv4 default deny is missing.
 func EnsureDefaultDenyAtBottom() error {
 	lockRules()
 	defer rulesMu.Unlock()
+	return ensureDefaultDenyAtBottom()
+}
+
+// HealDefaultDeny puts the IPv4 default deny back when an older move left only
+// its IPv6 twin on an active firewall. It changes nothing else: the Firewall page
+// calls it, and added the rule to any firewall. On one that was off, a rule
+// allowing SSH and "ufw enable" typed later came below it and locked everybody
+// out; on one that allows by default it closed every port without a rule.
+func HealDefaultDeny() error {
+	lockRules()
+	defer rulesMu.Unlock()
+	if _, err := execLookPathFn("ufw"); err != nil {
+		return nil
+	}
+	st := getUFWStatus()
+	if !st.Active || !slices.ContainsFunc(st.Rules, func(r Rule) bool { return r.V6 && isDefaultDeny(r) }) {
+		return nil
+	}
 	return ensureDefaultDenyAtBottom()
 }
 
@@ -268,7 +287,20 @@ func addPortRuleLocked(action, port, proto, from, comment string) error {
 	port = normalizePort(port)
 	st := getUFWStatus()
 	if ruleExists(st.Rules, action, port, proto, from) {
-		return nil
+		// While the firewall is off a rule left for IPv6 alone is listed like one
+		// for both, and SSH over IPv4 stayed closed after "Enable". ufw itself
+		// skips what it has; without the comment it would drop that.
+		if !st.Staged || from != "" {
+			return nil
+		}
+		want := ruleFingerprint(Rule{Action: action, Port: port, Proto: proto})
+		i := slices.IndexFunc(st.Rules, func(r Rule) bool { return ruleFingerprint(r) == want })
+		if i < 0 {
+			return nil
+		}
+		if comment == "" {
+			comment = st.Rules[i].Comment
+		}
 	}
 
 	insertAt := insertPosition(st.Rules, action, from)
@@ -292,7 +324,8 @@ func addPortRuleLocked(action, port, proto, from, comment string) error {
 	return nil
 }
 
-// dropStagedDefaultDeny removes the default deny while the firewall is off.
+// dropStagedDefaultDeny removes the default deny while the firewall is off:
+// rules added with ufw itself would come below it. Enabling puts it back.
 func dropStagedDefaultDeny() {
 	lockRules()
 	defer rulesMu.Unlock()

@@ -360,6 +360,61 @@ var (
 // and the dial (DNS rebinding) got through (F49303). Overridable in tests.
 var smtpDialControl = config.ProxyDialControl(true)
 
+// heloName is the name given in EHLO. Mail servers turn "localhost" away, Google's
+// relay among them, so the server's own name goes out when it is a full one.
+func heloName() string {
+	h, err := resolveHostname()
+	h = strings.TrimSuffix(strings.TrimSpace(h), ".")
+	if err != nil || !strings.Contains(h, ".") || strings.ContainsFunc(h, func(r rune) bool {
+		return r != '.' && r != '-' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+	}) {
+		return "localhost"
+	}
+	return h
+}
+
+// mailAuth signs in with PLAIN, or with LOGIN where the server has no PLAIN:
+// Office 365 offers LOGIN only, and net/smtp does not know it.
+type mailAuth struct {
+	smtp.Auth  // PLAIN
+	user, pass string
+	host       string
+	login      bool
+	step       int
+}
+
+func (a *mailAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	has := func(m string) bool {
+		return slices.ContainsFunc(server.Auth, func(s string) bool { return strings.EqualFold(s, m) })
+	}
+	a.step, a.login = 0, has("LOGIN") && !has("PLAIN")
+	if !a.login {
+		return a.Auth.Start(server)
+	}
+	// The same rule as PLAIN: no password in the clear, except to this machine.
+	if !server.TLS && a.host != "localhost" && a.host != "127.0.0.1" && a.host != "::1" {
+		return "", nil, errors.New("unencrypted connection")
+	}
+	return "LOGIN", nil, nil
+}
+
+func (a *mailAuth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !a.login {
+		return a.Auth.Next(fromServer, more)
+	}
+	if !more {
+		return nil, nil
+	}
+	a.step++
+	switch a.step {
+	case 1:
+		return []byte(a.user), nil
+	case 2:
+		return []byte(a.pass), nil
+	}
+	return nil, errors.New("unexpected server challenge")
+}
+
 // sendMailBounded is smtp.SendMail with a deadline on the connection: same
 // sequence (EHLO, STARTTLS when offered, AUTH, MAIL, RCPT, DATA, QUIT).
 func sendMailBounded(addr string, a smtp.Auth, from string, to []string, msg []byte) error {
@@ -396,7 +451,7 @@ func sendMailBounded(addr string, a smtp.Auth, from string, to []string, msg []b
 		return err
 	}
 	defer c.Close()
-	if err = c.Hello("localhost"); err != nil {
+	if err = c.Hello(heloName()); err != nil {
 		return err
 	}
 	if ok, _ := c.Extension("STARTTLS"); ok && !implicitTLS {
@@ -508,7 +563,7 @@ func sendEmail(cfg map[string]string, msg Message) error {
 	addr := net.JoinHostPort(host, port)
 	var auth smtp.Auth
 	if user != "" {
-		auth = smtp.PlainAuth("", user, pass, host)
+		auth = &mailAuth{Auth: smtp.PlainAuth("", user, pass, host), user: user, pass: pass, host: host}
 	}
 	return smtpSendMailFn(addr, auth, envFrom, envTo, []byte(body))
 }

@@ -504,6 +504,36 @@ func DeleteRuleExpecting(number int, want Rule) error {
 	return deleteRule(number)
 }
 
+// DeleteRuleWithIPv6 is DeleteRuleExpecting that also removes the IPv6 half ufw
+// adds with every rule for any source. The panel lists that half only on
+// request, so deleting "8080/tcp" left the port open over IPv6.
+func DeleteRuleWithIPv6(number int, want Rule) error {
+	lockRules()
+	defer rulesMu.Unlock()
+	if _, err := execLookPathFn("ufw"); err != nil {
+		return fmt.Errorf("ufw not installed")
+	}
+	st := getUFWStatus()
+	if err := ruleAt(st.Rules, number, want); err != nil {
+		return err
+	}
+	var rule Rule
+	for _, r := range st.Rules {
+		if r.Number == number {
+			rule = r
+		}
+	}
+	// IPv6 rules follow the IPv4 ones, so number stays valid; from the last up.
+	for i := len(st.Rules) - 1; i >= 0; i-- {
+		if r := st.Rules[i]; r.V6 && r.Number > number && ruleFingerprint(r) == ruleFingerprint(rule) {
+			if err := deleteRule(r.Number); err != nil {
+				return err
+			}
+		}
+	}
+	return deleteRule(number)
+}
+
 // deleteStagedRule removes a rule prepared while the firewall is off. Those are
 // listed without numbers, so it is named by its content (F73218).
 func deleteStagedRule(rules []Rule, want Rule) error {
@@ -577,5 +607,9 @@ func Enable() error {
 // Disable disables the firewall.
 func Disable() error {
 	cancelRollback()
-	return runUFW("disable")
+	if err := runUFW("disable"); err != nil {
+		return err
+	}
+	dropStagedDefaultDeny()
+	return nil
 }

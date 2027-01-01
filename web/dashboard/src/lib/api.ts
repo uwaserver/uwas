@@ -974,8 +974,8 @@ export const firewallDeny = (port: string, proto?: string, from?: string, commen
 // that shift on every insert (the autoblocker inserts at 1), so the server
 // refuses with 409 when another rule holds the number by the time the request
 // arrives (F68500, F68501).
-export const firewallDeleteRule = (number: number, expect?: FirewallRule) =>
-  api<{ status: string }>(`/api/v1/firewall/${number}`, { method: 'DELETE', ...(expect ? { body: JSON.stringify({ expect }) } : {}) });
+export const firewallDeleteRule = (number: number, expect?: FirewallRule, withIPv6 = false) =>
+  api<{ status: string }>(`/api/v1/firewall/${number}`, { method: 'DELETE', ...(expect ? { body: JSON.stringify({ expect, ...(withIPv6 ? { with_ipv6: true } : {}) }) } : {}) });
 export const firewallMoveRule = (number: number, direction: 'up' | 'down', expect?: FirewallRule) =>
   api<{ status: string }>(`/api/v1/firewall/${number}/move`, { method: 'POST', body: JSON.stringify({ direction, expect }) });
 export const firewallEnable = () => api<{ status: string; rollback_seconds?: number; allowed_ports?: string[] }>('/api/v1/firewall/enable', { method: 'POST' });

@@ -64,6 +64,9 @@ func (m *ufwModel) run(a []string) (string, int) {
 	case a[0] == "--force" && a[1] == "enable":
 		m.active = true
 		return "", 0
+	case a[0] == "disable":
+		m.active = false
+		return "", 0
 	case a[0] == "show":
 		out := "Added user rules (see 'ufw status' for running firewall):\n"
 		for _, r := range append(append([]Rule{}, m.v4...), m.v6...) {

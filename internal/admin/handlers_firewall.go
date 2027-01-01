@@ -33,6 +33,7 @@ var (
 	// Reached only when a delete/move request names the rule it expects;
 	// tests that send one put a fake ufw first on PATH.
 	firewallDeleteRuleExpecting = firewall.DeleteRuleExpecting
+	firewallDeleteRuleWithIPv6  = firewall.DeleteRuleWithIPv6
 	firewallMoveRuleExpecting   = firewall.MoveRuleExpecting
 )
 
@@ -134,7 +135,7 @@ func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Heal IPv4 default deny if an older move left only the v6 twin.
-	_ = firewall.EnsureDefaultDenyAtBottom()
+	_ = firewall.HealDefaultDeny()
 	st := firewallGetStatus()
 	s.configMu.RLock()
 	missing := missingWebPorts(st, s.config.Global)
@@ -337,6 +338,8 @@ func (s *Server) handleFirewallDelete(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	var req struct {
 		Expect *firewall.Rule `json:"expect"`
+		// WithIPv6 also deletes the same rule for IPv6; it needs expect.
+		WithIPv6 bool `json:"with_ipv6"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		jsonError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
@@ -351,6 +354,9 @@ func (s *Server) handleFirewallDelete(w http.ResponseWriter, r *http.Request) {
 	del := func() error { return firewallDeleteRule(num) }
 	if req.Expect != nil {
 		del = func() error { return firewallDeleteRuleExpecting(num, *req.Expect) }
+		if req.WithIPv6 && num > 0 {
+			del = func() error { return firewallDeleteRuleWithIPv6(num, *req.Expect) }
+		}
 	}
 	if err := del(); err != nil {
 		s.recordAuditR(r, "firewall.delete", "rule "+numStr+": "+err.Error(), false)

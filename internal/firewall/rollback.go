@@ -88,6 +88,9 @@ func armRollbackLocked(gen int, after time.Duration) {
 // the operator confirms or disables the firewall.
 func rollBack(gen int) {
 	err := execCommandFn("ufw", "disable").Run()
+	if err == nil {
+		dropStagedDefaultDeny()
+	}
 	rbMu.Lock()
 	defer rbMu.Unlock()
 	if rbGen != gen {

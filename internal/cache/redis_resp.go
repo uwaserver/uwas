@@ -71,6 +71,8 @@ const (
 // otherwise the next command parses the leftover bytes as its own reply.
 var errFramingLost = errors.New("redis: reply framing lost")
 
+// newRespClient also returns the client when the server cannot be reached: it
+// tries again later.
 func newRespClient(cfg config.RedisConfig) (*respClient, error) {
 	c := &respClient{
 		addr:     cfg.Addr,
@@ -81,7 +83,8 @@ func newRespClient(cfg config.RedisConfig) (*respClient, error) {
 		c.tls = &tls.Config{ServerName: hostFromAddr(cfg.Addr)}
 	}
 	if err := c.dial(); err != nil {
-		return nil, err
+		c.downUntil = time.Now().Add(redisRetryDelay)
+		return c, err
 	}
 	return c, nil
 }
@@ -155,6 +158,8 @@ func (c *respClient) command(args ...string) (reply any, err error) {
 
 	if c.conn == nil {
 		if err := c.dial(); err != nil {
+			// A refused password or a server still loading its data, too.
+			c.downUntil = time.Now().Add(redisRetryDelay)
 			return nil, err
 		}
 	}

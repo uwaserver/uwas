@@ -32,7 +32,8 @@ func (s *Server) handleAutoBlockAdd(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAdmin(w, r) {
 		return
 	}
-	if s.autoblocker == nil {
+	// Turned off, a block is only listed: nothing refuses the address.
+	if s.autoblocker == nil || !s.autoblocker.Enabled() {
 		jsonError(w, "autoblock not enabled", http.StatusNotImplemented)
 		return
 	}
