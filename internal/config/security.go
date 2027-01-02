@@ -16,6 +16,13 @@ type SecurityConfig struct {
 	GeoAllowCountries []string        `yaml:"geo_allow_countries,omitempty" json:"geo_allow_countries,omitempty"` // whitelist mode
 }
 
+// GeoLookupConfig picks the external API that resolves a client's country
+// for geo_block_countries and geo_allow_countries.
+type GeoLookupConfig struct {
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"` // ip-api (default) | internetdata
+	APIKey   string `yaml:"api_key,omitempty" json:"api_key,omitempty"`   // optional, internetdata only
+}
+
 // HotlinkConfig controls hotlink protection (referer-based image blocking).
 type HotlinkConfig struct {
 	Enabled         bool     `yaml:"enabled,omitempty" json:"enabled,omitempty"`

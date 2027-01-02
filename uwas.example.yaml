@@ -33,6 +33,11 @@ global:
   log_level: info       # debug | info | warn | error
   log_format: json      # json | text | clf
 
+  # Country lookup for geo_block_countries / geo_allow_countries
+  # geoip:
+  #   provider: ip-api        # ip-api (default, HTTP) | internetdata (HTTPS)
+  #   api_key: ""             # optional InternetData key; the country needs none
+
   # Trusted proxy CIDRs (for X-Forwarded-For real IP extraction)
   # trusted_proxies:
   #   - 10.0.0.0/8
