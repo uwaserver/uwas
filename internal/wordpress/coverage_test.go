@@ -110,6 +110,22 @@ func TestChangeUserPassword_ValidationError(t *testing.T) {
 	}
 }
 
+// Without wp-cli the caller gets ErrWPCLIMissing, not the raw exec error.
+func TestWPCLIMissing(t *testing.T) {
+	snap := saveHooks()
+	defer restoreHooks(snap)
+	t.Setenv("PATH", t.TempDir())
+	execLookPathFn = fakeLookPathFail
+	execCommandFn = exec.Command
+
+	if _, err := ListUsers(t.TempDir()); err != ErrWPCLIMissing {
+		t.Errorf("ListUsers error = %v, want %v", err, ErrWPCLIMissing)
+	}
+	if err := ChangeUserPassword(t.TempDir(), "admin", "newpass123"); err != ErrWPCLIMissing {
+		t.Errorf("ChangeUserPassword error = %v, want %v", err, ErrWPCLIMissing)
+	}
+}
+
 // ChangeUserPassword success path.
 func TestChangeUserPassword_Success(t *testing.T) {
 	snap := saveHooks()
